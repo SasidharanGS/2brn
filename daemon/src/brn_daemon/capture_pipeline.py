@@ -80,7 +80,7 @@ class CaptureRecorder:
 
         Returns one ``(ocr_text, reused)`` pair per frame, in order. An unchanged
         frame is pixel-similar to the monitor's previous kept frame, so rerunning
-        tesseract could only re-derive the text we already have.
+        OCR could only re-derive the text we already have.
         """
         def reusable(item: KeptFrame) -> bool:
             return item.unchanged and item.frame.monitor_index in self.ocr_memos

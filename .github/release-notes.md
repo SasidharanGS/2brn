@@ -15,9 +15,8 @@
 
 ### Requirements for this build
 
-This build still needs two tools installed from the terminal:
-[uv](https://docs.astral.sh/uv/getting-started/installation/) and Tesseract
-(`brew install tesseract`). On first launch 2brn sets up its background service
+This build still needs [uv](https://docs.astral.sh/uv/getting-started/installation/)
+installed from the terminal. On first launch 2brn sets up its background service
 with uv, which takes a few minutes and needs internet.
 
 To update, download the new DMG and replace the app in Applications. Your data in

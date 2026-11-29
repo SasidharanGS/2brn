@@ -8,6 +8,7 @@
     "build": "tsc && vite build",
     "electron:dev": "vite",
     "bundle:daemon": "node scripts/bundle-daemon.mjs",
+    "smoke-test": "node scripts/smoke-test.mjs",
     "electron:build": "pnpm build && pnpm bundle:daemon && electron-builder && node -e \"['release/mac','release/mac-arm64'].forEach(d=>{try{require('fs').rmSync(d,{recursive:true,force:true})}catch(_){}})\"",
     "screenshots": "node scripts/capture-screenshots.mjs",
     "lint": "eslint src",

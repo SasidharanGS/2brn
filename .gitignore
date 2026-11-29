@@ -68,6 +68,7 @@ docs/superpowers/plans/
 .openclaude/
 
 ui/release/
+ui/build-daemon/
 
 # Git worktrees
 .worktrees/

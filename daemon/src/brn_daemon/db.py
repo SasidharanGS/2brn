@@ -4,6 +4,19 @@ from pathlib import Path
 
 import aiosqlite
 
+# Seeded into app_exclusions when the database is first created, so password
+# managers are never captured out of the box. Names are the app names macOS
+# reports; users can remove any of them in Settings -> Excluded Apps.
+DEFAULT_EXCLUDED_APPS = (
+    "1Password",
+    "Bitwarden",
+    "KeePassXC",
+    "Keeper Password Manager",
+    "Proton Pass",
+    "Passwords",
+    "Keychain Access",
+)
+
 
 def get_brn_home() -> Path:
     override = os.environ.get("BRN_HOME")
@@ -37,7 +50,18 @@ async def init_db() -> None:
 
     async with aiosqlite.connect(get_db_path()) as conn:
         await conn.execute("PRAGMA journal_mode=WAL")
+        # A database without a captures table is brand new (not an upgrade).
+        cur = await conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='captures'"
+        )
+        is_new_db = await cur.fetchone() is None
         await _migrate(conn)
+        if is_new_db:
+            await conn.executemany(
+                "INSERT INTO app_exclusions (app_name) VALUES (?)",
+                [(name,) for name in DEFAULT_EXCLUDED_APPS],
+            )
+            await conn.commit()
 
 
 async def _migrate(conn: aiosqlite.Connection) -> None:

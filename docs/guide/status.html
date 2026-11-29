@@ -58,6 +58,10 @@
             <tr><td>Chat ignored Instructions, no conversation memory</td><td>Both, with clean history pairs and follow-up-aware retrieval; failures are error events</td><td>#161</td></tr>
             <tr><td>Stale dependency PRs</td><td>Minor groups + CI actions merged; cryptography 50; unused <code>concurrently</code>/<code>wait-on</code> removed</td><td>#141–151, #162</td></tr>
             <tr><td>Minimal-skin a11y / padding / lint nits</td><td>Merged</td><td>#136, #139, #140</td></tr>
+            <tr><td>Insights over 100% with two monitors (top bar showed "focused 141%")</td><td>A moment shared by several monitors is split between them, so state, active and heatmap shares never exceed 100%</td><td>#173</td></tr>
+            <tr><td>A phone retrying a push that already landed would duplicate the note</td><td><code>POST /ingest/note</code> takes a <code>client_id</code>; a repeat returns the existing note</td><td>#175</td></tr>
+            <tr><td>README behind the code (Electron 31, <code>excluded_apps</code>, LAN setup)</td><td>Refreshed</td><td>#177</td></tr>
+            <tr><td>Vite 5 build stack (blocked vite-plugin-electron 1.x and newer Vitest); <code>pnpm electron:build</code> exited with an error after packaging</td><td>Vite 7, vite-plugin-electron 1.2, plugin-react 5, Vitest 4; the build script's clean-up step fixed</td><td>#180</td></tr>
           </tbody>
         </table>
       </div>
@@ -70,12 +74,10 @@
         <table>
           <thead><tr><th>What</th><th>Effect</th><th>Tracked</th></tr></thead>
           <tbody>
-            <tr><td>Insights % over 100% with two monitors</td><td>Per-monitor state time ÷ union observed time (top bar showed "focused 141%")</td><td>#166</td></tr>
-            <tr><td>Vite 6 build stack</td><td>vite-plugin-electron 1.x and newer Vitest need it</td><td>#164</td></tr>
             <tr><td>Shared notes never re-embedded</td><td>A phone note that failed to embed stays invisible to chat</td><td>n/a</td></tr>
             <tr><td>UTC vs local day</td><td>Activities near midnight can land on the "wrong" day in the timeline</td><td>n/a</td></tr>
             <tr><td>Screenshots never shown in UI; activity override unused</td><td>Endpoints exist without a UI</td><td>n/a</td></tr>
-            <tr><td>Dead config / legacy code</td><td><code>excluded_apps</code> in config.json; gateway-token helpers; <code>/actuator/health</code> probe</td><td>n/a</td></tr>
+            <tr><td>Dead config / legacy code</td><td><code>excluded_apps</code> in config.json (ignored; exclusions live in Settings); gateway-token helpers; <code>/actuator/health</code> probe</td><td>n/a</td></tr>
             <tr><td>Minimal-theme boot splash</td><td>Deferred on purpose</td><td>#72</td></tr>
           </tbody>
         </table>
@@ -98,8 +100,8 @@
       <span class="layer l1">Start here</span>
       <h2>Suggested next steps</h2>
       <div class="grid">
-        <div class="card"><span class="icon">📊</span><h3>Fix insights over 100% (#166)</h3><p>Make the numerators and denominator use the same notion of time.</p></div>
-        <div class="card"><span class="icon">⚡</span><h3>Vite 6 stack (#164)</h3><p>Move Vite, vite-plugin-electron, plugin-react and Vitest together.</p></div>
+        <div class="card"><span class="icon">🧠</span><h3>Re-embed shared notes</h3><p>Retry embedding for phone notes saved while the AI provider was offline, so chat can find them.</p></div>
+        <div class="card"><span class="icon">⚡</span><h3>Vite 8 + Vitest 5</h3><p>Next step for the build tools: Vite 8 swaps in the Rolldown bundler, and Vitest 5 needs CI on Node 22.12+.</p></div>
         <div class="card"><span class="icon">📝</span><h3>Reconcile docs</h3><p>Fix the drift above so docs, code and this guide agree.</p></div>
         <div class="card"><span class="icon">🖼️</span><h3>Show screenshots</h3><p>The daemon can already serve (and decrypt) them; nothing displays them yet.</p></div>
       </div>

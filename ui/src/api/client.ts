@@ -5,6 +5,10 @@ import type {
   Plugin, PluginRule, PluginTool, RuleExecution, PluginCreate, PluginUpdate, RuleCreate, RuleUpdate,
   DeviceRecord, CreatedDevice, ConnectionInfo,
 } from './types'
+import type { ChatTurn } from '../lib/chatHistory'
+
+/** A failure the daemon reported mid-stream (SSE `error` event). */
+export class ChatStreamError extends Error {}
 
 let BASE_URL = 'http://127.0.0.1:7842'
 
@@ -197,11 +201,13 @@ export const api = {
   createDevice: (name: string) => post<CreatedDevice>('/devices', { name }),
   revokeDevice: (id: number) => del<{ ok: boolean; deleted: boolean }>(`/devices/${id}`),
 
-  chatStream: async function* (question: string, date_filter?: string, categories?: string[], signal?: AbortSignal) {
+  chatStream: async function* (
+    question: string, date_filter?: string, categories?: string[], signal?: AbortSignal, history?: ChatTurn[],
+  ) {
     const res = await authedFetch('/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question, date_filter, category_filters: categories }),
+      body: JSON.stringify({ question, date_filter, category_filters: categories, history: history?.length ? history : undefined }),
       signal,
     })
     if (!res.ok) throw new ApiError(res.status, `POST /chat failed: ${res.status}`)
@@ -219,10 +225,14 @@ export const api = {
         if (line.startsWith('data: ')) {
           const data = line.slice(6)
           if (data === '[DONE]') return
+          let parsed: { chunk?: string; error?: string }
           try {
-            const parsed = JSON.parse(data)
-            if (parsed.chunk) yield parsed.chunk as string
-          } catch { /* skip malformed */ }
+            parsed = JSON.parse(data)
+          } catch { continue /* skip malformed */ }
+          // The daemon reports failures as `error` events; surface them as an exception so
+          // the caller shows them as a failed reply (never as answer text).
+          if (parsed.error) throw new ChatStreamError(String(parsed.error))
+          if (parsed.chunk) yield parsed.chunk
         }
       }
     }

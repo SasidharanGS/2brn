@@ -22,6 +22,8 @@ async def load_active_instruction_bodies() -> list[str]:
             rows = await cur.fetchall()
         return [r[0] for r in rows]
     except Exception:
+        # Callers (journal, blog, chat) carry on without rules — but say why.
+        logger.exception("Failed to load user instructions; continuing without them")
         return []
 
 

@@ -10,7 +10,7 @@ export default defineConfig({
     projects: [
       {
         extends: true,
-        test: { name: 'node', environment: 'node', include: ['src/**/*.{test,spec}.ts'] },
+        test: { name: 'node', environment: 'node', include: ['src/**/*.{test,spec}.ts', 'electron/**/*.{test,spec}.ts'] },
       },
       {
         extends: true,

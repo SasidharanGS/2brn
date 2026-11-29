@@ -4,6 +4,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import * as http from 'http'
 import * as os from 'os'
+import { installSupport } from './support'
 
 const DAEMON_PORT = 7842
 const DAEMON_HOST = '127.0.0.1'
@@ -323,6 +324,7 @@ nativeTheme.on('updated', () => {
 
 app.whenReady().then(async () => {
   applyContentSecurityPolicy()
+  installSupport({ host: DAEMON_HOST, port: DAEMON_PORT, readApiToken })
   const alreadyRunning = await probeDaemon()
   if (alreadyRunning) {
     log('info', 'already running on port 7842 (launchd) — skipping spawn')

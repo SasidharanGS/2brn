@@ -38,6 +38,7 @@ beforeEach(() => {
     getTheme: () => Promise.resolve('dark'),
     onThemeChanged: () => () => {},
     isDaemonOwned: () => Promise.resolve(true),
+    getAppVersion: () => Promise.resolve('0.1.0'),
   } as unknown as Window['electronAPI']
 })
 

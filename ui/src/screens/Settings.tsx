@@ -1,6 +1,7 @@
 import { useTheme, type Skin } from '../theme/ThemeContext'
 import { useSettingsForm, CHAT_PROVIDER_OPTIONS, EMBED_PROVIDER_OPTIONS } from '../hooks/useSettingsForm'
 import { Page, PageHeader, Section, Field, SettingRow, Input, Select, Switch, Button, QuietButton } from '../ui-kit'
+import AboutSupport from '../components/shared/AboutSupport'
 
 // Unified Settings — one component for both skins. All form state, mutations
 // and password validation live in useSettingsForm; the view is token-driven.
@@ -229,6 +230,8 @@ export default function Settings() {
             </SettingRow>
           )}
         </Section>
+
+        <AboutSupport />
       </div>
     </Page>
   )

@@ -1,0 +1,27 @@
+/* ============================================================
+   SPACING & LAYOUT TOKENS — sasidharan gs design system
+   Whitespace is structural. Section padding (--space-xl) is the
+   signature of the design — never reduce it on desktop.
+   ============================================================ */
+
+:root {
+  /* --- Spacing scale --- */
+  --space-xs: 0.5rem;   /*   8px — tight gaps (tag pills, small margins) */
+  --space-sm: 1rem;     /*  16px — component internal padding */
+  --space-md: 2rem;     /*  32px — between cards, between list items */
+  --space-lg: 4rem;     /*  64px — sidebar padding, section label margin */
+  --space-xl: 8rem;     /* 128px — section top/bottom padding (signature) */
+
+  /* --- Layout --- */
+  --sidebar-w: 180px;   /* fixed desktop sidebar width */
+  --measure: 560px;     /* prose reading width (mirrors typography) */
+  --breakpoint-mobile: 768px;
+
+  /* --- Borders & radius --- */
+  --border-width: 1px;
+  --radius-pill: 3px;   /* the ONLY radius in the system (tag pills) */
+
+  /* --- Motion --- */
+  --transition: color 0.2s ease; /* @kind other */
+  --ease: ease; /* @kind other */
+}

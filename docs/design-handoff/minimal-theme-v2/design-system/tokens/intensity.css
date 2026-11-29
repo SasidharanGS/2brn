@@ -1,0 +1,31 @@
+/* ============================================================
+   INTENSITY RAMP — sasidharan gs design system
+   A monochrome density scale: a tint of --fg mixed over --bg.
+   This stays strictly within the two-color palette — it adds NO
+   new hue, only magnitude. Darker = more (more focus, more
+   activity, more volume). Used for contribution-graph cells,
+   timeline spines, and analytics bars.
+
+   Because the steps are derived from --fg / --bg via color-mix,
+   they flip automatically in dark mode with zero extra rules.
+   ============================================================ */
+
+:root {
+  /* Base ramp — five steps, empty → full. --ramp-strength scales
+     contrast so a single Tweak can soften or harden the whole scale. */
+  --ramp-strength: 1; /* @kind other */
+
+  --ink-0: var(--rule);  /* empty / idle — reads as a faint divider */
+  --ink-1: color-mix(in oklab, var(--fg) calc(18% * var(--ramp-strength)), var(--bg));
+  --ink-2: color-mix(in oklab, var(--fg) calc(38% * var(--ramp-strength)), var(--bg));
+  --ink-3: color-mix(in oklab, var(--fg) calc(62% * var(--ramp-strength)), var(--bg));
+  --ink-4: color-mix(in oklab, var(--fg) calc(88% * var(--ramp-strength)), var(--bg));
+
+  /* Semantic aliases for the productivity-state spectrum.
+     States map onto the ramp by intensity, not by color. */
+  --state-idle: var(--ink-0);          /* idle */
+  --state-low: var(--ink-1);           /* chilling / distracted */
+  --state-mid: var(--ink-2);           /* communication / in-meeting */
+  --state-high: var(--ink-3);          /* productive */
+  --state-peak: var(--ink-4);          /* focused / deep work */
+}

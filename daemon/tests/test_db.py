@@ -89,11 +89,53 @@ async def test_journals_schema_has_no_label_column(tmp_home):
     assert "label" not in columns
 
 async def test_app_exclusions_name_unique(db):
-    await db.execute("INSERT INTO app_exclusions (app_name) VALUES ('1Password')")
+    await db.execute("INSERT INTO app_exclusions (app_name) VALUES ('Slack')")
     await db.commit()
     with pytest.raises(Exception):
-        await db.execute("INSERT INTO app_exclusions (app_name) VALUES ('1Password')")
+        await db.execute("INSERT INTO app_exclusions (app_name) VALUES ('Slack')")
         await db.commit()
+
+
+async def _excluded_apps() -> set[str]:
+    async with aiosqlite.connect(get_db_path()) as conn:
+        cur = await conn.execute("SELECT app_name FROM app_exclusions")
+        return {row[0] for row in await cur.fetchall()}
+
+
+async def test_fresh_db_seeds_password_manager_exclusions(tmp_home):
+    from brn_daemon.db import DEFAULT_EXCLUDED_APPS
+
+    await init_db()
+    assert await _excluded_apps() == set(DEFAULT_EXCLUDED_APPS)
+    assert "1Password" in DEFAULT_EXCLUDED_APPS
+
+
+async def test_existing_db_exclusions_are_not_modified(tmp_home):
+    # An install from before the defaults existed: tables present, own list.
+    get_db_path().parent.mkdir(parents=True, exist_ok=True)
+    async with aiosqlite.connect(get_db_path()) as conn:
+        await conn.executescript("""
+            CREATE TABLE captures (id INTEGER PRIMARY KEY AUTOINCREMENT,
+                                   captured_at DATETIME NOT NULL);
+            CREATE TABLE app_exclusions (id INTEGER PRIMARY KEY AUTOINCREMENT,
+                                         app_name TEXT UNIQUE NOT NULL,
+                                         added_at DATETIME DEFAULT CURRENT_TIMESTAMP);
+            INSERT INTO app_exclusions (app_name) VALUES ('Slack');
+        """)
+        await conn.commit()
+
+    await init_db()
+    assert await _excluded_apps() == {"Slack"}
+
+
+async def test_removed_default_exclusion_is_not_re_added(tmp_home):
+    await init_db()
+    async with aiosqlite.connect(get_db_path()) as conn:
+        await conn.execute("DELETE FROM app_exclusions WHERE app_name = '1Password'")
+        await conn.commit()
+
+    await init_db()  # daemon restart
+    assert "1Password" not in await _excluded_apps()
 
 async def test_blog_posts_table_exists(db):
     cur = await db.execute(

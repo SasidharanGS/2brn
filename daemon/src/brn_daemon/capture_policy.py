@@ -43,6 +43,24 @@ MIN_TICK_SECONDS = 1.0
 # change after a long-still screen, so it must stay well under the heartbeat.
 MAX_IDLE_TICK_SECONDS = 16.0
 
+# Window-title marker each major browser puts on its private windows, keyed by
+# the app name macOS reports. Matching needs both, so a non-browser window
+# titled "Private notes" is still captured. Chrome and Brave only mark their
+# empty private tab, since macOS window titles there are just the page title.
+PRIVATE_WINDOW_MARKERS = {
+    "Safari": "Private Browsing",
+    "Firefox": "Private Browsing",
+    "Google Chrome": "New Incognito Tab",
+    "Brave Browser": "New Private Tab",
+    "Microsoft Edge": "InPrivate",
+}
+
+
+def is_private_browser_window(app_name: str, window_title: str) -> bool:
+    """True when the window is a browser's private/incognito window."""
+    marker = PRIVATE_WINDOW_MARKERS.get(app_name)
+    return marker is not None and marker in window_title
+
 
 @dataclass(frozen=True)
 class Frame:

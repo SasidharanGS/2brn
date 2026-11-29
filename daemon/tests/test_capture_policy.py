@@ -4,9 +4,10 @@ Hashes are synthetic hex strings (is_duplicate works on hamming distance), so
 every test is deterministic and independent of image content. 64-bit hashes at
 threshold 0.95 tolerate at most 3 differing bits.
 """
+import pytest
 from PIL import Image
 
-from brn_daemon.capture_policy import CapturePolicy, Frame
+from brn_daemon.capture_policy import CapturePolicy, Frame, is_private_browser_window
 
 _IMG = Image.new("RGB", (8, 8), color=0)
 
@@ -218,3 +219,29 @@ def test_max_idle_tick_ceiling_is_configurable():
     for i in range(5):
         policy.select([_frame()], [HASH_NEAR], now=1.0 + i)
     assert policy.next_tick_seconds(5.0) == 4.0
+
+
+@pytest.mark.parametrize("app_name,window_title", [
+    ("Safari", "Private Browsing"),
+    ("Firefox", "Example Domain — Private Browsing"),
+    ("Firefox", "Firefox — Private Browsing"),
+    ("Google Chrome", "New Incognito Tab"),
+    ("Brave Browser", "New Private Tab"),
+    ("Microsoft Edge", "Example Domain - [InPrivate] - Microsoft Edge"),
+])
+def test_private_browser_windows_are_detected(app_name, window_title):
+    assert is_private_browser_window(app_name, window_title)
+
+
+@pytest.mark.parametrize("app_name,window_title", [
+    ("Notes", "Private notes"),                       # non-browser, "private" in title
+    ("Code", "Private Browsing — README.md"),          # marker text, but not a browser
+    ("Safari", "Example Domain"),                     # normal browser window
+    ("Google Chrome", "New Tab"),
+    ("Brave Browser", "Private repo · GitHub"),
+    ("Microsoft Edge", "Example Domain - Microsoft Edge"),
+    ("Firefox", ""),
+    ("", ""),
+])
+def test_normal_windows_are_not_flagged_private(app_name, window_title):
+    assert not is_private_browser_window(app_name, window_title)

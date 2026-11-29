@@ -258,6 +258,15 @@ Joplin). Enable it in **Settings → Joplin integration**. Mirroring journals
   loopback + master only, so a phone can't enumerate or revoke devices.
 - Screenshots can be encrypted at rest with **AES-256-GCM**; the key is derived
   from a keychain-held password.
+- Private browser windows are never captured: Safari and Firefox private
+  windows, Edge InPrivate windows, and the new-tab pages of Chrome Incognito
+  and Brave Private windows (macOS gives Chrome and Brave windows only the page
+  title, so pages you open there can't be told apart; exclude those apps if you
+  need full coverage).
+- On a fresh install, common password managers (1Password, Bitwarden,
+  KeePassXC, Keeper, Proton Pass, Passwords, Keychain Access) start out in
+  **Settings → Excluded Apps**. Remove any you want captured; existing installs
+  keep their current list.
 
 ## Auto-start
 

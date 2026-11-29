@@ -28,7 +28,7 @@ from brn_daemon.capture import (
     get_windows_snapshot,
 )
 from brn_daemon.capture_pipeline import CaptureRecorder, save_screenshot_off_loop
-from brn_daemon.capture_policy import CapturePolicy, Frame
+from brn_daemon.capture_policy import CapturePolicy, Frame, is_private_browser_window
 from brn_daemon.chat import ChatService
 from brn_daemon.config import (
     BlogScheduleConfig,
@@ -389,6 +389,7 @@ async def _capture_loop(ctx: AppContext, cfg, inference_queue: InferenceQueue):
                 for (monitor_idx, img, monitor_rect), (app_name, window_title)
                 in zip(monitors, app_results)
                 if app_name not in excluded_apps
+                and not is_private_browser_window(app_name, window_title)
             ]
 
             # Hash every frame (needed for change detection), but decide what to

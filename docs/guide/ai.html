@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Chat, journal, blog &amp; insights · 2brn desktop</title>
+  <meta name="description" content="How 2brn uses AI to answer questions, write, and summarise your time.">
+  <link rel="stylesheet" href="style.css">
+  <script src="theme.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="inner">
+      <a class="brand" href="index.html"><span class="mark">2b</span>2brn desktop <small>how it works</small></a>
+      <nav class="site-nav" aria-label="Guide">
+        <a href="index.html">Overview</a>
+        <a href="capture.html">Capture</a>
+        <a href="screens.html">Screens</a>
+        <a href="ai.html" aria-current="page">AI features</a>
+        <a href="architecture.html">Architecture</a>
+        <a href="data.html">Data</a>
+        <a href="security.html">Security</a>
+        <a href="connect.html">Phone &amp; plugins</a>
+        <a href="developers.html">Developers</a>
+        <a href="status.html">Status</a>
+      </nav>
+      <button class="theme-toggle" type="button">Theme: auto</button>
+    </div>
+  </header>
+  <main id="top">
+    <section class="hero">
+      <div class="eyebrow">AI features</div>
+      <h1>Chat, journal, blog &amp; insights</h1>
+      <p class="lead">Classification (on the <a href="capture.html">Capture</a> page) builds the record. These features read it back to you: answering questions, writing about your day, and measuring your time. Insights use no AI at all.</p>
+      <nav class="toc" aria-label="On this page"><strong>On this page</strong><ol>
+        <li><a href="#map">Which features use AI</a></li>
+        <li><a href="#chat">Chat</a></li>
+        <li><a href="#writing">Journal &amp; blog</a></li>
+        <li><a href="#insights">Insights</a></li>
+        <li><a href="#instructions">Instructions</a></li>
+        <li><a href="#providers">AI providers</a></li>
+      </ol></nav>
+    </section>
+
+    <section id="map">
+      <span class="layer l1">Start here</span>
+      <h2>Which features use AI</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Feature</th><th>Chat model</th><th>Embedding model</th><th>Follows Instructions?</th><th>When it runs</th></tr></thead>
+          <tbody>
+            <tr><td>Classify captures</td><td><span class="tag warn">yes</span></td><td><span class="tag warn">yes</span> (stores summary)</td><td><span class="tag ok">yes</span></td><td>continuously</td></tr>
+            <tr><td>Chat</td><td><span class="tag warn">yes</span></td><td><span class="tag warn">yes</span> (searches)</td><td><span class="tag">no</span></td><td>when you ask</td></tr>
+            <tr><td>Journal</td><td><span class="tag warn">yes</span></td><td>no</td><td><span class="tag ok">yes</span></td><td>daily schedule, or on demand</td></tr>
+            <tr><td>Blog</td><td><span class="tag warn">yes</span></td><td>no</td><td><span class="tag ok">yes</span></td><td>daily / weekly / monthly, or on demand</td></tr>
+            <tr><td>Insights</td><td>no</td><td>no</td><td>n/a</td><td>when viewed (pure computation)</td></tr>
+            <tr><td>Plugin rules</td><td><span class="tag warn">once</span> (to compile the rule)</td><td>no</td><td>no</td><td>on events / schedules</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="chat">
+      <span class="layer l2">How it works</span>
+      <h2>Chat</h2>
+      <p class="prose">Chat is <strong>retrieval-augmented</strong>: before the AI answers, 2brn looks up the memories most related to your question and hands them over as context. The AI can then cite what you actually did instead of guessing.</p>
+      <figure class="diagram">
+        <svg viewBox="0 0 900 310" role="img" aria-labelledby="ch-t ch-d">
+          <title id="ch-t">Chat retrieval flow</title>
+          <desc id="ch-d">The question is embedded, then two vector searches run: top 10 activities filtered by date and category, and top 5 notes. Results farther than distance 0.8 are dropped. A prompt with sources is built and the answer streams back as server-sent events.</desc>
+          <defs><marker id="ch-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+          <rect class="n" x="15" y="115" width="130" height="64" rx="9"/><text class="t" x="80" y="142" text-anchor="middle">❓ Question</text><text class="ts" x="80" y="160" text-anchor="middle">+ date, categories</text>
+          <rect class="n" x="175" y="115" width="120" height="64" rx="9"/><text class="t" x="235" y="142" text-anchor="middle">🧭 Embed</text><text class="ts" x="235" y="160" text-anchor="middle">question</text>
+          <rect class="n-info" x="330" y="40" width="210" height="80" rx="10"/><text class="t" x="435" y="66" text-anchor="middle">activity_memories</text><text class="ts" x="435" y="86" text-anchor="middle">top 10 · filter by local date</text><text class="ts" x="435" y="103" text-anchor="middle">and category ($eq / $in)</text>
+          <rect class="n-info" x="330" y="175" width="210" height="80" rx="10"/><text class="t" x="435" y="201" text-anchor="middle">note_memories</text><text class="ts" x="435" y="221" text-anchor="middle">top 5 · Joplin notes +</text><text class="ts" x="435" y="238" text-anchor="middle">notes shared from phone</text>
+          <rect class="n-soft" x="575" y="115" width="140" height="64" rx="9"/><text class="t" x="645" y="142" text-anchor="middle">✂️ Filter</text><text class="ts" x="645" y="160" text-anchor="middle">drop distance &gt; 0.8</text>
+          <rect class="n-warn" x="745" y="105" width="140" height="84" rx="10"/><text class="t" x="815" y="133" text-anchor="middle">🤖 Chat model</text><text class="ts" x="815" y="153" text-anchor="middle">prompt cites source,</text><text class="ts" x="815" y="169" text-anchor="middle">time, app / note</text>
+          <path class="edge" d="M145 147 L173 147" marker-end="url(#ch-a)"/>
+          <path class="edge" d="M295 140 L328 85" marker-end="url(#ch-a)"/><path class="edge" d="M295 155 L328 210" marker-end="url(#ch-a)"/>
+          <path class="edge" d="M540 85 L573 138" marker-end="url(#ch-a)"/><path class="edge" d="M540 210 L573 158" marker-end="url(#ch-a)"/>
+          <path class="edge" d="M715 147 L743 147" marker-end="url(#ch-a)"/>
+          <path class="edge-accent" d="M815 189 L815 278 L80 278 L80 181" marker-end="url(#ch-a)"/>
+          <text class="ta" x="450" y="296" text-anchor="middle">answer streams back token by token (SSE: data: {"chunk"} … [DONE])</text>
+        </svg>
+        <figcaption><code>chat.py</code> + <code>routes/chat_routes.py</code>; front end <code>useChatSession</code>.</figcaption>
+      </figure>
+      <div class="callout warn"><strong>Two things chat doesn't do (today)</strong><p>Each question is sent <strong>on its own</strong>: earlier messages in the conversation aren't included. Chat also <strong>doesn't apply your Instructions</strong>, even though the README says they steer chat replies. Both are listed on <a href="status.html">Status</a>.</p></div>
+    </section>
+
+    <section id="writing">
+      <span class="layer l2">How it works</span>
+      <h2>Journal &amp; blog</h2>
+      <div class="grid two">
+        <div class="card">
+          <h3>📓 Journal</h3>
+          <p><strong>Voice:</strong> reflective, honest, first-person, 2–4 paragraphs of Markdown. Private.</p>
+          <p><strong>Input:</strong> that day's activity summaries + your Instructions.</p>
+          <p><strong>Schedule:</strong> <code>journal_schedule</code>, default 21:00 local, daily.</p>
+        </div>
+        <div class="card">
+          <h3>✍️ Blog</h3>
+          <p><strong>Voice:</strong> a public dev-log: "what I learned / built / am experimenting with". Told to leave out company-confidential details.</p>
+          <p><strong>Input:</strong> summaries + that day's journal if it exists + Instructions.</p>
+          <p><strong>Schedule:</strong> <code>blog_schedule</code>: daily, weekly (chosen days) or monthly (day 1–28), default daily 21:00.</p>
+        </div>
+      </div>
+      <figure class="diagram narrow">
+        <svg viewBox="0 0 700 170" role="img" aria-labelledby="jb-t jb-d">
+          <title id="jb-t">Journal and blog generation</title>
+          <desc id="jb-d">A scheduled job or a Generate click collects the day's summaries and instructions, skips days the user edited, calls the chat model, saves the entry and emits an event for plugins.</desc>
+          <defs><marker id="jb-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+          <rect class="n" x="10" y="50" width="110" height="64" rx="9"/><text class="t" x="65" y="76" text-anchor="middle">⏰ schedule</text><text class="ts" x="65" y="94" text-anchor="middle">or Generate</text>
+          <rect class="n-soft" x="145" y="50" width="120" height="64" rx="9"/><text class="t" x="205" y="76" text-anchor="middle">edited?</text><text class="ts" x="205" y="94" text-anchor="middle">then skip</text>
+          <rect class="n" x="290" y="50" width="120" height="64" rx="9"/><text class="t" x="350" y="76" text-anchor="middle">collect</text><text class="ts" x="350" y="94" text-anchor="middle">day's summaries</text>
+          <rect class="n-warn" x="435" y="50" width="110" height="64" rx="9"/><text class="t" x="490" y="76" text-anchor="middle">🤖 write</text><text class="ts" x="490" y="94" text-anchor="middle">chat model</text>
+          <rect class="n-ok" x="570" y="50" width="120" height="64" rx="9"/><text class="t" x="630" y="76" text-anchor="middle">💾 save</text><text class="ts" x="630" y="94" text-anchor="middle">+ event → plugins</text>
+          <path class="edge" d="M120 82 L143 82" marker-end="url(#jb-a)"/><path class="edge" d="M265 82 L288 82" marker-end="url(#jb-a)"/><path class="edge" d="M410 82 L433 82" marker-end="url(#jb-a)"/><path class="edge" d="M545 82 L568 82" marker-end="url(#jb-a)"/>
+          <text class="ts" x="350" y="150" text-anchor="middle">Startup backfill: if today's scheduled time has passed and there's no entry yet, it's generated on launch.</text>
+        </svg>
+      </figure>
+      <ul class="prose">
+        <li><strong>Your edits are safe.</strong> Once you edit an entry (<code>edited_by_user = 1</code>), scheduled runs leave it alone.</li>
+        <li>Manual generation has a per-date guard: a second click while one is running returns <code>409</code>.</li>
+        <li>Schedule changes in Settings take effect immediately (jobs are rescheduled live).</li>
+        <li>Journal and blog share the same default time, so on the default schedule the blog may run before that day's journal exists.</li>
+        <li>Events <code>journal_generated</code> / <code>blog_generated</code> can trigger <a href="connect.html#plugins">plugin rules</a>.</li>
+      </ul>
+    </section>
+
+    <section id="insights">
+      <span class="layer l2">How it works</span>
+      <h2>Insights <span class="tag">no AI</span></h2>
+      <p class="prose">Insights are pure arithmetic over the <a href="capture.html#sessions">session blocks</a>. Nothing is sent to an AI model.</p>
+      <div class="grid">
+        <div class="card"><h3>Time by category</h3><p>How long you spent in work, research, communication…</p></div>
+        <div class="card"><h3>Productivity split</h3><p>Block time divided by the share of focused / distracted / idle samples.</p></div>
+        <div class="card"><h3>Top apps</h3><p>Top 10 apps by time.</p></div>
+        <div class="card"><h3>Hour heatmap</h3><p>Activity by local hour of day.</p></div>
+        <div class="card"><h3>Versus your normal</h3><p>Active / productive / distracted % compared with a baseline: the 7-day, 4-week or 3-month average.</p></div>
+        <div class="card"><h3>Recurring activities</h3><p>Similar summaries clustered (Jaccard similarity ≥ 0.6).</p></div>
+      </div>
+      <p class="muted" style="margin-top:1rem"><code>routes/insights_routes.py</code> · one endpoint: <code>GET /insights/summary?date=&amp;period=day|week|month</code>.</p>
+    </section>
+
+    <section id="instructions">
+      <span class="layer l2">How it works</span>
+      <h2>Instructions</h2>
+      <p class="prose">Instructions are plain-English rules you write once on the Instructions screen. Enabled ones are appended to the system prompt as <em>"User-defined rules (follow these)"</em> for <strong>classification, the journal and the blog</strong> (<code>inference.py</code>, <code>journal.py</code>, <code>blog.py</code>). Changing one clears the classification cache straight away.</p>
+      <div class="grid two">
+        <div class="card"><h3>Good for</h3><ul><li>"Anything in Figma is design work."</li><li>"Never mention client names in the blog."</li><li>"Treat YouTube tutorials as research, not distraction."</li></ul></div>
+        <div class="card"><h3>Not applied to</h3><ul><li>Chat (see the warning above)</li><li>Plugin rule compilation</li><li>Insights (no AI)</li></ul></div>
+      </div>
+    </section>
+
+    <section id="providers">
+      <span class="layer l3">Engineering</span>
+      <h2>AI providers</h2>
+      <div class="grid two">
+        <div class="card">
+          <h3>Chat provider</h3>
+          <p>Used for classification, chat, journal, blog and rule parsing. Called through LiteLLM.</p>
+          <p>Types: <code>openai_compatible</code>, <code>openai</code>, <code>anthropic</code>, <code>azure</code>, <code>ollama</code>, <code>groq</code>, <code>together</code>, <code>cohere</code>.</p>
+          <p class="muted">Fields: type, base_url, model, extra_headers (API only, no UI field found) + API key.</p>
+        </div>
+        <div class="card">
+          <h3>Embed provider</h3>
+          <p>Used to embed activity summaries and notes, and chat questions.</p>
+          <p>Types: <code>openai_compatible</code> (<code>/embeddings</code>) or <code>custom</code> (<code>{base}/v1/embeddings</code> with <code>{"inputs": […]}</code>).</p>
+          <p class="muted">Same fields + API key. No default model.</p>
+        </div>
+      </div>
+      <ul class="prose" style="margin-top:1rem">
+        <li>API keys are stored in the <strong>OS keychain</strong> (service <code>2brn</code>), never in <code>config.json</code>. Environment fallbacks: <code>BRN_CHAT_API_KEY</code>, <code>BRN_EMBED_API_KEY</code>.</li>
+        <li>Saving providers in Settings <strong>hot-swaps</strong> the clients (<code>services.rebuild_ai_clients</code>), with no restart.</li>
+        <li>There's no setting for temperature, max tokens or per-feature models: one chat model does everything.</li>
+      </ul>
+    </section>
+    <nav class="pager" aria-label="Pages"><a class="prev" href="screens.html"><span>← Previous</span>The app, screen by screen</a><a class="next" href="architecture.html"><span>Next →</span>Architecture</a></nav>
+  </main>
+  <footer class="site-footer">2brn desktop guide · written against <code>main</code> on 2026-11-29 · sources: <code>daemon/src/brn_daemon/</code>, <code>ui/</code> and <code>docs/</code>. If the code and this guide disagree, the code wins. Please update the page.</footer>
+</body>
+</html>

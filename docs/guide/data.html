@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Where your data lives · 2brn desktop</title>
+  <meta name="description" content="Files, database tables, vector store, retention and encryption.">
+  <link rel="stylesheet" href="style.css">
+  <script src="theme.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="inner">
+      <a class="brand" href="index.html"><span class="mark">2b</span>2brn desktop <small>how it works</small></a>
+      <nav class="site-nav" aria-label="Guide">
+        <a href="index.html">Overview</a>
+        <a href="capture.html">Capture</a>
+        <a href="screens.html">Screens</a>
+        <a href="ai.html">AI features</a>
+        <a href="architecture.html">Architecture</a>
+        <a href="data.html" aria-current="page">Data</a>
+        <a href="security.html">Security</a>
+        <a href="connect.html">Phone &amp; plugins</a>
+        <a href="developers.html">Developers</a>
+        <a href="status.html">Status</a>
+      </nav>
+      <button class="theme-toggle" type="button">Theme: auto</button>
+    </div>
+  </header>
+  <main id="top">
+    <section class="hero">
+      <div class="eyebrow">Data</div>
+      <h1>Where your data lives</h1>
+      <p class="lead">Everything 2brn knows sits in one folder in your home directory. This page maps that folder, the database tables, how long things are kept, and exactly what encryption covers (and what it doesn't).</p>
+      <nav class="toc" aria-label="On this page"><strong>On this page</strong><ol>
+        <li><a href="#folder">The ~/.2brn folder</a></li>
+        <li><a href="#tables">Database tables</a></li>
+        <li><a href="#vectors">The vector store</a></li>
+        <li><a href="#retention">How long data is kept</a></li>
+        <li><a href="#encryption">Encryption</a></li>
+        <li><a href="#secrets">Secrets</a></li>
+      </ol></nav>
+    </section>
+
+    <section id="folder">
+      <span class="layer l1">Start here</span>
+      <h2>The <code>~/.2brn</code> folder</h2>
+      <figure class="diagram">
+        <svg viewBox="0 0 900 320" role="img" aria-labelledby="fd-t fd-d">
+          <title id="fd-t">Contents of ~/.2brn</title>
+          <desc id="fd-d">The folder contains 2brn.db, the chroma vector store, screenshots by date, config.json, api_token, encryption.json and daemon.log.</desc>
+          <rect class="n-accent" x="20" y="130" width="160" height="60" rx="10"/><text class="t" x="100" y="156" text-anchor="middle">📁 ~/.2brn/</text><text class="ts" x="100" y="174" text-anchor="middle">or $BRN_HOME</text>
+          <path class="edge" d="M180 160 L230 160"/><path class="edge" d="M230 40 L230 290"/>
+          <path class="edge" d="M230 40 L260 40"/><path class="edge" d="M230 82 L260 82"/><path class="edge" d="M230 124 L260 124"/><path class="edge" d="M230 166 L260 166"/><path class="edge" d="M230 208 L260 208"/><path class="edge" d="M230 250 L260 250"/><path class="edge" d="M230 290 L260 290"/>
+          <rect class="n" x="260" y="22" width="190" height="36" rx="7"/><text class="tm" x="275" y="45">2brn.db</text>
+          <rect class="n" x="260" y="64" width="190" height="36" rx="7"/><text class="tm" x="275" y="87">chroma/</text>
+          <rect class="n" x="260" y="106" width="190" height="36" rx="7"/><text class="tm" x="275" y="129">screenshots/YYYY/MM/DD/</text>
+          <rect class="n" x="260" y="148" width="190" height="36" rx="7"/><text class="tm" x="275" y="171">config.json</text>
+          <rect class="n" x="260" y="190" width="190" height="36" rx="7"/><text class="tm" x="275" y="213">api_token</text>
+          <rect class="n" x="260" y="232" width="190" height="36" rx="7"/><text class="tm" x="275" y="255">encryption.json</text>
+          <rect class="n" x="260" y="272" width="190" height="36" rx="7"/><text class="tm" x="275" y="295">daemon.log</text>
+          <text class="ts" x="470" y="45">SQLite (WAL): captures, activities, journals, everything structured</text>
+          <text class="ts" x="470" y="87">ChromaDB vectors for chat search (telemetry off)</text>
+          <text class="ts" x="470" y="129">JPEGs, or .jpg.enc when encryption is on</text>
+          <text class="ts" x="470" y="171">settings (written atomically: temp file + rename)</text>
+          <text class="ts" x="470" y="213">master API token, file mode 0600</text>
+          <text class="ts" x="470" y="255">encryption salt + password verifier (no key)</text>
+          <text class="ts" x="470" y="295">daemon output (only when run by launchd)</text>
+        </svg>
+      </figure>
+    </section>
+
+    <section id="tables">
+      <span class="layer l2">How it works</span>
+      <h2>Database tables</h2>
+      <figure class="diagram">
+        <svg viewBox="0 0 900 250" role="img" aria-labelledby="er-t er-d">
+          <title id="er-t">Core tables</title>
+          <desc id="er-d">Each capture has zero or one activity; deleting a capture cascades to its activity. Journals and blog posts are one per date. Plugins have rules, rules have executions.</desc>
+          <defs><marker id="er-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+          <rect class="n-info" x="20" y="20" width="200" height="110" rx="10"/><text class="t" x="120" y="44" text-anchor="middle">captures</text><text class="ts" x="120" y="66" text-anchor="middle">time · app · window title</text><text class="ts" x="120" y="83" text-anchor="middle">file path · OCR text · hash</text><text class="ts" x="120" y="100" text-anchor="middle">trigger · monitor</text>
+          <rect class="n-accent" x="290" y="20" width="230" height="110" rx="10"/><text class="t" x="405" y="44" text-anchor="middle">activities</text><text class="ts" x="405" y="66" text-anchor="middle">summary · tags · chroma_id</text><text class="ts" x="405" y="83" text-anchor="middle">category + confidence</text><text class="ts" x="405" y="100" text-anchor="middle">state + confidence · overrides</text>
+          <path class="edge" d="M220 75 L288 75" marker-end="url(#er-a)"/><text class="ts" x="254" y="66" text-anchor="middle">1 → 0..1</text><text class="ts" x="254" y="94" text-anchor="middle">cascade</text>
+          <rect class="n" x="590" y="20" width="135" height="50" rx="8"/><text class="t" x="657" y="42" text-anchor="middle">journals</text><text class="ts" x="657" y="59" text-anchor="middle">one per date</text>
+          <rect class="n" x="745" y="20" width="135" height="50" rx="8"/><text class="t" x="812" y="42" text-anchor="middle">blog_posts</text><text class="ts" x="812" y="59" text-anchor="middle">one per date</text>
+          <rect class="n" x="590" y="80" width="135" height="50" rx="8"/><text class="t" x="657" y="102" text-anchor="middle">user_instructions</text><text class="ts" x="657" y="119" text-anchor="middle">rules</text>
+          <rect class="n" x="745" y="80" width="135" height="50" rx="8"/><text class="t" x="812" y="102" text-anchor="middle">app_exclusions</text><text class="ts" x="812" y="119" text-anchor="middle">never capture</text>
+          <rect class="n-soft" x="20" y="170" width="150" height="56" rx="8"/><text class="t" x="95" y="194" text-anchor="middle">plugins</text><text class="ts" x="95" y="211" text-anchor="middle">MCP servers</text>
+          <rect class="n-soft" x="215" y="170" width="150" height="56" rx="8"/><text class="t" x="290" y="194" text-anchor="middle">plugin_rules</text><text class="ts" x="290" y="211" text-anchor="middle">compiled rules</text>
+          <rect class="n-soft" x="410" y="170" width="190" height="56" rx="8"/><text class="t" x="505" y="194" text-anchor="middle">plugin_rule_executions</text><text class="ts" x="505" y="211" text-anchor="middle">run log (500 per rule)</text>
+          <path class="edge" d="M170 198 L213 198" marker-end="url(#er-a)"/><path class="edge" d="M365 198 L408 198" marker-end="url(#er-a)"/>
+          <rect class="n-ok" x="650" y="170" width="110" height="56" rx="8"/><text class="t" x="705" y="194" text-anchor="middle">shared_notes</text><text class="ts" x="705" y="211" text-anchor="middle">from phone</text>
+          <rect class="n-ok" x="770" y="170" width="110" height="56" rx="8"/><text class="t" x="825" y="194" text-anchor="middle">devices</text><text class="ts" x="825" y="211" text-anchor="middle">token hashes</text>
+        </svg>
+        <figcaption>Schema and migrations live in <code>daemon/src/brn_daemon/db.py</code>.</figcaption>
+      </figure>
+      <details class="deep">
+        <summary>Engineering detail: every table</summary>
+        <div class="body">
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Table</th><th>Holds</th></tr></thead>
+              <tbody>
+                <tr><td><code>captures</code></td><td>One row per kept screenshot: time, app, window title, file path, OCR text, hash, trigger (heartbeat / change), monitor index</td></tr>
+                <tr><td><code>activities</code></td><td>AI classification per capture: summary, tags (JSON), <code>chroma_id</code>, category + confidence, state + confidence, <code>category_overridden_by_user</code>, <code>app_name_override</code>. <code>ON DELETE CASCADE</code> from captures</td></tr>
+                <tr><td><code>journals</code> / <code>blog_posts</code></td><td>One per date: content, <code>generated_at</code>, <code>edited_by_user</code></td></tr>
+                <tr><td><code>user_instructions</code></td><td>Title, body, enabled</td></tr>
+                <tr><td><code>app_exclusions</code></td><td>App names never captured (the live source; <code>excluded_apps</code> in config.json is unused)</td></tr>
+                <tr><td><code>plugins</code></td><td>MCP server name, command, args (JSON), env key <em>names</em> (values live in the keychain), enabled, health</td></tr>
+                <tr><td><code>plugin_rules</code></td><td>Natural-language rule + cached parse: <code>trigger</code>, <code>tool_name</code>, <code>args_template</code>, parse status / error</td></tr>
+                <tr><td><code>plugin_rule_executions</code></td><td>Status, error, payload, result. Trimmed to 500 per rule</td></tr>
+                <tr><td><code>shared_notes</code></td><td>Notes and links sent from the phone, <code>embedded</code> flag, <code>chroma_id</code></td></tr>
+                <tr><td><code>devices</code></td><td>Paired phones: name, SHA-256 <code>token_hash</code>, created, <code>last_seen_at</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <section id="vectors">
+      <span class="layer l2">How it works</span>
+      <h2>The vector store</h2>
+      <div class="grid two">
+        <div class="card"><h3><code>activity_memories</code></h3><p>One vector per activity <strong>summary</strong> (<code>activity-&lt;id&gt;</code>), with timestamp, app, tags, local date, category and state as filterable metadata.</p></div>
+        <div class="card"><h3><code>note_memories</code></h3><p>Joplin note chunks (<code>joplin-{note}-{chunk}</code>) and notes shared from the phone (<code>shared-note-{id}</code>).</p></div>
+      </div>
+      <p class="muted" style="margin-top:1rem">Both use cosine distance (<code>embeddings.py</code>). If the vector store gets out of sync, Settings → Maintenance → re-sync rebuilds activity vectors in the background (batches of 64).</p>
+    </section>
+
+    <section id="retention">
+      <span class="layer l2">How it works</span>
+      <h2>How long data is kept</h2>
+      <div class="flow">
+        <div class="step"><h4>Daily at 02:00</h4><p>Captures older than <code>purge_months</code> (default <strong>12</strong>, whole calendar months) are selected.</p></div>
+        <div class="step"><h4>Rows first</h4><p>Activity and capture rows are deleted.</p></div>
+        <div class="step"><h4>Then files</h4><p>Their screenshot files are removed.</p></div>
+        <div class="step"><h4>Then vectors</h4><p>Matching Chroma documents are deleted.</p></div>
+        <div class="step"><h4>Orphan sweep</h4><p>Unreferenced screenshot files older than 1 h are cleaned up.</p></div>
+      </div>
+      <p class="muted"><code>purge.py</code>. Journals, blog posts and instructions are not purged.</p>
+    </section>
+
+    <section id="encryption">
+      <span class="layer l2">How it works</span>
+      <h2>Encryption</h2>
+      <div class="callout warn"><strong>Encryption covers screenshots only</strong><p>The SQLite database, including the OCR text of every screenshot, plus the vector store and config are <strong>not</strong> encrypted. Treat <code>~/.2brn/</code> as sensitive and rely on full-disk encryption (FileVault) for the rest.</p></div>
+      <figure class="diagram narrow">
+        <svg viewBox="0 0 700 200" role="img" aria-labelledby="en-t en-d">
+          <title id="en-t">Screenshot encryption</title>
+          <desc id="en-d">The password from the OS keychain plus a salt goes through PBKDF2 with 600,000 iterations to make an AES-256 key, which encrypts each JPEG with AES-GCM into nonce, ciphertext and tag.</desc>
+          <defs><marker id="en-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+          <rect class="n" x="10" y="20" width="150" height="56" rx="8"/><text class="t" x="85" y="44" text-anchor="middle">🔑 password</text><text class="ts" x="85" y="62" text-anchor="middle">OS keychain</text>
+          <rect class="n" x="10" y="100" width="150" height="56" rx="8"/><text class="t" x="85" y="124" text-anchor="middle">🧂 salt (16 B)</text><text class="ts" x="85" y="142" text-anchor="middle">encryption.json</text>
+          <rect class="n-accent" x="210" y="55" width="160" height="66" rx="10"/><text class="t" x="290" y="82" text-anchor="middle">PBKDF2-SHA256</text><text class="ts" x="290" y="102" text-anchor="middle">600,000 iterations</text>
+          <rect class="n-warn" x="420" y="55" width="110" height="66" rx="10"/><text class="t" x="475" y="82" text-anchor="middle">AES-256</text><text class="ts" x="475" y="102" text-anchor="middle">-GCM</text>
+          <rect class="n-ok" x="570" y="40" width="120" height="96" rx="10"/><text class="tm" x="630" y="72" text-anchor="middle">nonce(12)</text><text class="tm" x="630" y="92" text-anchor="middle">ciphertext</text><text class="tm" x="630" y="112" text-anchor="middle">tag(16)</text>
+          <path class="edge" d="M160 48 L208 78" marker-end="url(#en-a)"/><path class="edge" d="M160 128 L208 98" marker-end="url(#en-a)"/>
+          <path class="edge" d="M370 88 L418 88" marker-end="url(#en-a)"/><path class="edge" d="M530 88 L568 88" marker-end="url(#en-a)"/>
+          <text class="ts" x="350" y="180" text-anchor="middle">→ screenshots/…/*.jpg.enc</text>
+        </svg>
+      </figure>
+      <ul class="prose">
+        <li><strong>Turn on</strong> in Settings (password ≥ 8 characters). Existing screenshots can optionally be encrypted in the background.</li>
+        <li><strong>Change password</strong>: new salt, files re-encrypted in place. <strong>Turn off</strong>: password verified, files optionally decrypted.</li>
+        <li><strong>At startup</strong> the key is derived and checked against the verifier. If the password is missing or wrong, an error is logged and new captures are saved <strong>unencrypted</strong>. Check the log after changing machines.</li>
+        <li>Reading an encrypted image (<code>/captures/{id}/image</code>) decrypts on the fly, and returns <code>503</code> if no key is loaded.</li>
+      </ul>
+    </section>
+
+    <section id="secrets">
+      <span class="layer l3">Engineering</span>
+      <h2>Secrets</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Secret</th><th>Stored in</th><th>Environment fallback</th></tr></thead>
+          <tbody>
+            <tr><td>Chat API key</td><td>keychain <code>2brn</code> / <code>chat_api_key</code></td><td><code>BRN_CHAT_API_KEY</code></td></tr>
+            <tr><td>Embed API key</td><td>keychain <code>2brn</code> / <code>embed_api_key</code></td><td><code>BRN_EMBED_API_KEY</code></td></tr>
+            <tr><td>Screenshot password</td><td>keychain <code>2brn</code> / <code>screenshot_password</code></td><td><code>BRN_SCREENSHOT_PASSWORD</code></td></tr>
+            <tr><td>Plugin env values</td><td>keychain <code>2brn-plugins</code> / <code>plugin.&lt;name&gt;.&lt;KEY&gt;</code></td><td><code>BRN_PLUGIN_&lt;NAME&gt;_&lt;KEY&gt;</code></td></tr>
+            <tr><td>Master API token</td><td><code>~/.2brn/api_token</code> (0600)</td><td><code>BRN_API_TOKEN</code></td></tr>
+            <tr><td>Device tokens</td><td>only a SHA-256 hash, in <code>devices</code></td><td>n/a</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <nav class="pager" aria-label="Pages"><a class="prev" href="architecture.html"><span>← Previous</span>Architecture</a><a class="next" href="security.html"><span>Next →</span>Security model</a></nav>
+  </main>
+  <footer class="site-footer">2brn desktop guide · written against <code>main</code> on 2026-11-29 · sources: <code>daemon/src/brn_daemon/</code>, <code>ui/</code> and <code>docs/</code>. If the code and this guide disagree, the code wins. Please update the page.</footer>
+</body>
+</html>

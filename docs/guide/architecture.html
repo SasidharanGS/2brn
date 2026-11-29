@@ -121,7 +121,7 @@
           <thead><tr><th>Area</th><th>Modules</th><th>Job</th></tr></thead>
           <tbody>
             <tr><td>Wiring</td><td><code>main.py</code>, <code>context.py</code>, <code>services.py</code>, <code>config.py</code></td><td>App factory, lifespan, capture loop, auth middleware, uvicorn entry; typed context; AI client (re)build; config + keychain</td></tr>
-            <tr><td>Capture</td><td><code>capture.py</code>, <code>capture_policy.py</code>, <code>dedup.py</code>, <code>capture_pipeline.py</code>, <code>ocr.py</code></td><td>Grab monitors and app/window, keep policy and adaptive tick, wavelet hash, OCR reuse and routing, Tesseract</td></tr>
+            <tr><td>Capture</td><td><code>capture.py</code>, <code>capture_policy.py</code>, <code>dedup.py</code>, <code>capture_pipeline.py</code>, <code>ocr.py</code></td><td>Grab monitors and app/window, keep policy and adaptive tick, wavelet hash, OCR reuse and routing, RapidOCR</td></tr>
             <tr><td>AI</td><td><code>inference.py</code>, <code>llm.py</code>, <code>providers.py</code>, <code>embeddings.py</code>, <code>chat.py</code></td><td>Classification queue / clone / backfill / heal; LiteLLM calls; embedding clients; Chroma store; RAG chat</td></tr>
             <tr><td>Writing</td><td><code>journal.py</code>, <code>blog.py</code>, <code>content_generator.py</code></td><td>Scheduled journal and blog generation</td></tr>
             <tr><td>Analysis</td><td><code>sessions.py</code>, <code>routes/insights_routes.py</code></td><td>Session blocks and totals; insights maths</td></tr>

@@ -46,7 +46,7 @@
       <span class="layer l2">How it works</span>
       <h2>The stack</h2>
       <div class="grid two">
-        <div class="card"><h3>Daemon · <code>daemon/</code></h3><ul><li>Python ≥ 3.12 (CI: 3.12), managed with <strong>uv</strong></li><li>FastAPI + uvicorn, APScheduler</li><li>mss, imagehash, pytesseract (needs Tesseract installed)</li><li>LiteLLM, ChromaDB, aiosqlite, cryptography, keyring</li><li>ruff, pyright, pytest</li></ul></div>
+        <div class="card"><h3>Daemon · <code>daemon/</code></h3><ul><li>Python ≥ 3.12 (CI: 3.12), managed with <strong>uv</strong></li><li>FastAPI + uvicorn, APScheduler</li><li>mss, imagehash, RapidOCR (models bundled, nothing to install)</li><li>LiteLLM, ChromaDB, aiosqlite, cryptography, keyring</li><li>ruff, pyright, pytest</li></ul></div>
         <div class="card"><h3>UI · <code>ui/</code></h3><ul><li>Electron 45 + Vite 5 (<code>vite-plugin-electron</code> 0.28; Vite 6 move tracked in #164)</li><li>React 19, TypeScript, Tailwind 3</li><li>TanStack Query, React Router 6 (HashRouter)</li><li><strong>pnpm</strong>; Vitest (+ jsdom / Testing Library), ESLint</li><li>electron-builder for packaging</li></ul></div>
       </div>
     </section>
@@ -114,7 +114,7 @@ pnpm build</code></pre>
             <tr><td><code>daemon/src/brn_daemon/main.py</code></td><td>App factory, lifespan, capture loop, scheduler, auth middleware, uvicorn entry</td></tr>
             <tr><td><code>…/context.py</code> · <code>services.py</code> · <code>config.py</code></td><td>Typed app context · AI client rebuild · config.json + keychain</td></tr>
             <tr><td><code>…/capture.py</code> · <code>capture_policy.py</code> · <code>capture_pipeline.py</code></td><td>Grab + save · keep policy &amp; tick · OCR reuse &amp; routing</td></tr>
-            <tr><td><code>…/dedup.py</code> · <code>ocr.py</code></td><td>Wavelet hash · Tesseract</td></tr>
+            <tr><td><code>…/dedup.py</code> · <code>ocr.py</code></td><td>Wavelet hash · RapidOCR</td></tr>
             <tr><td><code>…/inference.py</code> · <code>llm.py</code> · <code>providers.py</code></td><td>Classification queue / clone / backfill · LiteLLM · embed clients</td></tr>
             <tr><td><code>…/embeddings.py</code> · <code>chat.py</code></td><td>Chroma store · RAG chat</td></tr>
             <tr><td><code>…/journal.py</code> · <code>blog.py</code> · <code>sessions.py</code></td><td>Writing · sessionizer</td></tr>

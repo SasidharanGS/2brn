@@ -1,38 +1,39 @@
 import logging
-import os
-import shutil
+import threading
+from functools import cache
 
-import pytesseract
+import numpy as np
 from PIL import Image
+from rapidocr import RapidOCR
+from rapidocr.utils.output import RapidOCROutput
 
 logger = logging.getLogger(__name__)
 
-# When spawned by Electron or launchd without a full shell PATH,
-# /opt/homebrew/bin is missing. Inject well-known Homebrew dirs into
-# os.environ['PATH'] so that both shutil.which and every subprocess
-# spawned from this process (including pytesseract's tesseract call,
-# which passes env=os.environ) can locate the tesseract binary.
-_EXTRA_DIRS = ['/opt/homebrew/bin', '/opt/homebrew/sbin', '/usr/local/bin']
-_current_path = os.environ.get('PATH', '')
-_missing = [d for d in _EXTRA_DIRS if d not in _current_path and os.path.isdir(d)]
-if _missing:
-    os.environ['PATH'] = ':'.join(_missing) + ':' + _current_path
+# RapidOCR runs a small OCR model on onnxruntime. The models ship inside the
+# `rapidocr` package, so OCR needs no system install and no download, and it's
+# the same engine on every OS.
+#
+# Calls are serialised: several monitors' frames are OCR'd from executor
+# threads at once, the engine isn't documented as thread-safe, and onnxruntime
+# already uses every core for a single image.
+_lock = threading.Lock()
 
-_tesseract_bin = shutil.which('tesseract')
-if _tesseract_bin:
-    pytesseract.pytesseract.tesseract_cmd = _tesseract_bin
-    logger.info("tesseract binary resolved: %s", _tesseract_bin)
-else:
-    logger.warning("tesseract binary not found; OCR will be unavailable")
+
+@cache
+def _engine() -> RapidOCR:
+    """Load the models once, on first use (not at import, so start-up stays fast)."""
+    return RapidOCR(params={"Global.log_level": "warning"})
 
 
 def extract_text(image: Image.Image) -> str:
     try:
-        text = pytesseract.image_to_string(image, timeout=10)
-        return text.strip()
-    except RuntimeError:
-        logger.exception("OCR timed out — returning empty text")
-        return ""
+        with _lock:
+            result = _engine()(np.asarray(image.convert("RGB")))
+        # The full pipeline (detect → classify → recognise) returns RapidOCROutput;
+        # the other output types only come from running a single stage.
+        if not isinstance(result, RapidOCROutput):
+            return ""
+        return "\n".join(result.txts or ()).strip()
     except Exception:
         logger.exception("OCR failed")
         return ""

@@ -23,7 +23,6 @@ one your change touches.
 
 - **Python 3.12+** with [uv](https://docs.astral.sh/uv/)
 - **Node.js 20+** with [pnpm](https://pnpm.io/)
-- **Tesseract OCR** — `brew install tesseract` / `apt install tesseract-ocr`
 
 ## Getting started
 

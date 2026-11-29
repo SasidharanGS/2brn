@@ -47,13 +47,19 @@ body:
     validations:
       required: true
   - type: input
-    id: versions
+    id: app-version
     attributes:
-      label: Python / Node / 2brn versions
-      placeholder: "python 3.12.4, node 20.11, 2brn commit abc1234"
+      label: 2brn version
+      description: Shown in Settings → About & support (or the "App:" line of the diagnostics). If you run from source, give the commit.
+      placeholder: "0.1.0"
+    validations:
+      required: true
   - type: textarea
-    id: logs
+    id: diagnostics
     attributes:
-      label: Relevant logs
-      description: Daemon logs with sensitive content scrubbed. Tip — set `BRN_LOG_JSON=1` for structured logs.
-      render: shell
+      label: Diagnostics
+      description: |
+        In 2brn, choose **Help → Copy diagnostics** (or Settings → About & support → Copy diagnostics) and paste it here.
+        It has the app version, OS, daemon status and recent logs with screen content, window titles, keys and tokens
+        removed — but please read it before submitting. 2brn never sends this anywhere by itself.
+      render: text

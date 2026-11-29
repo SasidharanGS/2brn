@@ -12,4 +12,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   isDaemonOwned: () => ipcRenderer.invoke('daemon-owned'),
   restartDaemon: () => ipcRenderer.invoke('restart-daemon'),
+  getAppVersion: () => ipcRenderer.invoke('get-app-version'),
+  copyDiagnostics: () => ipcRenderer.invoke('copy-diagnostics'),
+  reportBug: () => ipcRenderer.invoke('report-bug'),
 })

@@ -2,6 +2,8 @@ import logging
 from collections import deque
 from datetime import datetime
 
+from brn_daemon.diagnostics import safe_message
+
 
 class LogBuffer:
     MAX_LINES = 500
@@ -12,7 +14,15 @@ class LogBuffer:
     def append(self, record: logging.LogRecord) -> None:
         level = self._normalise(record.levelno)
         ts = datetime.fromtimestamp(record.created).strftime("%H:%M:%S")
-        self._buf.append({"ts": ts, "level": level, "msg": record.getMessage()})
+        self._buf.append({
+            "ts": ts,
+            "level": level,
+            "msg": record.getMessage(),
+            "logger": record.name,
+            # Redacted form for "Copy diagnostics" — computed here, while the
+            # record's format string and arguments are still separate.
+            "safe_msg": safe_message(record),
+        })
 
     def get(self, level: str | None = None, limit: int = 100) -> list[dict]:
         lines = list(self._buf)

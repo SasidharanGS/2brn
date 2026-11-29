@@ -64,6 +64,13 @@ jobs:
         run: pnpm build && pnpm bundle:daemon && pnpm exec electron-builder --mac --publish never
         working-directory: ui
 
+      # Launch the packaged app on this clean machine and check it starts its bundled
+      # daemon, quits cleanly, and leaves its signature intact. A broken build stops
+      # here, before any release is drafted.
+      - name: Smoke-test the packaged app
+        run: pnpm smoke-test release/mac-arm64/2brn.app
+        working-directory: ui
+
       - name: Create the draft release
         env:
           GH_TOKEN: ${{ github.token }}

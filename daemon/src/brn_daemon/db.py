@@ -37,36 +37,238 @@ async def init_db() -> None:
 
     async with aiosqlite.connect(get_db_path()) as conn:
         await conn.execute("PRAGMA journal_mode=WAL")
+        await _migrate(conn)
 
-        try:
-            await conn.execute("ALTER TABLE captures ADD COLUMN monitor_index INTEGER")
-            await conn.commit()
-        except aiosqlite.OperationalError:
-            pass  # Column already exists — safe to ignore
 
-        try:
-            await conn.execute("ALTER TABLE activities ADD COLUMN app_name_override TEXT")
-            await conn.commit()
-        except aiosqlite.OperationalError:
-            pass  # Column already exists — safe to ignore
+async def _migrate(conn: aiosqlite.Connection) -> None:
+    """Bring the schema up to SCHEMA_VERSION by running each pending migration.
 
+    The schema version lives in SQLite's PRAGMA user_version (0 on a new or a
+    pre-versioning database). MIGRATIONS[i] upgrades version i to i + 1; the
+    version is stamped after each step, so a later start resumes where it left
+    off and a database already at SCHEMA_VERSION is left untouched.
+
+    To change the schema, append a new function — never edit a shipped one.
+    """
+    cur = await conn.execute("PRAGMA user_version")
+    version = (await cur.fetchone() or (0,))[0]
+    for target, step in enumerate(MIGRATIONS[version:], start=version + 1):
+        await step(conn)
+        await conn.execute(f"PRAGMA user_version = {target}")
+        await conn.commit()
+
+
+async def _v1_baseline(conn: aiosqlite.Connection) -> None:
+    """Version 1: the schema as it stood when versioning was introduced.
+
+    Every database created before then reports user_version 0, whatever its
+    vintage, so this step must adopt all of them: each statement is guarded
+    (IF NOT EXISTS, column checks, try/except) and is a no-op on a database
+    that already has the current schema. Later migrations can rely on the
+    exact v1 schema and need no such guards.
+    """
+    try:
+        await conn.execute("ALTER TABLE captures ADD COLUMN monitor_index INTEGER")
+        await conn.commit()
+    except aiosqlite.OperationalError:
+        pass  # Column already exists — safe to ignore
+
+    try:
+        await conn.execute("ALTER TABLE activities ADD COLUMN app_name_override TEXT")
+        await conn.commit()
+    except aiosqlite.OperationalError:
+        pass  # Column already exists — safe to ignore
+
+    await conn.executescript("""
+        CREATE TABLE IF NOT EXISTS captures (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            captured_at DATETIME NOT NULL,
+            app_name TEXT,
+            window_title TEXT,
+            file_path TEXT,
+            ocr_text TEXT,
+            phash TEXT,
+            trigger TEXT CHECK(trigger IN ('heartbeat', 'change')),
+            monitor_index INTEGER
+        );
+
+        CREATE TABLE IF NOT EXISTS activities (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            capture_id INTEGER REFERENCES captures(id) ON DELETE CASCADE,
+            started_at DATETIME NOT NULL,
+            summary TEXT,
+            tags TEXT,
+            chroma_id TEXT,
+            task_category TEXT CHECK(task_category IN (
+                'work','research','play','learning',
+                'communication','creative','admin','other'
+            )),
+            task_category_confidence REAL,
+            productivity_state TEXT CHECK(productivity_state IN (
+                'productive','focused','chilling','procrastinating',
+                'distracted','in-meeting','idle'
+            )),
+            productivity_confidence REAL,
+            category_overridden_by_user INTEGER DEFAULT 0,
+            app_name_override TEXT
+        );
+
+        CREATE TABLE IF NOT EXISTS journals (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            date DATE NOT NULL UNIQUE,
+            content TEXT,
+            generated_at DATETIME,
+            edited_by_user INTEGER DEFAULT 0
+        );
+
+        CREATE TABLE IF NOT EXISTS user_instructions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            body TEXT NOT NULL,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            created_at DATETIME NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS app_exclusions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            app_name TEXT UNIQUE NOT NULL,
+            added_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS blog_posts (
+            id             INTEGER PRIMARY KEY AUTOINCREMENT,
+            date           TEXT NOT NULL,
+            content        TEXT,
+            generated_at   TEXT NOT NULL,
+            edited_by_user INTEGER NOT NULL DEFAULT 0,
+            UNIQUE(date)
+        );
+
+        CREATE TABLE IF NOT EXISTS plugins (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL UNIQUE,
+            command TEXT NOT NULL,
+            args TEXT NOT NULL DEFAULT '[]',
+            env_keys TEXT NOT NULL DEFAULT '[]',
+            enabled INTEGER NOT NULL DEFAULT 1,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            last_health_at DATETIME,
+            last_health_ok INTEGER,
+            last_health_error TEXT
+        );
+
+        CREATE TABLE IF NOT EXISTS plugin_rules (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            plugin_id INTEGER NOT NULL REFERENCES plugins(id) ON DELETE CASCADE,
+            title TEXT NOT NULL,
+            rule_text TEXT NOT NULL,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            trigger TEXT NOT NULL,
+            tool_name TEXT,
+            args_template TEXT,
+            parse_status TEXT NOT NULL DEFAULT 'pending',
+            parse_error TEXT,
+            parsed_at DATETIME,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS plugin_rule_executions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            rule_id INTEGER NOT NULL REFERENCES plugin_rules(id) ON DELETE CASCADE,
+            started_at DATETIME NOT NULL,
+            ended_at DATETIME,
+            status TEXT NOT NULL,
+            error TEXT,
+            payload TEXT,
+            result TEXT
+        );
+
+        CREATE TABLE IF NOT EXISTS shared_notes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT,
+            text TEXT NOT NULL,
+            source_url TEXT,
+            tags TEXT,
+            source TEXT NOT NULL DEFAULT 'mobile-share',
+            chroma_id TEXT,
+            embedded INTEGER NOT NULL DEFAULT 0,
+            created_at DATETIME NOT NULL,
+            client_id TEXT
+        );
+
+        -- Per-device LAN tokens. Each paired phone gets its own token; we
+        -- store only its SHA-256 hash so a DB leak never exposes a live
+        -- credential. Revoke = delete the row (independent of the master
+        -- loopback token and of every other device).
+        CREATE TABLE IF NOT EXISTS devices (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            token_hash TEXT NOT NULL UNIQUE,
+            created_at TEXT NOT NULL,
+            last_seen_at TEXT
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_captures_captured_at ON captures(captured_at);
+        CREATE INDEX IF NOT EXISTS idx_captures_monitor ON captures(monitor_index);
+        CREATE INDEX IF NOT EXISTS idx_activities_capture_id ON activities(capture_id);
+        CREATE INDEX IF NOT EXISTS idx_activities_started_at ON activities(started_at);
+        CREATE INDEX IF NOT EXISTS idx_activities_task_category ON activities(task_category);
+        CREATE INDEX IF NOT EXISTS idx_activities_productivity_state ON activities(productivity_state);
+        CREATE INDEX IF NOT EXISTS idx_journals_date ON journals(date ASC);
+        CREATE INDEX IF NOT EXISTS idx_blog_posts_date ON blog_posts(date);
+        CREATE INDEX IF NOT EXISTS idx_plugin_rules_plugin_id ON plugin_rules(plugin_id);
+        CREATE INDEX IF NOT EXISTS idx_plugin_rules_trigger ON plugin_rules(trigger);
+        CREATE INDEX IF NOT EXISTS idx_plugin_rule_executions_rule_id ON plugin_rule_executions(rule_id);
+        CREATE INDEX IF NOT EXISTS idx_plugin_rule_executions_started_at ON plugin_rule_executions(started_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_shared_notes_created_at ON shared_notes(created_at DESC);
+    """)
+    await conn.commit()
+
+    # Migration: client-supplied idempotency key for POST /ingest/note, so a phone
+    # retrying a push that already landed doesn't create a duplicate note. Runs after
+    # the CREATE TABLE above (which includes the column) so both fresh and existing
+    # databases end up with the column and its partial unique index.
+    try:
+        await conn.execute("ALTER TABLE shared_notes ADD COLUMN client_id TEXT")
+        await conn.commit()
+    except aiosqlite.OperationalError:
+        pass  # Column already exists — safe to ignore
+    await conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_shared_notes_client_id "
+        "ON shared_notes(client_id) WHERE client_id IS NOT NULL"
+    )
+    await conn.commit()
+
+    # Migration: strip +00:00 suffix from timestamps stored with tz offset.
+    # Safe to run multiple times — rows without the suffix are unaffected.
+    await conn.execute(
+        "UPDATE activities SET started_at = REPLACE(started_at, '+00:00', '') "
+        "WHERE started_at LIKE '%+00:00'"
+    )
+    await conn.execute(
+        "UPDATE captures SET captured_at = REPLACE(captured_at, '+00:00', '') "
+        "WHERE captured_at LIKE '%+00:00'"
+    )
+    await conn.commit()
+
+    cur = await conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='activities'"
+    )
+    activities_ddl = (await cur.fetchone() or ("",))[0]
+    if activities_ddl and "ON DELETE CASCADE" not in activities_ddl:
+        # Frozen historical migration: reproduces the schema as it was at
+        # the time (incl. ended_at — dropped by a later step below) because
+        # the positional INSERT…SELECT * must match the old column order.
         await conn.executescript("""
-            CREATE TABLE IF NOT EXISTS captures (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                captured_at DATETIME NOT NULL,
-                app_name TEXT,
-                window_title TEXT,
-                file_path TEXT,
-                ocr_text TEXT,
-                phash TEXT,
-                trigger TEXT CHECK(trigger IN ('heartbeat', 'change')),
-                monitor_index INTEGER
-            );
+            PRAGMA foreign_keys = OFF;
 
-            CREATE TABLE IF NOT EXISTS activities (
+            ALTER TABLE activities RENAME TO activities_old;
+
+            CREATE TABLE activities (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 capture_id INTEGER REFERENCES captures(id) ON DELETE CASCADE,
                 started_at DATETIME NOT NULL,
+                ended_at DATETIME,
                 summary TEXT,
                 tags TEXT,
                 chroma_id TEXT,
@@ -84,199 +286,30 @@ async def init_db() -> None:
                 app_name_override TEXT
             );
 
-            CREATE TABLE IF NOT EXISTS journals (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                date DATE NOT NULL UNIQUE,
-                content TEXT,
-                generated_at DATETIME,
-                edited_by_user INTEGER DEFAULT 0
-            );
+            INSERT INTO activities SELECT * FROM activities_old;
 
-            CREATE TABLE IF NOT EXISTS user_instructions (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                title TEXT NOT NULL,
-                body TEXT NOT NULL,
-                enabled INTEGER NOT NULL DEFAULT 1,
-                created_at DATETIME NOT NULL
-            );
+            DROP TABLE activities_old;
 
-            CREATE TABLE IF NOT EXISTS app_exclusions (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                app_name TEXT UNIQUE NOT NULL,
-                added_at DATETIME DEFAULT CURRENT_TIMESTAMP
-            );
-
-            CREATE TABLE IF NOT EXISTS blog_posts (
-                id             INTEGER PRIMARY KEY AUTOINCREMENT,
-                date           TEXT NOT NULL,
-                content        TEXT,
-                generated_at   TEXT NOT NULL,
-                edited_by_user INTEGER NOT NULL DEFAULT 0,
-                UNIQUE(date)
-            );
-
-            CREATE TABLE IF NOT EXISTS plugins (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL UNIQUE,
-                command TEXT NOT NULL,
-                args TEXT NOT NULL DEFAULT '[]',
-                env_keys TEXT NOT NULL DEFAULT '[]',
-                enabled INTEGER NOT NULL DEFAULT 1,
-                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                last_health_at DATETIME,
-                last_health_ok INTEGER,
-                last_health_error TEXT
-            );
-
-            CREATE TABLE IF NOT EXISTS plugin_rules (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                plugin_id INTEGER NOT NULL REFERENCES plugins(id) ON DELETE CASCADE,
-                title TEXT NOT NULL,
-                rule_text TEXT NOT NULL,
-                enabled INTEGER NOT NULL DEFAULT 1,
-                trigger TEXT NOT NULL,
-                tool_name TEXT,
-                args_template TEXT,
-                parse_status TEXT NOT NULL DEFAULT 'pending',
-                parse_error TEXT,
-                parsed_at DATETIME,
-                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-            );
-
-            CREATE TABLE IF NOT EXISTS plugin_rule_executions (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                rule_id INTEGER NOT NULL REFERENCES plugin_rules(id) ON DELETE CASCADE,
-                started_at DATETIME NOT NULL,
-                ended_at DATETIME,
-                status TEXT NOT NULL,
-                error TEXT,
-                payload TEXT,
-                result TEXT
-            );
-
-            CREATE TABLE IF NOT EXISTS shared_notes (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                title TEXT,
-                text TEXT NOT NULL,
-                source_url TEXT,
-                tags TEXT,
-                source TEXT NOT NULL DEFAULT 'mobile-share',
-                chroma_id TEXT,
-                embedded INTEGER NOT NULL DEFAULT 0,
-                created_at DATETIME NOT NULL,
-                client_id TEXT
-            );
-
-            -- Per-device LAN tokens. Each paired phone gets its own token; we
-            -- store only its SHA-256 hash so a DB leak never exposes a live
-            -- credential. Revoke = delete the row (independent of the master
-            -- loopback token and of every other device).
-            CREATE TABLE IF NOT EXISTS devices (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL,
-                token_hash TEXT NOT NULL UNIQUE,
-                created_at TEXT NOT NULL,
-                last_seen_at TEXT
-            );
-
-            CREATE INDEX IF NOT EXISTS idx_captures_captured_at ON captures(captured_at);
-            CREATE INDEX IF NOT EXISTS idx_captures_monitor ON captures(monitor_index);
             CREATE INDEX IF NOT EXISTS idx_activities_capture_id ON activities(capture_id);
             CREATE INDEX IF NOT EXISTS idx_activities_started_at ON activities(started_at);
             CREATE INDEX IF NOT EXISTS idx_activities_task_category ON activities(task_category);
             CREATE INDEX IF NOT EXISTS idx_activities_productivity_state ON activities(productivity_state);
-            CREATE INDEX IF NOT EXISTS idx_journals_date ON journals(date ASC);
-            CREATE INDEX IF NOT EXISTS idx_blog_posts_date ON blog_posts(date);
-            CREATE INDEX IF NOT EXISTS idx_plugin_rules_plugin_id ON plugin_rules(plugin_id);
-            CREATE INDEX IF NOT EXISTS idx_plugin_rules_trigger ON plugin_rules(trigger);
-            CREATE INDEX IF NOT EXISTS idx_plugin_rule_executions_rule_id ON plugin_rule_executions(rule_id);
-            CREATE INDEX IF NOT EXISTS idx_plugin_rule_executions_started_at ON plugin_rule_executions(started_at DESC);
-            CREATE INDEX IF NOT EXISTS idx_shared_notes_created_at ON shared_notes(created_at DESC);
+
+            PRAGMA foreign_keys = ON;
         """)
         await conn.commit()
 
-        # Migration: client-supplied idempotency key for POST /ingest/note, so a phone
-        # retrying a push that already landed doesn't create a duplicate note. Runs after
-        # the CREATE TABLE above (which includes the column) so both fresh and existing
-        # databases end up with the column and its partial unique index.
-        try:
-            await conn.execute("ALTER TABLE shared_notes ADD COLUMN client_id TEXT")
-            await conn.commit()
-        except aiosqlite.OperationalError:
-            pass  # Column already exists — safe to ignore
-        await conn.execute(
-            "CREATE UNIQUE INDEX IF NOT EXISTS idx_shared_notes_client_id "
-            "ON shared_notes(client_id) WHERE client_id IS NOT NULL"
-        )
+    # activities.ended_at was never written by any code path — durations
+    # are derived session blocks (sessions.py), not stored spans. Drop the
+    # column wherever an older schema still carries it (no index or
+    # constraint references it, so DROP COLUMN is safe).
+    cur = await conn.execute(
+        "SELECT 1 FROM pragma_table_info('activities') WHERE name = 'ended_at'"
+    )
+    if await cur.fetchone():
+        await conn.execute("ALTER TABLE activities DROP COLUMN ended_at")
         await conn.commit()
 
-        # Migration: strip +00:00 suffix from timestamps stored with tz offset.
-        # Safe to run multiple times — rows without the suffix are unaffected.
-        await conn.execute(
-            "UPDATE activities SET started_at = REPLACE(started_at, '+00:00', '') "
-            "WHERE started_at LIKE '%+00:00'"
-        )
-        await conn.execute(
-            "UPDATE captures SET captured_at = REPLACE(captured_at, '+00:00', '') "
-            "WHERE captured_at LIKE '%+00:00'"
-        )
-        await conn.commit()
 
-        cur = await conn.execute(
-            "SELECT sql FROM sqlite_master WHERE type='table' AND name='activities'"
-        )
-        activities_ddl = (await cur.fetchone() or ("",))[0]
-        if activities_ddl and "ON DELETE CASCADE" not in activities_ddl:
-            # Frozen historical migration: reproduces the schema as it was at
-            # the time (incl. ended_at — dropped by a later step below) because
-            # the positional INSERT…SELECT * must match the old column order.
-            await conn.executescript("""
-                PRAGMA foreign_keys = OFF;
-
-                ALTER TABLE activities RENAME TO activities_old;
-
-                CREATE TABLE activities (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    capture_id INTEGER REFERENCES captures(id) ON DELETE CASCADE,
-                    started_at DATETIME NOT NULL,
-                    ended_at DATETIME,
-                    summary TEXT,
-                    tags TEXT,
-                    chroma_id TEXT,
-                    task_category TEXT CHECK(task_category IN (
-                        'work','research','play','learning',
-                        'communication','creative','admin','other'
-                    )),
-                    task_category_confidence REAL,
-                    productivity_state TEXT CHECK(productivity_state IN (
-                        'productive','focused','chilling','procrastinating',
-                        'distracted','in-meeting','idle'
-                    )),
-                    productivity_confidence REAL,
-                    category_overridden_by_user INTEGER DEFAULT 0,
-                    app_name_override TEXT
-                );
-
-                INSERT INTO activities SELECT * FROM activities_old;
-
-                DROP TABLE activities_old;
-
-                CREATE INDEX IF NOT EXISTS idx_activities_capture_id ON activities(capture_id);
-                CREATE INDEX IF NOT EXISTS idx_activities_started_at ON activities(started_at);
-                CREATE INDEX IF NOT EXISTS idx_activities_task_category ON activities(task_category);
-                CREATE INDEX IF NOT EXISTS idx_activities_productivity_state ON activities(productivity_state);
-
-                PRAGMA foreign_keys = ON;
-            """)
-            await conn.commit()
-
-        # activities.ended_at was never written by any code path — durations
-        # are derived session blocks (sessions.py), not stored spans. Drop the
-        # column wherever an older schema still carries it (no index or
-        # constraint references it, so DROP COLUMN is safe).
-        cur = await conn.execute(
-            "SELECT 1 FROM pragma_table_info('activities') WHERE name = 'ended_at'"
-        )
-        if await cur.fetchone():
-            await conn.execute("ALTER TABLE activities DROP COLUMN ended_at")
-            await conn.commit()
+MIGRATIONS = [_v1_baseline]
+SCHEMA_VERSION = len(MIGRATIONS)

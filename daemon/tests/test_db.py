@@ -249,10 +249,12 @@ async def test_init_db_drops_legacy_ended_at_column(tmp_home):
 
     from brn_daemon.db import get_db_path
 
-    # Build the schema fresh, then re-add the legacy column to simulate an old DB.
+    # Build the schema fresh, then re-add the legacy column and clear the
+    # version stamp to simulate an old (pre-versioning) DB.
     await init_db()
     async with aiosqlite.connect(get_db_path()) as conn:
         await conn.execute("ALTER TABLE activities ADD COLUMN ended_at DATETIME")
+        await conn.execute("PRAGMA user_version = 0")
         await conn.commit()
 
     await init_db()

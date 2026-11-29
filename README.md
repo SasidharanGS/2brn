@@ -29,19 +29,23 @@ you actually did. Your data stays on your machine.
   (`productive` / `focused` / `chilling` / `procrastinating` / `distracted` /
   `in-meeting` / `idle`)
 - 💬 **Chat (RAG)** — ask questions about your day; answers are grounded in your
-  activities (and embedded notes) via semantic search, streamed token-by-token
+  activities (and embedded notes) via semantic search, streamed token-by-token.
+  Chat remembers the conversation, so follow-up questions work, and it follows
+  your Instructions
 - 🧠 **Semantic search** — ChromaDB embeddings over every activity and note
 - 📔 **Auto journal** — a daily journal written for you each evening
 - ✍️ **Auto blog** — a longer-form post on a schedule you choose (daily / weekly /
   monthly)
-- 📊 **Insights** — daily and weekly productivity breakdowns and a category/state
-  heatmap
+- 📊 **Insights** — day, week and month productivity breakdowns and a
+  category/state heatmap; with several monitors, time on screen at the same moment
+  is shared between them, so percentages never exceed 100%
 - 📋 **Instructions** — free-text guidance that steers how the AI writes your
   journal, blog, and chat replies
 - 🔌 **Plugins (MCP)** — wire up outbound integrations (Joplin, Slack, Notion, …)
   as local MCP servers driven by plain-English rules — no code, no hardcoding
-- 📱 **Mobile companion** — opt-in LAN bridge so a paired phone can save links/text
-  into your second brain and read your journal & insights on the go
+- 📱 **Mobile companion** — opt-in LAN bridge: what you capture on a paired phone
+  flows into your second brain (retried if the desktop was asleep, never
+  duplicated), and the phone can read your journal & insights on the go
 - 📓 **Joplin note embedding** *(optional)* — embeds your Joplin notes into the
   same semantic index as your screen activity, so chat can draw on both
 - 🔐 **Screenshot encryption** — optional AES-256-GCM at-rest encryption for
@@ -49,7 +53,9 @@ you actually did. Your data stays on your machine.
 - 🎨 **Themes** — two switchable skins (Settings → Appearance): **modern**
   (the original indigo look) and **minimal** (a monochrome, text-first design
   where state is encoded by intensity instead of color), each in light, dark,
-  and system mode — see [`docs/theming.md`](docs/theming.md)
+  and system mode — see [`docs/theming.md`](docs/theming.md); the minimal skin's
+  design handoff (tokens + prototype) is in
+  [`docs/design-handoff/minimal-theme-v2/`](docs/design-handoff/minimal-theme-v2/)
 - 🖥️ **Cross-platform** — macOS, Windows, Linux via Electron + Python
 
 ## Screenshots
@@ -179,11 +185,14 @@ they live in the OS keychain.
 | Similarity threshold | `similarity_threshold` | Perceptual-hash similarity above which a frame counts as unchanged (default: `0.95`) |
 | Purge after | `purge_months` | Auto-delete screenshots older than N months (default: `12`) |
 | Paused | `paused` | Pause/resume capture |
-| Excluded apps | `excluded_apps` | App names to never capture |
 | Journal schedule | `journal_schedule` | `{hour, minute}` the daily journal is written (default: `21:00`) |
 | Blog schedule | `blog_schedule` | `{frequency, hour, minute, day, days_of_week}` — `daily` / `weekly` / `monthly` |
-| LAN access | `lan_access` | Bind `0.0.0.0` for the mobile companion (default: `false`; takes effect on restart) |
+| LAN access | `lan_access` | Bind `0.0.0.0` for the mobile companion — the **Settings → Network** toggle (default: `false`; takes effect when the daemon restarts) |
 | Joplin embedding | `joplin_enabled`, `joplin_db_path` | Optional note embedding (default: off) |
+
+**Excluded apps** aren't a `config.json` setting: manage them in **Settings →
+Excluded Apps**, which stores them in the database. (An `excluded_apps` key in
+`config.json` is ignored.)
 
 ### Embed provider types
 
@@ -204,9 +213,10 @@ SQLite. See [`docs/integrations.md`](docs/integrations.md) for the full referenc
 
 ## Mobile companion
 
-The daemon binds loopback by default. Setting `lan_access: true` (Settings, or
-`PUT /settings`) makes it listen on `0.0.0.0:7842` after a restart so a phone on
-the same Wi-Fi can reach it. The master token (`~/.2brn/api_token`) stays
+The daemon binds loopback by default. Turning on **Settings → Network** (it saves
+`lan_access: true`) makes it listen on `0.0.0.0:7842` once the daemon restarts, so a
+phone on the same Wi-Fi can reach it. Until that restart happens, the Network section
+says the change is still waiting for it. The master token (`~/.2brn/api_token`) stays
 **loopback-only** — phones authenticate with their **own per-device token**,
 which you mint and can revoke independently.
 
@@ -220,9 +230,10 @@ cd daemon
 uv run python -m brn_daemon.pair   # optional: uv pip install qrcode for the QR
 ```
 
-A paired phone can then save links/text into your second brain (`POST
-/ingest/note`, embedded alongside notes for chat RAG) and read your journal &
-insights. Revoking a device makes its token stop authenticating immediately, and
+A paired phone then sends each capture into your second brain (`POST
+/ingest/note`, embedded alongside notes for chat RAG) and can read your journal &
+insights. If the desktop was asleep or off the network, the phone retries later;
+each capture carries a `client_id`, so a retry never creates a duplicate note. Revoking a device makes its token stop authenticating immediately, and
 the phone self-heals back to its pairing screen. Full contract:
 [`docs/mobile-bridge.md`](docs/mobile-bridge.md).
 
@@ -273,7 +284,7 @@ for the options under consideration.
 
 | Component | Technology |
 |---|---|
-| UI | Electron 31, React 19, TypeScript, Tailwind CSS, React Router, TanStack Query, Recharts |
+| UI | Electron 45, React 19, TypeScript, Tailwind CSS, React Router, TanStack Query, Recharts |
 | Daemon | Python 3.12, FastAPI, APScheduler, uvicorn |
 | Capture | mss (multi-monitor), imagehash (perceptual-hash dedup) |
 | OCR | Tesseract via pytesseract |

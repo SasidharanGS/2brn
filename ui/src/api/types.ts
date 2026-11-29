@@ -165,6 +165,7 @@ export interface AppSettings {
   blog_schedule: BlogScheduleConfig
   joplin_enabled: boolean
   joplin_db_path: string
+  lan_access: boolean
 }
 
 export interface ProviderConfigUpdate {
@@ -188,6 +189,7 @@ export interface SettingsUpdateRequest {
   blog_schedule?: BlogScheduleConfig
   joplin_enabled?: boolean
   joplin_db_path?: string
+  lan_access?: boolean
 }
 
 export interface BackfillResponse {
@@ -331,6 +333,9 @@ export interface CreatedDevice {
 export interface ConnectionInfo {
   hostname: string
   port: number
+  /** Whether the daemon is actually listening on the LAN right now. */
   lan_access: boolean
+  /** The saved setting; differs from `lan_access` until the daemon restarts (absent on older daemons). */
+  lan_configured?: boolean
   lan_urls: string[]
 }

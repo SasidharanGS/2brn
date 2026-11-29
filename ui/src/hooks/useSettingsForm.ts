@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { queryKeys } from '../api/queryKeys'
+import { useConnectionInfo } from './useConnectionInfo'
 
 // ── Provider catalogues ──────────────────────────────────────────────────────
 
@@ -66,6 +67,8 @@ export function useSettingsForm() {
 
   const { data: settings }     = useQuery({ queryKey: queryKeys.settings(),   queryFn: api.getSettings })
   const { data: exclusions = [] } = useQuery({ queryKey: queryKeys.exclusions(), queryFn: api.getExclusions })
+  // Actual vs saved LAN state, so the Network section can say when a restart is needed.
+  const { lan } = useConnectionInfo()
 
   useEffect(() => {
     window.electronAPI.isDaemonOwned().then(setDaemonOwned).catch(() => setDaemonOwned(false))
@@ -119,6 +122,8 @@ export function useSettingsForm() {
         restartIntervalRef.current = null
         setRestartState('idle')
         flash('Daemon restarted successfully')
+        // The bind address (LAN on/off) only changes on restart — refresh it.
+        qc.invalidateQueries({ queryKey: queryKeys.connectionInfo() })
       } catch {
         if (!mountedRef.current) return
         if (Date.now() >= deadline) {
@@ -150,6 +155,17 @@ export function useSettingsForm() {
       qc.invalidateQueries({ queryKey: queryKeys.settings() })
     },
     onError: () => flash('Failed to save'),
+  })
+
+  const toggleLan = useMutation({
+    mutationFn: (on: boolean) => api.updateSettings({ lan_access: on }),
+    onSuccess: (_data, on) => {
+      // Whether a restart is needed is shown by the Network section's live status hint.
+      flash(on ? 'Phone access turned on' : 'Phone access turned off')
+      qc.invalidateQueries({ queryKey: queryKeys.settings() })
+      qc.invalidateQueries({ queryKey: queryKeys.connectionInfo() })
+    },
+    onError: () => flash('Failed to update phone access'),
   })
 
   const togglePause = useMutation({
@@ -267,6 +283,7 @@ export function useSettingsForm() {
     encOldPwd, setEncOldPwd, encNewPwd, setEncNewPwd,
     encNewPwdConfirm, setEncNewPwdConfirm, encDisablePwd, setEncDisablePwd,
     encMode, setEncMode,
+    lan, toggleLan,
     saveProviders, togglePause, saveTuning,
     runBackfill, runResync, addExclusion, removeExclusion,
     enableEncryption, changeEncryption, disableEncryption,

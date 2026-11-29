@@ -193,6 +193,19 @@ export default function Settings() {
           </div>
         </Section>
 
+        <Section title="Network">
+          <SettingRow label="Phone access over Wi-Fi" hint="Lets a paired phone reach 2brn on your home network. Every request still needs that phone's own token. Off by default.">
+            <Switch label="Phone access over Wi-Fi" on={settings.lan_access ?? false} onToggle={() => s.toggleLan.mutate(!settings.lan_access)} disabled={s.toggleLan.isPending} />
+          </SettingRow>
+          {(s.lan === 'restart-on' || s.lan === 'restart-off') && (
+            <p className="k-field-hint" style={{ marginTop: 0 }}>
+              {s.daemonOwned
+                ? 'Restart the daemon (below) to apply this change.'
+                : 'Restart the daemon to apply this change — it runs outside the app, e.g. launchctl kickstart -k gui/$(id -u)/com.2brn.daemon'}
+            </p>
+          )}
+        </Section>
+
         <Section title="Integrations">
           <SettingRow label="Joplin sync" hint="Embed your notes into the same semantic index as screen activity. Reads the local Joplin SQLite DB every 60s — purely additive, no writes to Joplin. To send things back, add the Joplin MCP server in Plugins.">
             <Switch on={form.joplinEnabled} onToggle={() => setField('joplinEnabled', !form.joplinEnabled)} />

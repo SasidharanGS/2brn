@@ -559,4 +559,10 @@ if __name__ == "__main__":
     host = "0.0.0.0" if cfg.lan_access else "127.0.0.1"
     if cfg.lan_access:
         logger.info("LAN access enabled — binding 0.0.0.0:7842 (bearer-token gated)")
+    # Record the address we actually bind so /connection-info can report the real state.
+    # uvicorn re-imports *this* file as brn_daemon.main, but routes.connection_info is
+    # already in sys.modules, so its module-level BOUND_HOST is shared with that import.
+    from brn_daemon.routes import connection_info as _connection_info
+
+    _connection_info.BOUND_HOST = host
     uvicorn.run("brn_daemon.main:app", host=host, port=7842, reload=False)

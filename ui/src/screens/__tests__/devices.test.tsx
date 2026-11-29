@@ -34,7 +34,7 @@ describe('Devices (unified screen)', () => {
     ;(api.listDevices as Mock).mockResolvedValue([])
     ;(api.getConnectionInfo as Mock).mockResolvedValue({ lan_access: false, lan_urls: [], hostname: 'h', port: 7842 })
     renderDevices(skin)
-    expect(await screen.findByText(/LAN access is off/i)).toBeInTheDocument()
+    expect(await screen.findByText(/Phone access is off/i)).toBeInTheDocument()
     expect(screen.getByText(/Pair a new phone/i)).toBeInTheDocument()
     expect(screen.getByPlaceholderText(/Device name/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /generate pairing code/i })).toBeInTheDocument()
@@ -49,6 +49,15 @@ describe('Devices (unified screen)', () => {
     expect(await screen.findByText('My phone')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /revoke/i })).toBeInTheDocument()
     // LAN ready → no warning banner.
-    expect(screen.queryByText(/LAN access is off/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Phone access is/i)).not.toBeInTheDocument()
+  })
+
+  it('asks for a daemon restart when LAN access is enabled but not yet bound', async () => {
+    ;(api.listDevices as Mock).mockResolvedValue([])
+    ;(api.getConnectionInfo as Mock).mockResolvedValue({
+      lan_access: false, lan_configured: true, lan_urls: ['http://192.168.1.5:7842'], hostname: 'h', port: 7842,
+    })
+    renderDevices('modern')
+    expect(await screen.findByText(/turned on but not active yet/i)).toBeInTheDocument()
   })
 })

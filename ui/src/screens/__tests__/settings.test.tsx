@@ -12,6 +12,7 @@ vi.mock('../../api/client', () => ({
     getExclusions: vi.fn().mockResolvedValue([]),
     setScreenshotPassword: vi.fn(),
     updateSettings: vi.fn(),
+    getConnectionInfo: vi.fn(),
   },
 }))
 
@@ -23,12 +24,15 @@ const baseSettings = {
   chat_provider: { type: 'openai', base_url: '', model: '' },
   embed_provider: { type: 'openai', base_url: '', model: '' },
   capture_interval_seconds: 30, change_cooldown_seconds: 2, max_idle_tick_seconds: 60, similarity_threshold: 0.9,
-  joplin_enabled: false, joplin_db_path: '',
+  joplin_enabled: false, joplin_db_path: '', lan_access: false,
 }
+
+const loopbackInfo = { hostname: 'h', port: 7842, lan_access: false, lan_configured: false, lan_urls: [] }
 
 beforeEach(() => {
   vi.clearAllMocks()
   ;(api.getSettings as Mock).mockResolvedValue(baseSettings)
+  ;(api.getConnectionInfo as Mock).mockResolvedValue(loopbackInfo)
   // ThemeProvider reads the OS theme via the Electron bridge.
   ;(globalThis as unknown as { window: Window }).window.electronAPI = {
     getTheme: () => Promise.resolve('dark'),
@@ -70,5 +74,21 @@ describe('Settings (unified screen)', () => {
     fireEvent.click(btn)
     await waitFor(() => expect(screen.getByText(/Passwords do not match/i)).toBeInTheDocument())
     expect(api.setScreenshotPassword).not.toHaveBeenCalled()
+  })
+
+  it('turns on phone (LAN) access from the Network section', async () => {
+    ;(api.updateSettings as Mock).mockResolvedValue({})
+    renderSettings('modern')
+    const sw = await screen.findByRole('switch', { name: /phone access over wi-fi/i })
+    expect(sw).toHaveAttribute('aria-checked', 'false')
+    fireEvent.click(sw)
+    await waitFor(() => expect(api.updateSettings).toHaveBeenCalledWith({ lan_access: true }))
+  })
+
+  it('tells the user to restart when LAN access is saved but not yet active', async () => {
+    ;(api.getSettings as Mock).mockResolvedValue({ ...baseSettings, lan_access: true })
+    ;(api.getConnectionInfo as Mock).mockResolvedValue({ ...loopbackInfo, lan_configured: true })
+    renderSettings('modern')
+    expect(await screen.findByText(/Restart the daemon \(below\) to apply/i)).toBeInTheDocument()
   })
 })

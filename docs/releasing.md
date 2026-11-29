@@ -28,7 +28,9 @@ The workflow stops with an error if they don't match.
 
 1. **Bump the version** in both files on a branch, open a PR (e.g.
    `chore(release): v0.2.0`), and merge it once CI is green.
-2. **Tag the merged commit on `main`** and push the tag:
+2. **Upgrade check.** Make sure an existing install keeps its data when it upgrades
+   (see [Upgrade check](#upgrade-check) below). Don't tag until it passes.
+3. **Tag the merged commit on `main`** and push the tag:
 
    ```bash
    git switch main && git pull
@@ -36,15 +38,15 @@ The workflow stops with an error if they don't match.
    git push origin v0.2.0
    ```
 
-3. **Watch the build** under the repo's **Actions** tab → *Release* (or run
+4. **Watch the build** under the repo's **Actions** tab → *Release* (or run
    `gh run watch`). It takes several minutes.
-4. **Review the draft** under **Releases**. It contains:
+5. **Review the draft** under **Releases**. It contains:
    - `2brn-<version>-arm64.dmg` (Apple Silicon) and `2brn-<version>-x64.dmg` (Intel)
    - install instructions from [`.github/release-notes.md`](../.github/release-notes.md)
    - an auto-generated list of the PRs merged since the last release
 
    Download a DMG and check that it installs and opens. Edit the notes if needed.
-5. **Publish** the draft. It's now public and marked *Latest*.
+6. **Publish** the draft. It's now public and marked *Latest*.
 
 ## Testing a build first (pre-releases)
 
@@ -60,6 +62,33 @@ When you're done with it, delete the draft and the tag:
 ```bash
 gh release delete v0.2.0-rc.1 --yes --cleanup-tag
 ```
+
+## Upgrade check
+
+People upgrade over months of history, so a broken database migration means lost data.
+Before tagging a release, check that an install of the **previous** release survives
+the upgrade:
+
+1. **Set your own data aside**: quit 2brn, stop the daemon, and move `~/.2brn` out of
+   the way (e.g. `mv ~/.2brn ~/.2brn.bak`).
+2. **Install the previous release** from the Releases page and open it.
+3. **Create some data**: let it capture for a few minutes, generate a journal, add an
+   app exclusion and an instruction, and (if you have the phone app) share a note.
+   Write down a few things to look for: today's activities, the journal text.
+4. **Upgrade**: quit the app, stop the daemon, and install the new build over it
+   (a pre-release build from [Testing a build first](#testing-a-build-first-pre-releases)).
+5. **Verify**: open it and check that everything from step 3 is still there and that
+   new captures keep arriving. The database should be stamped with the new schema
+   version (the length of `MIGRATIONS` in `daemon/src/brn_daemon/db.py`):
+
+   ```bash
+   sqlite3 ~/.2brn/2brn.db 'PRAGMA user_version'
+   ```
+
+6. **Restore your data**: quit, stop the daemon, then
+   `rm -rf ~/.2brn && mv ~/.2brn.bak ~/.2brn`.
+
+If anything is missing, fix the migration with a PR before tagging.
 
 ## If something goes wrong
 

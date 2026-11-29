@@ -115,11 +115,11 @@ To run 2brn as a normal app instead of `pnpm electron:dev`:
 
 ```bash
 cd ui
-pnpm electron:build                         # → ui/release/2brn-<version>-arm64.dmg (and x64)
+pnpm electron:build                         # → ui/release/2brn-<version>-arm64.dmg
 ```
 
 Open the DMG and drag **2brn** to **Applications**. Or skip the DMG with
-`pnpm build && pnpm exec electron-builder --mac dir --arm64` and copy
+`pnpm build && pnpm bundle:daemon && pnpm exec electron-builder --mac dir` and copy
 `ui/release/mac-arm64/2brn.app` to `/Applications`.
 
 - **Signing:** there's no Apple Developer ID, so the build gives the app an
@@ -129,9 +129,11 @@ Open the DMG and drag **2brn** to **Applications**. Or skip the DMG with
   macOS reported the stock Electron binary as malware (#152).
 - **The daemon:** the app first looks for a daemon already running (for example
   the launchd agent below). If there isn't one, it starts its own. The packaged app
-  ships the daemon's source and `uv.lock`, not a virtualenv. On first launch, `uv`
-  (which must be installed) builds the environment in `~/.2brn/daemon-venv` using
-  uv's own Python 3.12, which takes a few minutes the first time.
+  ships a self-contained Python 3.12 with the daemon and its locked dependencies
+  installed (`ui/scripts/bundle-daemon.mjs`, which needs `uv` on the build machine),
+  so it needs nothing installed and no internet on first launch.
+- **Apple Silicon only:** onnxruntime and cryptography publish no Intel macOS builds,
+  so there's no Intel version (#212).
 
 ## Architecture
 

@@ -7,8 +7,10 @@ directories:
 mac:
   icon: build/icon.icns
   target:
+    # Apple Silicon only: onnxruntime (OCR, ChromaDB) and cryptography publish no
+    # Intel macOS builds, so the bundled daemon can't be built for x64.
     - target: dmg
-      arch: [arm64, x64]
+      arch: [arm64]
   category: public.app-category.productivity
   # No Apple Developer ID here. Left unsigned, the app's main binary is the stock
   # Electron binary, whose signature Apple has revoked, so macOS reports the app as
@@ -26,15 +28,15 @@ dmg:
   # one to download from a release.
   artifactName: "${productName}-${version}-${arch}.${ext}"
 
-# The daemon ships as source plus its lockfile — never a virtualenv: a venv holds
-# absolute symlinks to the build machine's Python, which break code signing and stop
-# working when that Python moves. The packaged app builds its environment under
-# ~/.2brn/daemon-venv with `uv` on first launch (see resolvePython in electron/main.ts).
+# The daemon ships as a self-contained Python with the daemon and its locked
+# dependencies installed (built by scripts/bundle-daemon.mjs into build-daemon/), so
+# users need no Python, uv or internet on first launch. electron/main.ts runs it.
 extraResources:
-  - from: ../daemon/src
-    to: daemon/src
-    filter: ["**/*", "!**/__pycache__/**", "!**/*.pyc"]
-  - from: ../daemon/pyproject.toml
-    to: daemon/pyproject.toml
-  - from: ../daemon/uv.lock
-    to: daemon/uv.lock
+  - from: build-daemon/python
+    to: python
+
+# Everything in ui/ goes into the app's app.asar by default. Keep the bundled daemon
+# out of it: it ships once, via extraResources above.
+files:
+  - "**/*"
+  - "!build-daemon/**"

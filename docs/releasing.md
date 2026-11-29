@@ -41,7 +41,7 @@ The workflow stops with an error if they don't match.
 4. **Watch the build** under the repo's **Actions** tab → *Release* (or run
    `gh run watch`). It takes several minutes.
 5. **Review the draft** under **Releases**. It contains:
-   - `2brn-<version>-arm64.dmg` (Apple Silicon) and `2brn-<version>-x64.dmg` (Intel)
+   - `2brn-<version>-arm64.dmg` (Apple Silicon; there's no Intel build, see #212)
    - install instructions from [`.github/release-notes.md`](../.github/release-notes.md)
    - an auto-generated list of the PRs merged since the last release
 

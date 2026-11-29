@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Architecture · 2brn desktop</title>
+  <meta name="description" content="Processes, startup, the daemon&#x27;s modules and its HTTP API.">
+  <link rel="stylesheet" href="style.css">
+  <script src="theme.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="inner">
+      <a class="brand" href="index.html"><span class="mark">2b</span>2brn desktop <small>how it works</small></a>
+      <nav class="site-nav" aria-label="Guide">
+        <a href="index.html">Overview</a>
+        <a href="capture.html">Capture</a>
+        <a href="screens.html">Screens</a>
+        <a href="ai.html">AI features</a>
+        <a href="architecture.html" aria-current="page">Architecture</a>
+        <a href="data.html">Data</a>
+        <a href="security.html">Security</a>
+        <a href="connect.html">Phone &amp; plugins</a>
+        <a href="developers.html">Developers</a>
+        <a href="status.html">Status</a>
+      </nav>
+      <button class="theme-toggle" type="button">Theme: auto</button>
+    </div>
+  </header>
+  <main id="top">
+    <section class="hero">
+      <div class="eyebrow">Architecture</div>
+      <h1>Architecture</h1>
+      <p class="lead">How the pieces run, how they start, how the daemon's code is organised, and the HTTP API that ties it all together.</p>
+      <nav class="toc" aria-label="On this page"><strong>On this page</strong><ol>
+        <li><a href="#processes">Processes</a></li>
+        <li><a href="#startup">Who starts the daemon?</a></li>
+        <li><a href="#modules">Inside the daemon</a></li>
+        <li><a href="#jobs">Scheduled jobs</a></li>
+        <li><a href="#api">The HTTP API</a></li>
+      </ol></nav>
+    </section>
+
+    <section id="processes">
+      <span class="layer l2">How it works</span>
+      <h2>Processes</h2>
+      <figure class="diagram">
+        <svg viewBox="0 0 900 340" role="img" aria-labelledby="pr-t pr-d">
+          <title id="pr-t">Process map</title>
+          <desc id="pr-d">The Electron app has a main process, a preload bridge and a sandboxed renderer. The renderer calls the daemon over HTTP on 127.0.0.1:7842 with a bearer token it gets through the preload bridge. The daemon is a FastAPI app with a scheduler, started by launchd or spawned by Electron.</desc>
+          <defs><marker id="pr-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+          <rect class="zone" x="10" y="14" width="420" height="312" rx="16"/><text class="tz" x="28" y="38">Electron app (ui/)</text>
+          <rect class="n" x="30" y="52" width="380" height="80" rx="10"/><text class="t" x="220" y="76" text-anchor="middle">Main process · electron/main.ts</text><text class="ts" x="220" y="96" text-anchor="middle">probe / spawn daemon · CSP · window · navigation guards</text><text class="ts" x="220" y="114" text-anchor="middle">IPC: port, API token, platform, theme, daemon-owned, restart</text>
+          <rect class="n-soft" x="30" y="148" width="380" height="50" rx="10"/><text class="t" x="220" y="170" text-anchor="middle">Preload · electron/preload.ts</text><text class="ts" x="220" y="188" text-anchor="middle">exposes window.electronAPI (contextIsolation)</text>
+          <rect class="n-info" x="30" y="214" width="380" height="96" rx="10"/><text class="t" x="220" y="240" text-anchor="middle">Renderer · React 19 (sandboxed)</text><text class="ts" x="220" y="260" text-anchor="middle">HashRouter · TanStack Query · ui-kit</text><text class="ts" x="220" y="278" text-anchor="middle">api/client.ts → fetch + Bearer master token</text><text class="ts" x="220" y="296" text-anchor="middle">no Node access (nodeIntegration off)</text>
+          <path class="edge" d="M220 132 L220 146" marker-end="url(#pr-a)"/><path class="edge" d="M220 198 L220 212" marker-end="url(#pr-a)"/>
+
+          <rect class="n-accent" x="520" y="52" width="365" height="210" rx="14"/>
+          <text class="t" x="702" y="80" text-anchor="middle">Daemon · daemon/src/brn_daemon</text>
+          <text class="ts" x="702" y="100" text-anchor="middle">FastAPI on uvicorn · 127.0.0.1:7842</text>
+          <rect class="n" x="540" y="116" width="160" height="40" rx="7"/><text class="ts" x="620" y="141" text-anchor="middle">auth middleware</text>
+          <rect class="n" x="710" y="116" width="160" height="40" rx="7"/><text class="ts" x="790" y="141" text-anchor="middle">routes/*.py</text>
+          <rect class="n" x="540" y="164" width="160" height="40" rx="7"/><text class="ts" x="620" y="189" text-anchor="middle">capture loop task</text>
+          <rect class="n" x="710" y="164" width="160" height="40" rx="7"/><text class="ts" x="790" y="189" text-anchor="middle">inference workers ×5</text>
+          <rect class="n" x="540" y="212" width="160" height="40" rx="7"/><text class="ts" x="620" y="237" text-anchor="middle">APScheduler jobs</text>
+          <rect class="n" x="710" y="212" width="160" height="40" rx="7"/><text class="ts" x="790" y="237" text-anchor="middle">plugin orchestrator</text>
+          <path class="edge" d="M410 262 C 470 262, 470 140, 518 140" marker-end="url(#pr-a)" marker-start="url(#pr-a)"/>
+          <text class="ts" x="465" y="300" text-anchor="middle">HTTP + SSE</text>
+          <path class="edge-dash" d="M410 92 C 470 92, 470 70, 518 70" marker-end="url(#pr-a)"/>
+          <text class="ts" x="465" y="62" text-anchor="middle">probe / spawn</text>
+          <rect class="n-soft" x="580" y="285" width="245" height="44" rx="9"/><text class="t" x="702" y="306" text-anchor="middle">launchd agent (macOS)</text><text class="ts" x="702" y="322" text-anchor="middle">com.2brn.daemon · KeepAlive</text>
+          <path class="edge-dash" d="M702 285 L702 264" marker-end="url(#pr-a)"/>
+        </svg>
+        <figcaption>Both sides hardcode port <strong>7842</strong> (<code>main.py</code>, <code>electron/main.ts</code>, <code>routes/connection_info.py</code>).</figcaption>
+      </figure>
+    </section>
+
+    <section id="startup">
+      <span class="layer l2">How it works</span>
+      <h2>Who starts the daemon?</h2>
+      <p class="prose">There are two ways the daemon can start. Whichever comes first wins: the app checks for a running daemon before spawning its own.</p>
+      <div class="grid two">
+        <div class="card">
+          <h3>A · launchd (recommended on macOS)</h3>
+          <p>A LaunchAgent (<code>daemon/com.2brn.daemon.plist</code>, paths must be edited) runs <code>python -m brn_daemon.main</code> at login and restarts it if it dies (<code>KeepAlive</code>). Logs go to <code>~/.2brn/daemon.log</code>.</p>
+          <p class="muted">This is the only path where <code>lan_access</code> works: <code>main.py</code> binds <code>0.0.0.0</code> when it's on.</p>
+        </div>
+        <div class="card">
+          <h3>B · spawned by the app</h3>
+          <p>If <code>GET /status</code> doesn't answer within 2 s, Electron spawns <code>.venv/bin/python3 -m uvicorn brn_daemon.main:app --host 127.0.0.1 --port 7842</code> (falls back to <code>uv run</code>, then bare <code>python3</code>). Up to 3 auto-restarts, 10 s apart. It's killed when the app quits.</p>
+          <p class="muted">Always binds 127.0.0.1, so phones can't connect in this mode.</p>
+        </div>
+      </div>
+      <figure class="diagram narrow">
+        <svg viewBox="0 0 700 170" role="img" aria-labelledby="su-t su-d">
+          <title id="su-t">App startup</title>
+          <desc id="su-d">App launches, applies CSP, probes the daemon; if it answers, it uses it; otherwise it spawns its own and opens the window either way.</desc>
+          <defs><marker id="su-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+          <rect class="n" x="10" y="60" width="110" height="50" rx="8"/><text class="t" x="65" y="90" text-anchor="middle">app launch</text>
+          <rect class="n" x="145" y="60" width="110" height="50" rx="8"/><text class="t" x="200" y="90" text-anchor="middle">apply CSP</text>
+          <path class="n-soft" d="M345 45 L420 85 L345 125 L270 85 Z"/><text class="t" x="345" y="82" text-anchor="middle">/status</text><text class="ts" x="345" y="98" text-anchor="middle">answers?</text>
+          <rect class="n-ok" x="480" y="15" width="200" height="44" rx="8"/><text class="t" x="580" y="42" text-anchor="middle">use running daemon</text>
+          <rect class="n-warn" x="480" y="111" width="200" height="44" rx="8"/><text class="t" x="580" y="138" text-anchor="middle">spawn + own the daemon</text>
+          <path class="edge" d="M120 85 L143 85" marker-end="url(#su-a)"/><path class="edge" d="M255 85 L268 85" marker-end="url(#su-a)"/>
+          <path class="edge" d="M400 72 L478 40" marker-end="url(#su-a)"/><text class="ts" x="440" y="46">yes</text>
+          <path class="edge" d="M400 98 L478 130" marker-end="url(#su-a)"/><text class="ts" x="440" y="132">no</text>
+        </svg>
+        <figcaption>The Settings → Daemon "restart" button only appears when the app owns the daemon (path B).</figcaption>
+      </figure>
+    </section>
+
+    <section id="modules">
+      <span class="layer l3">Engineering</span>
+      <h2>Inside the daemon</h2>
+      <p class="prose">Startup is a FastAPI <em>lifespan</em> in <code>main.py</code>: it builds a typed <code>AppContext</code> (<code>context.py</code>) holding every service, puts it on <code>app.state</code>, and routes receive it via <code>Depends(get_context)</code>. All database access goes through one <code>get_conn()</code>, which turns on foreign keys and a busy timeout.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Area</th><th>Modules</th><th>Job</th></tr></thead>
+          <tbody>
+            <tr><td>Wiring</td><td><code>main.py</code>, <code>context.py</code>, <code>services.py</code>, <code>config.py</code></td><td>App factory, lifespan, capture loop, auth middleware, uvicorn entry; typed context; AI client (re)build; config + keychain</td></tr>
+            <tr><td>Capture</td><td><code>capture.py</code>, <code>capture_policy.py</code>, <code>dedup.py</code>, <code>capture_pipeline.py</code>, <code>ocr.py</code></td><td>Grab monitors and app/window, keep policy and adaptive tick, wavelet hash, OCR reuse and routing, Tesseract</td></tr>
+            <tr><td>AI</td><td><code>inference.py</code>, <code>llm.py</code>, <code>providers.py</code>, <code>embeddings.py</code>, <code>chat.py</code></td><td>Classification queue / clone / backfill / heal; LiteLLM calls; embedding clients; Chroma store; RAG chat</td></tr>
+            <tr><td>Writing</td><td><code>journal.py</code>, <code>blog.py</code>, <code>content_generator.py</code></td><td>Scheduled journal and blog generation</td></tr>
+            <tr><td>Analysis</td><td><code>sessions.py</code>, <code>routes/insights_routes.py</code></td><td>Session blocks and totals; insights maths</td></tr>
+            <tr><td>Storage</td><td><code>db.py</code>, <code>repository.py</code>, <code>purge.py</code>, <code>encryption.py</code></td><td>Schema + migrations; SQL helpers (devices, capture paths); retention; screenshot crypto</td></tr>
+            <tr><td>Access</td><td><code>auth.py</code>, <code>pair.py</code></td><td>Master token; CLI device pairing</td></tr>
+            <tr><td>Extensions</td><td><code>plugins/{events,mcp_client,rule_parser,orchestrator}.py</code>, <code>joplin_watcher.py</code></td><td>Event bus, MCP client, rule compiler, rule runner; Joplin note embedding</td></tr>
+            <tr><td>API</td><td><code>routes/*.py</code></td><td>REST endpoints (below)</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="jobs">
+      <span class="layer l3">Engineering</span>
+      <h2>Scheduled jobs</h2>
+      <p class="prose">An APScheduler <code>AsyncIOScheduler</code> (misfire grace 1 h, coalesced) runs:</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Job</th><th>When</th></tr></thead>
+          <tbody>
+            <tr><td>Journal</td><td><code>journal_schedule</code> (default 21:00)</td></tr>
+            <tr><td>Blog</td><td><code>blog_schedule</code> (daily / weekly / monthly, default daily 21:00)</td></tr>
+            <tr><td>Purge old captures + orphan sweep</td><td>daily 02:00</td></tr>
+            <tr><td>Reset "captures today" counter</td><td>midnight</td></tr>
+            <tr><td>Plugin rules</td><td><code>daily_at_HH:MM</code> / <code>every_Xs</code> (min 60 s)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted">Plus startup tasks: re-embed missing vectors, re-classify the last 7 days, backfill today's journal/blog if overdue, and (if enabled) the Joplin watcher.</p>
+    </section>
+
+    <section id="api">
+      <span class="layer l3">Engineering</span>
+      <h2>The HTTP API</h2>
+      <p class="prose">Everything except <code>GET /status</code> needs a bearer token (see <a href="security.html">Security</a>).</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Area</th><th>Endpoints</th></tr></thead>
+          <tbody>
+            <tr><td>Health &amp; debug</td><td><code>GET /status</code> (public), <code>GET /logs?level=&amp;limit=</code> (500-line ring buffer), <code>GET /debug/status</code></td></tr>
+            <tr><td>Captures</td><td><code>GET /captures?date=</code>, <code>GET /captures/{id}/image</code> (decrypts on the fly)</td></tr>
+            <tr><td>Activities</td><td><code>GET /activities?date=&amp;task_category=&amp;productivity_state=</code>, <code>GET /activities/dates?month=</code>, <code>POST /activities/backfill</code>, <code>PATCH /activities/{id}/override</code></td></tr>
+            <tr><td>Analysis</td><td><code>GET /sessions?date=</code>, <code>GET /insights/summary?date=&amp;period=</code></td></tr>
+            <tr><td>Writing</td><td><code>GET|PUT /journal/{date}</code>, <code>POST /journal/{date}/generate</code>; same for <code>/blog/{date}</code></td></tr>
+            <tr><td>Chat</td><td><code>POST /chat {question, date_filter, category_filters}</code> → SSE</td></tr>
+            <tr><td>Instructions</td><td><code>GET|POST /instructions</code>, <code>PUT|DELETE /instructions/{id}</code></td></tr>
+            <tr><td>Settings</td><td><code>GET|PUT /settings</code>, <code>POST /settings/paused</code>, <code>GET|POST /settings/exclusions</code>, <code>DELETE /settings/exclusions/{app}</code>, <code>POST /settings/resync-chroma</code>, <code>GET /settings/chroma-status</code>, <code>POST|PUT|DELETE /settings/screenshot-password</code></td></tr>
+            <tr><td>Plugins</td><td><code>GET|POST /plugins</code>, <code>PUT|DELETE /plugins/{id}</code>, <code>GET /plugins/{id}/tools</code>, <code>GET|POST /plugin-rules</code>, <code>PUT|DELETE /plugin-rules/{id}</code>, <code>POST …/reparse</code>, <code>POST …/run</code>, <code>GET …/executions</code></td></tr>
+            <tr><td>Phone</td><td><code>GET /connection-info</code>, <code>POST /ingest/note</code>, <code>GET /ingest/notes?limit=</code> (≤ 200), <code>DELETE /ingest/notes/{id}</code></td></tr>
+            <tr><td>Devices</td><td><code>POST|GET /devices</code>, <code>DELETE /devices/{id}</code> (loopback + master token only)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted">The UI's typed client for all of these is <code>ui/src/api/client.ts</code>. <code>PUT /settings</code> validates that <code>max_idle_tick</code> is less than <code>capture_interval</code>.</p>
+    </section>
+    <nav class="pager" aria-label="Pages"><a class="prev" href="ai.html"><span>← Previous</span>Chat, journal, blog &amp; insights</a><a class="next" href="data.html"><span>Next →</span>Where your data lives</a></nav>
+  </main>
+  <footer class="site-footer">2brn desktop guide · written against <code>main</code> on 2026-11-29 · sources: <code>daemon/src/brn_daemon/</code>, <code>ui/</code> and <code>docs/</code>. If the code and this guide disagree, the code wins. Please update the page.</footer>
+</body>
+</html>

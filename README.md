@@ -248,6 +248,9 @@ Joplin). Enable it in **Settings → Joplin integration**. Mirroring journals
 
 ## Data & privacy
 
+Read **[PRIVACY.md](PRIVACY.md)** for a plain-language account of what 2brn stores, where,
+and exactly what it sends to your AI provider. The short version:
+
 - All user data lives under `~/.2brn/` — SQLite database, ChromaDB index, and
   screenshots. Nothing leaves your machine except calls to the AI provider you
   configure (which can be fully local, e.g. Ollama / LM Studio).

@@ -1,0 +1,95 @@
+# Privacy
+
+2brn records your screen to build a private memory of what you did. That only works
+if you can trust it, so this page says exactly what it stores, where, and what (if
+anything) leaves your computer.
+
+**In short:** everything stays on your Mac. The only thing that ever leaves it is
+what 2brn sends to the AI provider *you* choose. If that provider runs on your Mac
+(Ollama, LM Studio), nothing leaves at all. 2brn's authors receive nothing: no
+telemetry, no analytics, no crash reports.
+
+## What 2brn stores, and where
+
+Everything lives on your computer:
+
+| What | Where |
+|---|---|
+| Screenshots (JPEG; optionally encrypted, see below) | `~/.2brn/screenshots/` |
+| For each screenshot: the app name, window title and the text read from the screen (OCR) | `~/.2brn/2brn.db` (SQLite) |
+| What the AI made of it: activity summaries, categories, journals, blog posts | `~/.2brn/2brn.db` |
+| A search index of your activities and notes | `~/.2brn/chroma/` |
+| Settings, excluded apps, your instructions, plugins, paired phones | `~/.2brn/config.json`, `~/.2brn/2brn.db` |
+| The app's own preferences (theme) | `~/Library/Application Support/2brn/` |
+| **Secrets**: AI provider API keys, the screenshot password, plugin secrets | the **macOS Keychain**, never in a file |
+
+Captures older than the retention period (12 months by default; shown in Settings →
+Storage) are deleted automatically, along with their screenshots. Chat conversations
+are kept only while the app is open; they aren't saved to disk.
+
+## What leaves your computer
+
+**Only calls to the AI provider you configure in Settings.** 2brn sends it:
+
+- **To understand a screenshot**: the app name, window title and the text read from the
+  screen (not the image itself)
+- **For journals, blog posts and chat**: your activity summaries, your instructions,
+  your chat messages (including earlier messages in the same conversation), and
+  relevant notes
+- **For search (embeddings)**: activity summaries and notes
+
+With a **local provider** (Ollama, LM Studio on your Mac), these never leave your
+computer. With a **cloud provider** (OpenAI and others), they go to that company and
+are covered by its privacy policy and terms, so pick one you trust. Screens with no
+readable text (videos, images) are described from the app name and window title only.
+
+**Nothing else.** 2brn doesn't contact its authors or any other service:
+
+- no telemetry, usage analytics or crash reporting
+- the libraries 2brn uses are configured not to phone home: ChromaDB's telemetry is
+  off, and LiteLLM uses its built-in model list instead of downloading one
+- the app doesn't check for updates on its own
+
+## Things you control
+
+- **Pause** capture at any time (Settings → Capture).
+- **Excluded apps** are never captured. Common password managers are excluded from
+  the start; add any app in Settings → Excluded Apps.
+- **Private browser windows** are skipped when the browser marks them in the window
+  title. Firefox and Edge do this for every private window; Chrome, Brave and Safari
+  only for a new, empty private tab. To be sure, add the browser to Excluded Apps.
+- **Screenshot encryption**: encrypt screenshots at rest with a password kept in the
+  Keychain (Settings → Screenshot Encryption).
+- **Export my data**: a zip of your journals, blog posts and activities (Settings → Data).
+- **Delete all my data**: removes your captures, screenshots, everything the AI wrote,
+  your settings and 2brn's Keychain entries (Settings → Data). See the README's *Uninstall* section to remove the app too.
+
+## Optional features that change what's shared
+
+These are all off until you turn them on.
+
+- **Phone access (Settings → Network)**: 2brn listens on your local network so a
+  paired phone can send notes to your desktop and read your journal and insights. Each
+  phone gets its own token, which you can revoke on the Devices screen. Without it, 2brn
+  only accepts connections from your own computer, and even then every request needs a
+  secret token kept in your 2brn folder.
+- **Plugins**: local programs you add, which can send your journals or other content to
+  services *you* connect them to (e.g. Notion, Slack), following the rules you write.
+- **Joplin**: reads your local Joplin notes (read-only) so chat can use them.
+
+## Bug reports
+
+2brn never sends a bug report for you. **Help → Copy diagnostics** puts a report on
+your clipboard for you to read and paste into a GitHub issue if you choose. It contains
+app and system versions, status counts, and log lines with their details removed. No
+screen text, window titles, journal or chat content, keys or tokens.
+
+## Using 2brn responsibly
+
+Your screen can show other people's information: messages, calls, documents. If you
+use a work computer, check your employer's policy before installing 2brn.
+
+## Questions
+
+Open an issue on [GitHub](https://github.com/SasidharanGS/2brn/issues). To report a
+security problem privately, see [SECURITY.md](SECURITY.md).

@@ -4,6 +4,7 @@ import { api } from '../api/client'
 import { queryKeys } from '../api/queryKeys'
 import type { CreatedDevice } from '../api/types'
 import { buildPairingUrl } from '../lib/pairing'
+import { useConnectionInfo } from './useConnectionInfo'
 
 /**
  * Paired-device list + pairing flow, shared by both skins.
@@ -20,10 +21,7 @@ export function useDevices() {
     queryKey: queryKeys.devices(),
     queryFn: api.listDevices,
   })
-  const { data: connInfo } = useQuery({
-    queryKey: queryKeys.connectionInfo(),
-    queryFn: api.getConnectionInfo,
-  })
+  const { connInfo, lan } = useConnectionInfo()
 
   const [name, setName] = useState('')
   const [created, setCreated] = useState<CreatedDevice | null>(null)
@@ -42,11 +40,12 @@ export function useDevices() {
   })
 
   const lanUrl = connInfo?.lan_urls[0] ?? null
-  const lanAccess = connInfo?.lan_access ?? false
-  const lanReady = lanAccess && !!lanUrl
+  const lanReady = lan === 'ready'
+  // Only offer a scannable QR when the phone can actually reach that URL; otherwise the
+  // screen explains what to fix (manual URL + token are still shown).
   const pairingUrl = useMemo(
-    () => (lanUrl && created ? buildPairingUrl(lanUrl, created.token) : null),
-    [lanUrl, created],
+    () => (lanReady && lanUrl && created ? buildPairingUrl(lanUrl, created.token) : null),
+    [lanReady, lanUrl, created],
   )
 
   function addDevice() {
@@ -56,7 +55,7 @@ export function useDevices() {
 
   return {
     devices, isLoading,
-    connInfo, lanUrl, lanAccess, lanReady,
+    connInfo, lanUrl, lanStatus: lan, lanReady,
     name, setName, addDevice,
     created, pairingUrl, dismissCreated: () => setCreated(null),
     revoke: (id: number) => revokeMut.mutate(id),

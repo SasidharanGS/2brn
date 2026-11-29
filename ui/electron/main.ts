@@ -78,6 +78,12 @@ function buildPythonPath(daemonCwd: string): string {
   return [src, versionedLib].filter(Boolean).join(path.delimiter)
 }
 
+// Run the daemon through its own entry point (the same one the launchd agent uses) rather
+// than `uvicorn … --host 127.0.0.1`, so the daemon decides its bind address from config:
+// loopback by default, 0.0.0.0 when the user has enabled LAN access for a paired phone.
+// The port (7842) is fixed in brn_daemon.main and matches DAEMON_PORT above.
+const DAEMON_ENTRY_ARGS = ['-m', 'brn_daemon.main']
+
 function resolvePython(daemonCwd: string): { cmd: string; args: string[]; extraEnv: Record<string, string> } {
   log('info', `daemonCwd = ${daemonCwd}`)
 
@@ -88,7 +94,7 @@ function resolvePython(daemonCwd: string): { cmd: string; args: string[]; extraE
     const pythonPath = buildPythonPath(daemonCwd)
     log('info', `using venv python: ${venvPython}`)
     log('info', `PYTHONPATH: ${pythonPath}`)
-    return { cmd: venvPython, args: ['-m', 'uvicorn', 'brn_daemon.main:app', '--host', '127.0.0.1', '--port', String(DAEMON_PORT)], extraEnv: { PYTHONPATH: pythonPath } }
+    return { cmd: venvPython, args: DAEMON_ENTRY_ARGS, extraEnv: { PYTHONPATH: pythonPath } }
   }
 
   log('info', `.venv not found at ${daemonCwd}/.venv, trying uv fallback`)
@@ -104,12 +110,12 @@ function resolvePython(daemonCwd: string): { cmd: string; args: string[]; extraE
     const real = resolveReal(uvPath)
     if (real) {
       log('info', `using uv: ${real}`)
-      return { cmd: real, args: ['run', 'python', '-m', 'uvicorn', 'brn_daemon.main:app', '--host', '127.0.0.1', '--port', String(DAEMON_PORT)], extraEnv: {} }
+      return { cmd: real, args: ['run', 'python', ...DAEMON_ENTRY_ARGS], extraEnv: {} }
     }
   }
 
   log('error', 'could not find python or uv — spawn will fail')
-  return { cmd: 'python3', args: ['-m', 'uvicorn', 'brn_daemon.main:app', '--host', '127.0.0.1', '--port', String(DAEMON_PORT)], extraEnv: {} }
+  return { cmd: 'python3', args: DAEMON_ENTRY_ARGS, extraEnv: {} }
 }
 
 function probeDaemon(): Promise<boolean> {

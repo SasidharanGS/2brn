@@ -11,6 +11,7 @@ from httpx import ASGITransport, AsyncClient
 
 from brn_daemon.config import Config, load_config, save_config
 from brn_daemon.db import init_db
+from brn_daemon.routes import connection_info
 
 
 @pytest.fixture
@@ -52,6 +53,65 @@ async def test_connection_info_shape(client):
     for url in data["lan_urls"]:
         assert url.startswith("http://") and url.endswith(":7842")
         assert "127.0.0.1" not in url
+
+
+async def test_connection_info_reports_restart_needed_after_enabling(client, monkeypatch):
+    # Saved setting is on, but this process was started loopback-only (no bind env):
+    # the UI must be able to tell "configured" from "actually reachable".
+    monkeypatch.setattr(connection_info, "BOUND_HOST", None)
+    cfg = load_config()
+    cfg.lan_access = True
+    save_config(cfg)
+    data = (await client.get("/connection-info")).json()
+    assert data["lan_configured"] is True
+    assert data["lan_access"] is False
+
+
+async def test_connection_info_reports_actual_lan_bind(client, monkeypatch):
+    monkeypatch.setattr(connection_info, "BOUND_HOST", "0.0.0.0")
+    cfg = load_config()
+    cfg.lan_access = True
+    save_config(cfg)
+    data = (await client.get("/connection-info")).json()
+    assert data["lan_access"] is True
+    assert data["lan_configured"] is True
+
+
+@pytest.mark.parametrize("lan_access,expected", [(False, "127.0.0.1"), (True, "0.0.0.0")])
+def test_entry_point_bound_host_survives_uvicorn_reimport(tmp_path, lan_access, expected):
+    """`python -m brn_daemon.main` records its bind host before uvicorn re-imports the
+    module by name; the re-imported app must see that value (same process, shared
+    sys.modules). Simulated by swapping uvicorn.run for a stub that imports the app the
+    way uvicorn does and reports BOUND_HOST — no server or port needed."""
+    import json
+    import os
+    import subprocess
+    import sys
+
+    (tmp_path / "config.json").write_text(json.dumps({"lan_access": lan_access}))
+    script = (
+        "import importlib, runpy, uvicorn\n"
+        "def fake_run(target, **kw):\n"
+        "    importlib.import_module(target.split(':')[0])\n"
+        "    from brn_daemon.routes import connection_info\n"
+        "    print('BOUND', connection_info.BOUND_HOST, kw.get('host'))\n"
+        "uvicorn.run = fake_run\n"
+        "runpy.run_module('brn_daemon.main', run_name='__main__')\n"
+    )
+    env = {**os.environ, "BRN_HOME": str(tmp_path)}
+    out = subprocess.run(
+        [sys.executable, "-c", script], env=env, capture_output=True, text=True, timeout=120
+    )
+    assert out.returncode == 0, out.stderr[-2000:]
+    line = next(ln for ln in out.stdout.splitlines() if ln.startswith("BOUND"))
+    assert line == f"BOUND {expected} {expected}"
+
+
+async def test_connection_info_loopback_bind_is_not_lan(client, monkeypatch):
+    monkeypatch.setattr(connection_info, "BOUND_HOST", "127.0.0.1")
+    data = (await client.get("/connection-info")).json()
+    assert data["lan_access"] is False
+    assert data["lan_configured"] is False
 
 
 # ── /settings lan_access ────────────────────────────────────────────────────────
@@ -233,11 +293,14 @@ def test_build_pairing_url_special_chars_in_token():
 
 # ── /connection-info extended ───────────────────────────────────────────────────
 
-async def test_connection_info_lan_access_true_reflected(client):
-    """After enabling lan_access via PUT /settings, the flag appears in /connection-info."""
+async def test_connection_info_lan_access_true_reflected(client, monkeypatch):
+    """Enabling lan_access via PUT /settings shows as configured immediately, but the
+    daemon only becomes reachable (lan_access) after a restart rebinds it."""
+    monkeypatch.setattr(connection_info, "BOUND_HOST", None)
     await client.put("/settings", json={"lan_access": True})
-    resp = await client.get("/connection-info")
-    assert resp.json()["lan_access"] is True
+    data = (await client.get("/connection-info")).json()
+    assert data["lan_configured"] is True
+    assert data["lan_access"] is False
 
 
 async def test_connection_info_hostname_non_empty(client):

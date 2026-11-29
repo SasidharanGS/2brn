@@ -31,7 +31,7 @@
     <section class="hero">
       <div class="eyebrow">Status</div>
       <h1>Status, gaps &amp; next steps</h1>
-      <p class="lead">Where the desktop app stands as of 2026-11-29: what's done, open issues, gaps found while writing this guide, docs that have drifted from the code, and suggested next steps.</p>
+      <p class="lead">Where the desktop app stands as of 2026-11-29: what's done, what was fixed today, what's still open, docs that have drifted from the code, and suggested next steps.</p>
     </section>
 
     <section>
@@ -40,23 +40,24 @@
       <div class="grid">
         <div class="card"><h3>Capture pipeline</h3><p>Adaptive tick, per-monitor keep policy, OCR reuse, no-AI cloning, metadata-only classification, startup self-healing.</p></div>
         <div class="card"><h3>Daemon refactors</h3><p>Typed <code>AppContext</code> instead of a global dict, one DB entry point, capture pipeline extracted from <code>main.py</code>.</p></div>
-        <div class="card"><h3>Security</h3><p>Per-device LAN tokens with revoke, Devices / pairing screen, Electron CSP + navigation guards.</p></div>
+        <div class="card"><h3>Security</h3><p>Per-device LAN tokens with revoke, Devices / pairing screen, Electron CSP + navigation guards (runtime-verified).</p></div>
         <div class="card"><h3>UI</h3><p>Two skins on one ui-kit (all 10 screens unified), feature-level skin parity, Vitest + ESLint in CI.</p></div>
       </div>
     </section>
 
     <section>
       <span class="layer l2">How it works</span>
-      <h2>Open issues</h2>
+      <h2>Fixed on 2026-11-29</h2>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>#</th><th>What</th><th>State</th></tr></thead>
+          <thead><tr><th>Was</th><th>Now</th><th>PR</th></tr></thead>
           <tbody>
-            <tr><td>152</td><td>macOS blocks the installed app as malware (unsigned stock Electron binary + bundled dev venv)</td><td><span class="tag warn">bug</span> local workaround in use</td></tr>
-            <tr><td>153</td><td>Upgrade Electron from end-of-life 31.7.7</td><td><span class="tag">open</span></td></tr>
-            <tr><td>137 / 138 / 82</td><td>Minimal-skin aria-labels, unused eslint-disable, content padding token</td><td><span class="tag info">PRs #139 / #140 / #136 awaiting review</span></td></tr>
-            <tr><td>72</td><td>Minimal-theme boot splash</td><td><span class="tag">deferred</span></td></tr>
-            <tr><td>—</td><td>Dependabot backlog (electron-builder 26, vite-plugin-electron 1.x, cryptography 49, CI actions…)</td><td><span class="tag">needs triage</span></td></tr>
+            <tr><td>macOS moved the installed app to the Trash as "malware"</td><td>Ad-hoc signed as <code>com.2brn.app</code>; no bundled venv (803 MB → ~290 MB)</td><td>#163</td></tr>
+            <tr><td>Electron 31 (end-of-life)</td><td>Electron 45, electron-builder 26</td><td>#165</td></tr>
+            <tr><td>LAN access only via <code>config.json</code>; app-spawned daemon ignored it</td><td>Settings → Network toggle; every launcher honours it; real-bind status + "restart needed"</td><td>#160</td></tr>
+            <tr><td>Chat ignored Instructions, no conversation memory</td><td>Both, with clean history pairs and follow-up-aware retrieval; failures are error events</td><td>#161</td></tr>
+            <tr><td>Stale dependency PRs</td><td>Minor groups + CI actions merged; cryptography 50; unused <code>concurrently</code>/<code>wait-on</code> removed</td><td>#141–151, #162</td></tr>
+            <tr><td>Minimal-skin a11y / padding / lint nits</td><td>Merged</td><td>#136, #139, #140</td></tr>
           </tbody>
         </table>
       </div>
@@ -64,20 +65,18 @@
 
     <section>
       <span class="layer l2">How it works</span>
-      <h2>Gaps found while writing this guide</h2>
+      <h2>Still open</h2>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Gap</th><th>Effect</th><th>Where</th></tr></thead>
+          <thead><tr><th>What</th><th>Effect</th><th>Tracked</th></tr></thead>
           <tbody>
-            <tr><td>No LAN toggle in Settings</td><td>The Devices screen says "turn it on in Settings", but you must edit <code>config.json</code></td><td><code>ui/src/screens/Settings.tsx</code></td></tr>
-            <tr><td>App-spawned daemon ignores <code>lan_access</code></td><td>Phones can't connect unless the daemon runs via launchd / manually</td><td><code>ui/electron/main.ts</code></td></tr>
-            <tr><td>Chat ignores Instructions</td><td>The README promises they steer chat replies</td><td><code>chat.py</code></td></tr>
-            <tr><td>Chat has no conversation memory</td><td>Follow-up questions lose context</td><td><code>useChatSession.ts</code></td></tr>
-            <tr><td>Shared notes never re-embedded</td><td>A phone note that failed to embed stays invisible to chat</td><td><code>inference.py</code> heal / resync</td></tr>
-            <tr><td>UTC vs local day</td><td>Activities near midnight can land on the "wrong" day in the timeline</td><td><code>routes/activities.py</code></td></tr>
-            <tr><td>Screenshots never shown in UI</td><td><code>/captures/{id}/image</code> has no caller</td><td>UI</td></tr>
-            <tr><td>Activity override unused</td><td><code>PATCH /activities/{id}/override</code> has no UI</td><td>UI</td></tr>
-            <tr><td>Dead config / legacy code</td><td><code>excluded_apps</code> in config.json; gateway-token helpers; <code>/actuator/health</code> probe</td><td><code>config.py</code>, debug route</td></tr>
+            <tr><td>Insights % over 100% with two monitors</td><td>Per-monitor state time ÷ union observed time (top bar showed "focused 141%")</td><td>#166</td></tr>
+            <tr><td>Vite 6 build stack</td><td>vite-plugin-electron 1.x and newer Vitest need it</td><td>#164</td></tr>
+            <tr><td>Shared notes never re-embedded</td><td>A phone note that failed to embed stays invisible to chat</td><td>n/a</td></tr>
+            <tr><td>UTC vs local day</td><td>Activities near midnight can land on the "wrong" day in the timeline</td><td>n/a</td></tr>
+            <tr><td>Screenshots never shown in UI; activity override unused</td><td>Endpoints exist without a UI</td><td>n/a</td></tr>
+            <tr><td>Dead config / legacy code</td><td><code>excluded_apps</code> in config.json; gateway-token helpers; <code>/actuator/health</code> probe</td><td>n/a</td></tr>
+            <tr><td>Minimal-theme boot splash</td><td>Deferred on purpose</td><td>#72</td></tr>
           </tbody>
         </table>
       </div>
@@ -87,9 +86,8 @@
       <span class="layer l3">Engineering</span>
       <h2>Docs that have drifted from the code</h2>
       <ul class="prose">
-        <li><code>README.md</code>: "Instructions steer chat replies" (they don't); the launchd step doesn't mention the plist's placeholder paths.</li>
         <li><code>docs/integrations.md</code>: "screenshot every 60 s" (capture is adaptive); one shared nightly pipeline (blog has its own schedule); old <code>components/Plugins.tsx</code> path; curl examples lack the auth header.</li>
-        <li><code>docs/mobile-bridge.md</code>: the shared-note "healed on resync" claim isn't implemented.</li>
+        <li><code>docs/mobile-bridge.md</code>: the shared-note "healed on resync" claim isn't implemented; LAN setup should point at Settings → Network.</li>
         <li><code>IMPROVEMENTS.md</code>: lists the CSP as deferred (done in #106), <code>ended_at</code> as unused (dropped), CI as typecheck/build only (now also lint + test).</li>
         <li><code>plugins/events.py</code> docstring says the payload key is <code>content</code>; the code uses <code>journal_content</code> / <code>blog_content</code>.</li>
         <li><code>docs/theming.md</code> names Inter, while the bundled UI fonts are Geist. Worth checking which is intended.</li>
@@ -100,11 +98,10 @@
       <span class="layer l1">Start here</span>
       <h2>Suggested next steps</h2>
       <div class="grid">
-        <div class="card"><span class="icon">📦</span><h3>Fix packaging (#152)</h3><p>Sign the app in the build and stop bundling the dev venv, so a fresh build installs without manual steps.</p></div>
-        <div class="card"><span class="icon">⬆️</span><h3>Electron upgrade (#153)</h3><p>Move off end-of-life Electron 31, together with the electron-builder and vite-plugin-electron bumps.</p></div>
-        <div class="card"><span class="icon">📡</span><h3>Make LAN pairing work end-to-end</h3><p>A Settings toggle for <code>lan_access</code>, and respect it when the app spawns the daemon.</p></div>
-        <div class="card"><span class="icon">💬</span><h3>Chat quality</h3><p>Send recent conversation history and apply Instructions (or fix the README).</p></div>
+        <div class="card"><span class="icon">📊</span><h3>Fix insights over 100% (#166)</h3><p>Make the numerators and denominator use the same notion of time.</p></div>
+        <div class="card"><span class="icon">⚡</span><h3>Vite 6 stack (#164)</h3><p>Move Vite, vite-plugin-electron, plugin-react and Vitest together.</p></div>
         <div class="card"><span class="icon">📝</span><h3>Reconcile docs</h3><p>Fix the drift above so docs, code and this guide agree.</p></div>
+        <div class="card"><span class="icon">🖼️</span><h3>Show screenshots</h3><p>The daemon can already serve (and decrypt) them; nothing displays them yet.</p></div>
       </div>
     </section>
     <nav class="pager" aria-label="Pages"><a class="prev" href="developers.html"><span>← Previous</span>Developer guide</a></nav>

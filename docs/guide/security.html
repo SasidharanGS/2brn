@@ -89,9 +89,9 @@
       <h2>LAN access</h2>
       <ul class="prose">
         <li><code>lan_access</code> is <strong>off by default</strong>. When it's off, the daemon listens only on 127.0.0.1, so nothing else on your network can even connect.</li>
-        <li>When on, the daemon binds <code>0.0.0.0</code>, but only when started as <code>python -m brn_daemon.main</code> (launchd / manual). A daemon spawned by the app always binds 127.0.0.1.</li>
+        <li>Turn it on in <strong>Settings → Network → Phone access over Wi-Fi</strong>. It takes effect when the daemon restarts, whether launchd or the app started it: both run the same entry point, which binds <code>0.0.0.0</code> when it's on.</li>
+        <li>Settings and Devices compare the saved setting with what the daemon is <em>actually</em> bound to (<code>/connection-info</code>), show "restart needed" until they match, and only offer a scannable pairing QR when a phone can really connect.</li>
         <li>LAN traffic is <strong>plain HTTP</strong>. Anyone on the same network could observe a device token in transit. That's acceptable for a trusted home network; TLS over LAN is out of scope for now.</li>
-        <li>There's currently no LAN toggle in Settings, even though the Devices screen says to turn it on there. Set it in <code>config.json</code> or via <code>PUT /settings</code>.</li>
       </ul>
     </section>
 
@@ -103,7 +103,7 @@
         <div class="card"><h3>Strict CSP</h3><p>In production: <code>default-src 'self'</code>, scripts from the app only, network only to <code>http://127.0.0.1:7842</code>, no plugins/objects, no form posts. Fonts are self-hosted.</p></div>
         <div class="card"><h3>Navigation guards</h3><p>The window can't be navigated away. External links open in your normal browser instead.</p></div>
       </div>
-      <p class="muted" style="margin-top:1rem">The CSP is set in <code>ui/electron/main.ts</code> via <code>onHeadersReceived</code>. Dev mode relaxes it for Vite hot reload. CI only builds the app, so the production CSP was not checked in a running app; a manual smoke test is still recommended.</p>
+      <p class="muted" style="margin-top:1rem">The CSP is set in <code>ui/electron/main.ts</code> via <code>onHeadersReceived</code>. Dev mode relaxes it for Vite hot reload. It was verified at runtime on the packaged app (Electron 31 and 45) on 2026-11-29: a fetch to an outside origin is blocked and logged as a CSP violation, while the daemon stays reachable.</p>
     </section>
 
     <section id="plugins">

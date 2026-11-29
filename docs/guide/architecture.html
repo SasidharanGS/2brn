@@ -83,12 +83,15 @@
         <div class="card">
           <h3>A · launchd (recommended on macOS)</h3>
           <p>A LaunchAgent (<code>daemon/com.2brn.daemon.plist</code>, paths must be edited) runs <code>python -m brn_daemon.main</code> at login and restarts it if it dies (<code>KeepAlive</code>). Logs go to <code>~/.2brn/daemon.log</code>.</p>
-          <p class="muted">This is the only path where <code>lan_access</code> works: <code>main.py</code> binds <code>0.0.0.0</code> when it's on.</p>
+          <p class="muted">The entry point reads <code>lan_access</code> and binds <code>0.0.0.0</code> when it's on, <code>127.0.0.1</code> otherwise.</p>
         </div>
         <div class="card">
           <h3>B · spawned by the app</h3>
-          <p>If <code>GET /status</code> doesn't answer within 2 s, Electron spawns <code>.venv/bin/python3 -m uvicorn brn_daemon.main:app --host 127.0.0.1 --port 7842</code> (falls back to <code>uv run</code>, then bare <code>python3</code>). Up to 3 auto-restarts, 10 s apart. It's killed when the app quits.</p>
-          <p class="muted">Always binds 127.0.0.1, so phones can't connect in this mode.</p>
+          <p>If <code>GET /status</code> doesn't answer within 2 s, Electron spawns the same entry point, <code>python -m brn_daemon.main</code>, so it honours <code>lan_access</code> too. Auto-restarts back off 10 s → 5 min (5 tries). It's killed when the app quits.</p>
+          <ul>
+            <li><strong>Dev:</strong> <code>daemon/.venv/bin/python3</code> (or <code>uv run</code>).</li>
+            <li><strong>Packaged app:</strong> there's no bundled venv, so <code>uv run --frozen --no-dev --no-editable --reinstall-package brn-daemon --managed-python --python 3.12</code> builds one in <code>~/.2brn/daemon-venv</code>, never inside the signed app. If uv isn't installed, a dialog explains what to do.</li>
+          </ul>
         </div>
       </div>
       <figure class="diagram narrow">
@@ -163,11 +166,11 @@
             <tr><td>Activities</td><td><code>GET /activities?date=&amp;task_category=&amp;productivity_state=</code>, <code>GET /activities/dates?month=</code>, <code>POST /activities/backfill</code>, <code>PATCH /activities/{id}/override</code></td></tr>
             <tr><td>Analysis</td><td><code>GET /sessions?date=</code>, <code>GET /insights/summary?date=&amp;period=</code></td></tr>
             <tr><td>Writing</td><td><code>GET|PUT /journal/{date}</code>, <code>POST /journal/{date}/generate</code>; same for <code>/blog/{date}</code></td></tr>
-            <tr><td>Chat</td><td><code>POST /chat {question, date_filter, category_filters}</code> → SSE</td></tr>
+            <tr><td>Chat</td><td><code>POST /chat {question, date_filter, category_filters, history?}</code> → SSE (<code>chunk</code> / <code>error</code> events, then <code>[DONE]</code>)</td></tr>
             <tr><td>Instructions</td><td><code>GET|POST /instructions</code>, <code>PUT|DELETE /instructions/{id}</code></td></tr>
             <tr><td>Settings</td><td><code>GET|PUT /settings</code>, <code>POST /settings/paused</code>, <code>GET|POST /settings/exclusions</code>, <code>DELETE /settings/exclusions/{app}</code>, <code>POST /settings/resync-chroma</code>, <code>GET /settings/chroma-status</code>, <code>POST|PUT|DELETE /settings/screenshot-password</code></td></tr>
             <tr><td>Plugins</td><td><code>GET|POST /plugins</code>, <code>PUT|DELETE /plugins/{id}</code>, <code>GET /plugins/{id}/tools</code>, <code>GET|POST /plugin-rules</code>, <code>PUT|DELETE /plugin-rules/{id}</code>, <code>POST …/reparse</code>, <code>POST …/run</code>, <code>GET …/executions</code></td></tr>
-            <tr><td>Phone</td><td><code>GET /connection-info</code>, <code>POST /ingest/note</code>, <code>GET /ingest/notes?limit=</code> (≤ 200), <code>DELETE /ingest/notes/{id}</code></td></tr>
+            <tr><td>Phone</td><td><code>GET /connection-info</code> (<code>lan_access</code> = actually bound, <code>lan_configured</code> = saved setting), <code>POST /ingest/note</code>, <code>GET /ingest/notes?limit=</code> (≤ 200), <code>DELETE /ingest/notes/{id}</code></td></tr>
             <tr><td>Devices</td><td><code>POST|GET /devices</code>, <code>DELETE /devices/{id}</code> (loopback + master token only)</td></tr>
           </tbody>
         </table>

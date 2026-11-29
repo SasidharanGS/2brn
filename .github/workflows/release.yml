@@ -15,9 +15,9 @@ permissions:
 
 jobs:
   macos:
-    name: Build macOS DMGs and draft the release
-    # Apple Silicon runner. electron-builder builds both arm64 and x64 here: the app
-    # has no native Node modules, so the x64 build is just a different Electron download.
+    name: Build the macOS DMG and draft the release
+    # Apple Silicon runner, building the Apple Silicon app. There's no Intel build:
+    # onnxruntime and cryptography publish no Intel macOS builds for the bundled daemon.
     runs-on: macos-15
 
     steps:
@@ -54,10 +54,14 @@ jobs:
         run: pnpm install --frozen-lockfile
         working-directory: ui
 
+      # uv builds the self-contained Python that the app ships (scripts/bundle-daemon.mjs).
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v3
+
       # --publish never: electron-builder would otherwise try to upload on a tag build.
       # The release is created in the next step instead, as a draft.
-      - name: Build DMGs (arm64 + x64)
-        run: pnpm build && pnpm exec electron-builder --mac --publish never
+      - name: Build the DMG
+        run: pnpm build && pnpm bundle:daemon && pnpm exec electron-builder --mac --publish never
         working-directory: ui
 
       - name: Create the draft release

@@ -18,6 +18,8 @@ __pycache__/
 *.pyd
 .venv/
 *.egg-info/
+.coverage
+.coverage.*
 dist/
 *.log
 

@@ -47,7 +47,7 @@
       <h2>The stack</h2>
       <div class="grid two">
         <div class="card"><h3>Daemon · <code>daemon/</code></h3><ul><li>Python ≥ 3.12 (CI: 3.12), managed with <strong>uv</strong></li><li>FastAPI + uvicorn, APScheduler</li><li>mss, imagehash, pytesseract (needs Tesseract installed)</li><li>LiteLLM, ChromaDB, aiosqlite, cryptography, keyring</li><li>ruff, pyright, pytest</li></ul></div>
-        <div class="card"><h3>UI · <code>ui/</code></h3><ul><li>Electron 31 + Vite 5 (<code>vite-plugin-electron</code>)</li><li>React 19, TypeScript, Tailwind 3</li><li>TanStack Query, React Router 6 (HashRouter)</li><li><strong>pnpm</strong>; Vitest (+ jsdom / Testing Library), ESLint</li><li>electron-builder for packaging</li></ul></div>
+        <div class="card"><h3>UI · <code>ui/</code></h3><ul><li>Electron 45 + Vite 5 (<code>vite-plugin-electron</code> 0.28; Vite 6 move tracked in #164)</li><li>React 19, TypeScript, Tailwind 3</li><li>TanStack Query, React Router 6 (HashRouter)</li><li><strong>pnpm</strong>; Vitest (+ jsdom / Testing Library), ESLint</li><li>electron-builder for packaging</li></ul></div>
       </div>
     </section>
 
@@ -96,8 +96,12 @@ pnpm build</code></pre>
     <section id="package">
       <span class="layer l3">Engineering</span>
       <h2>Packaging</h2>
-      <p class="prose"><code>pnpm electron:build</code> = UI build + electron-builder (<code>ui/electron-builder.yml</code>): appId <code>com.2brn.app</code>, macOS DMG for arm64 + x64. <code>extraResources</code> copies <code>../daemon/src</code>, <code>../daemon/.venv</code> and <code>pyproject.toml</code> into the app's <code>Resources/daemon</code>.</p>
-      <div class="callout warn"><strong>Known issue #152: macOS flags the installed app as malware</strong><p>No signing identity is configured, so the app's main binary is the stock, unsigned Electron 31.7.7 binary, and Apple has revoked that binary's signature. The bundled dev <code>.venv</code> also contains a symlink pointing outside the app, which prevents the bundle from being sealed and adds about 560 MB. Workaround until #152 is fixed: remove <code>Contents/Resources/daemon/.venv</code> from the built app, ad-hoc sign it with <code>codesign --force --deep --sign -</code>, and rely on the launchd daemon. Electron 31 is also end-of-life (#153).</p></div>
+      <p class="prose"><code>pnpm electron:build</code> = UI build + electron-builder 26 (<code>ui/electron-builder.yml</code>): appId <code>com.2brn.app</code>, macOS DMG for arm64 + x64. <code>extraResources</code> ships <code>daemon/src</code>, <code>pyproject.toml</code> and <code>uv.lock</code>, but <strong>no virtualenv</strong>. The app is about 290 MB and the DMG about 100 MB.</p>
+      <div class="grid two">
+        <div class="card"><h3>✍️ Ad-hoc signing</h3><p>There's no Developer ID, so <code>mac.identity: null</code> plus the <code>afterPack</code> hook <code>ui/scripts/adhoc-sign.cjs</code> handle signing. The hook refuses bundles with symlinks pointing outside, signs the app as <code>com.2brn.app</code>, and verifies <code>--deep --strict</code>. Without its own signature, the app's binary was the stock Electron binary, whose signature Apple revoked, and macOS reported it as malware (#152).</p></div>
+        <div class="card"><h3>🐍 Daemon runtime</h3><p>On first launch (when no daemon is already running), the packaged app has <code>uv</code> build <code>~/.2brn/daemon-venv</code> from the bundled lockfile, using uv's own Python 3.12, so <code>brew upgrade</code> can't break it. uv must be installed.</p></div>
+      </div>
+      <p class="muted">Check a build with <code>codesign --verify --deep --strict 2brn.app</code> and <code>spctl -a -vv 2brn.app</code>. Expect <code>rejected</code> (unnotarized), never <code>revoked</code>.</p>
     </section>
 
     <section id="files">
@@ -120,6 +124,7 @@ pnpm build</code></pre>
             <tr><td><code>…/routes/*.py</code></td><td>HTTP API</td></tr>
             <tr><td><code>daemon/tests/</code></td><td>pytest suite (includes a fake MCP server)</td></tr>
             <tr><td><code>ui/electron/main.ts</code> · <code>preload.ts</code></td><td>Daemon probe / spawn, CSP, IPC · bridge</td></tr>
+            <tr><td><code>ui/electron-builder.yml</code> · <code>ui/scripts/adhoc-sign.cjs</code></td><td>Packaging · ad-hoc signing hook</td></tr>
             <tr><td><code>ui/src/api/client.ts</code></td><td>Every daemon call + SSE parser</td></tr>
             <tr><td><code>ui/src/screens/*.tsx</code> · <code>ui/src/hooks/*.ts</code></td><td>The ten screens · one logic hook each</td></tr>
             <tr><td><code>ui/src/ui-kit/</code> · <code>ui/src/theme/</code></td><td>Primitives · tokens, registry, routes, ThemeContext</td></tr>

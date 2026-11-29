@@ -46,7 +46,7 @@
       <h2>Pairing a phone</h2>
       <p class="prose">The 2brn Android app (a separate repo, <code>SasidharanGS/2brn-mobile</code>) works fully on its own. Paired with the desktop, it can also chat with your desktop history, read your journal and insights, and send notes in.</p>
       <div class="flow">
-        <div class="step"><h4>Allow LAN</h4><p>Set <code>lan_access: true</code> and restart the daemon (launchd / manual start).</p></div>
+        <div class="step"><h4>Allow LAN</h4><p>Settings → Network → <strong>Phone access over Wi-Fi</strong>, then restart the daemon. The screen tells you when it's active.</p></div>
         <div class="step"><h4>Mint a token</h4><p>Devices screen → name the phone → create. Or CLI: <code>uv run python -m brn_daemon.pair --name …</code></p></div>
         <div class="step"><h4>Scan the QR</h4><p>It encodes <code>twobrn://pair?u=&lt;LAN URL&gt;&amp;t=&lt;token&gt;</code>. URL and token are also shown for manual entry.</p></div>
         <div class="step"><h4>Done</h4><p>The phone stores both and sends the token on every request. Revoke any time from Devices.</p></div>

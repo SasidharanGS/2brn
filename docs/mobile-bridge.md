@@ -103,10 +103,18 @@ future resync if the provider is offline).
 
 ```jsonc
 // request
-{ "text": "…", "title": "optional", "source_url": "optional", "tags": "optional" }
+{ "text": "…", "title": "optional", "source_url": "optional", "tags": "optional",
+  "client_id": "optional, ≤ 100 chars" }
 // response
 { "ok": true, "id": 42, "embedded": true }
 ```
+
+`client_id` is an **idempotency key** chosen by the client (the phone sends a UUID
+per capture). A repeat post with a `client_id` the desktop already has returns that
+note's `id` / `embedded` and inserts nothing. That makes retrying a push safe even
+when the first attempt actually landed (for example, the response was lost). A
+partial unique index on `shared_notes.client_id` also settles a race between two
+concurrent identical posts. Posts without `client_id` insert every time, as before.
 
 ### `GET /ingest/notes?limit=50`
 Lists recent shared notes (newest first) for the phone's "Saved" screen.
@@ -142,8 +150,11 @@ CREATE TABLE shared_notes (
     title TEXT, text TEXT NOT NULL, source_url TEXT, tags TEXT,
     source TEXT NOT NULL DEFAULT 'mobile-share',
     chroma_id TEXT, embedded INTEGER NOT NULL DEFAULT 0,
-    created_at DATETIME NOT NULL
+    created_at DATETIME NOT NULL,
+    client_id TEXT  -- idempotency key from the client (added later; NULL for older rows)
 );
+CREATE UNIQUE INDEX idx_shared_notes_client_id
+    ON shared_notes(client_id) WHERE client_id IS NOT NULL;
 
 -- One row per paired phone. Only the SHA-256 hash of the token is stored, so a
 -- DB leak never exposes a live credential; revoke = delete the row.

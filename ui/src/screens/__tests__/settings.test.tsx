@@ -39,6 +39,7 @@ beforeEach(() => {
     onThemeChanged: () => () => {},
     isDaemonOwned: () => Promise.resolve(true),
     getAppVersion: () => Promise.resolve('0.1.0'),
+    getLaunchAtLogin: () => Promise.resolve(null),
   } as unknown as Window['electronAPI']
 })
 

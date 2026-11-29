@@ -15,6 +15,9 @@ declare global {
       copyDiagnostics: () => Promise<void>
       /** Opens the GitHub bug-report form in the browser. */
       reportBug: () => Promise<void>
+      /** null when not available (dev builds). */
+      getLaunchAtLogin: () => Promise<boolean | null>
+      setLaunchAtLogin: (enabled: boolean) => Promise<boolean | null>
     }
   }
 }

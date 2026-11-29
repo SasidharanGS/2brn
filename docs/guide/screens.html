@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>The app, screen by screen · 2brn desktop</title>
+  <meta name="description" content="The ten screens of the desktop UI and what powers each one.">
+  <link rel="stylesheet" href="style.css">
+  <script src="theme.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="inner">
+      <a class="brand" href="index.html"><span class="mark">2b</span>2brn desktop <small>how it works</small></a>
+      <nav class="site-nav" aria-label="Guide">
+        <a href="index.html">Overview</a>
+        <a href="capture.html">Capture</a>
+        <a href="screens.html" aria-current="page">Screens</a>
+        <a href="ai.html">AI features</a>
+        <a href="architecture.html">Architecture</a>
+        <a href="data.html">Data</a>
+        <a href="security.html">Security</a>
+        <a href="connect.html">Phone &amp; plugins</a>
+        <a href="developers.html">Developers</a>
+        <a href="status.html">Status</a>
+      </nav>
+      <button class="theme-toggle" type="button">Theme: auto</button>
+    </div>
+  </header>
+  <main id="top">
+    <section class="hero">
+      <div class="eyebrow">Screens</div>
+      <h1>The app, screen by screen</h1>
+      <p class="lead">The desktop app has ten screens. Each one is a view onto the daemon's data. The app itself stores almost nothing; it asks the daemon for everything.</p>
+      <nav class="toc" aria-label="On this page"><strong>On this page</strong><ol>
+        <li><a href="#layout">The layout</a></li>
+        <li><a href="#tour">Tour of the ten screens</a></li>
+        <li><a href="#wiring">What powers each screen</a></li>
+        <li><a href="#skins">Two skins</a></li>
+        <li><a href="#theming">How theming is built</a></li>
+      </ol></nav>
+    </section>
+
+    <section id="layout">
+      <span class="layer l1">Start here</span>
+      <h2>The layout</h2>
+      <figure class="diagram">
+        <svg viewBox="0 0 900 360" role="img" aria-labelledby="ly-t ly-d">
+          <title id="ly-t">App window layout</title>
+          <desc id="ly-d">A window with a sidebar of ten screens on the left, a top bar with status and theme switch, the main screen area, and a calendar panel on date-based screens.</desc>
+          <rect class="n" x="20" y="10" width="860" height="340" rx="12"/>
+          <rect class="n-soft" x="20" y="10" width="860" height="28" rx="12"/>
+          <circle class="n-accent" cx="42" cy="24" r="5"/><circle class="n" cx="60" cy="24" r="5"/><circle class="n" cx="78" cy="24" r="5"/>
+          <rect class="n-soft" x="20" y="38" width="170" height="312"/>
+          <text class="tz" x="36" y="62">sidebar</text>
+          <text class="ts" x="40" y="88">🏠 Home</text><text class="ts" x="40" y="112">🗓️ Timeline</text><text class="ts" x="40" y="136">📊 Insights</text><text class="ts" x="40" y="160">💬 Chat</text><text class="ts" x="40" y="184">📓 Journal</text><text class="ts" x="40" y="208">✍️ Blog</text><text class="ts" x="40" y="232">📏 Instructions</text><text class="ts" x="40" y="256">🔌 Plugins</text><text class="ts" x="40" y="280">📱 Devices</text><text class="ts" x="40" y="304">⚙️ Settings</text>
+          <rect class="n-soft" x="190" y="38" width="690" height="40"/>
+          <text class="ts" x="210" y="63">top bar · daemon status · today's stats · light / dark / system</text>
+          <rect class="n-info" x="210" y="96" width="440" height="236" rx="10"/>
+          <text class="t" x="430" y="200" text-anchor="middle">the current screen</text>
+          <text class="ts" x="430" y="222" text-anchor="middle">one React component per screen</text>
+          <rect class="n-ok" x="670" y="96" width="190" height="236" rx="10"/>
+          <text class="t" x="765" y="125" text-anchor="middle">📅 calendar panel</text>
+          <text class="ts" x="765" y="147" text-anchor="middle">pick a date · dots mark</text>
+          <text class="ts" x="765" y="163" text-anchor="middle">days that have data</text>
+          <text class="ts" x="765" y="300" text-anchor="middle">on Chat, Journal, Blog,</text>
+          <text class="ts" x="765" y="316" text-anchor="middle">Timeline, Insights</text>
+        </svg>
+        <figcaption>The sidebar, top bar and calendar make up the <em>shell</em> (chrome), which differs per skin. The screens themselves are shared.</figcaption>
+      </figure>
+    </section>
+
+    <section id="tour">
+      <span class="layer l1">Start here</span>
+      <h2>Tour of the ten screens</h2>
+      <div class="grid">
+        <div class="card"><span class="icon">🏠</span><h3>Home</h3><p>"Your second brain": today's date, an ask box that hands your question to Chat, and tiles to Journal, Timeline, Insights and Settings.</p></div>
+        <div class="card"><span class="icon">🗓️</span><h3>Timeline</h3><p>Your day, newest first, grouped by hour with a clickable hour rail. Session blocks, plus search and filters by category and state.</p></div>
+        <div class="card"><span class="icon">📊</span><h3>Insights</h3><p>Day / week / month: time by category, focus split, top apps, hour-of-day heatmap, comparison with your average, recurring activities.</p></div>
+        <div class="card"><span class="icon">💬</span><h3>Chat</h3><p>Ask about your history. Answers stream in. Filter by category (multi-select) and the selected date. Suggested prompts to start.</p></div>
+        <div class="card"><span class="icon">📓</span><h3>Journal</h3><p>A reflective, first-person entry for the selected day. Generate, regenerate, edit in Markdown, and set the daily schedule.</p></div>
+        <div class="card"><span class="icon">✍️</span><h3>Blog</h3><p>A shareable dev-log post for the day, written to leave out confidential details. Same controls, plus a daily, weekly or monthly schedule.</p></div>
+        <div class="card"><span class="icon">📏</span><h3>Instructions</h3><p>Plain-English rules ("treat Figma as design work") that steer classification and writing. Create, edit, toggle, delete.</p></div>
+        <div class="card"><span class="icon">🔌</span><h3>Plugins</h3><p>Connect local MCP tools and write rules that run them on events or schedules. See health, history, run now.</p></div>
+        <div class="card"><span class="icon">📱</span><h3>Devices</h3><p>"Connect a device": mint a phone token, show a pairing QR code, and revoke paired phones.</p></div>
+        <div class="card"><span class="icon">⚙️</span><h3>Settings</h3><p>Appearance, capture tuning, AI providers, excluded apps, screenshot encryption, storage, maintenance, Joplin, restart daemon.</p></div>
+      </div>
+    </section>
+
+    <section id="wiring">
+      <span class="layer l2">How it works</span>
+      <h2>What powers each screen</h2>
+      <p class="prose">Every screen follows the same pattern: <strong>screen component → one hook → daemon endpoints</strong>. Screens never call the API directly. All logic lives in the hook, so the skins can never behave differently.</p>
+      <figure class="diagram narrow">
+        <svg viewBox="0 0 700 120" role="img" aria-labelledby="pt-t pt-d">
+          <title id="pt-t">Screen, hook, API pattern</title>
+          <desc id="pt-d">A screen component in ui/src/screens calls one hook in ui/src/hooks, which calls the typed client in ui/src/api/client.ts, which calls the daemon over HTTP.</desc>
+          <defs><marker id="pt-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+          <rect class="n-info" x="10" y="30" width="150" height="60" rx="9"/><text class="t" x="85" y="56" text-anchor="middle">Screen</text><text class="tm" x="85" y="74" text-anchor="middle">screens/Chat.tsx</text>
+          <rect class="n-accent" x="190" y="30" width="150" height="60" rx="9"/><text class="t" x="265" y="56" text-anchor="middle">Hook</text><text class="tm" x="265" y="74" text-anchor="middle">useChatSession</text>
+          <rect class="n" x="370" y="30" width="150" height="60" rx="9"/><text class="t" x="445" y="56" text-anchor="middle">API client</text><text class="tm" x="445" y="74" text-anchor="middle">api/client.ts</text>
+          <rect class="n-warn" x="550" y="30" width="140" height="60" rx="9"/><text class="t" x="620" y="56" text-anchor="middle">Daemon</text><text class="tm" x="620" y="74" text-anchor="middle">POST /chat</text>
+          <path class="edge" d="M160 60 L188 60" marker-end="url(#pt-a)"/><path class="edge" d="M340 60 L368 60" marker-end="url(#pt-a)"/><path class="edge" d="M520 60 L548 60" marker-end="url(#pt-a)"/>
+        </svg>
+      </figure>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Screen</th><th>Hook (<code>ui/src/hooks/</code>)</th><th>Daemon endpoints</th></tr></thead>
+          <tbody>
+            <tr><td>Home</td><td><code>useAskNavigation</code></td><td>none (navigation only)</td></tr>
+            <tr><td>Timeline</td><td><code>useTimelineFeed</code>, <code>useHourScroll</code></td><td><code>GET /activities?date=</code>, <code>/captures?date=</code>, <code>/sessions?date=</code></td></tr>
+            <tr><td>Insights</td><td><code>useInsightsData</code></td><td><code>GET /insights/summary?date=&amp;period=</code></td></tr>
+            <tr><td>Chat</td><td><code>useChatSession</code></td><td><code>POST /chat</code> (server-sent events)</td></tr>
+            <tr><td>Journal</td><td><code>useJournalEntry</code></td><td><code>GET/PUT /journal/{date}</code>, <code>POST …/generate</code>, <code>GET/PUT /settings</code></td></tr>
+            <tr><td>Blog</td><td><code>useBlogPost</code></td><td><code>GET/PUT /blog/{date}</code>, <code>POST …/generate</code>, <code>GET/PUT /settings</code></td></tr>
+            <tr><td>Instructions</td><td><code>useInstructions</code></td><td><code>GET/POST /instructions</code>, <code>PUT/DELETE /instructions/{id}</code></td></tr>
+            <tr><td>Plugins</td><td><code>usePlugins</code></td><td><code>/plugins*</code>, <code>/plugin-rules*</code> (polls every 5 s / 15 s)</td></tr>
+            <tr><td>Devices</td><td><code>useDevices</code></td><td><code>GET /connection-info</code>, <code>GET/POST /devices</code>, <code>DELETE /devices/{id}</code></td></tr>
+            <tr><td>Settings</td><td><code>useSettingsForm</code></td><td><code>/settings</code>, <code>/settings/paused</code>, <code>/settings/exclusions*</code>, <code>/settings/screenshot-password</code>, <code>/activities/backfill</code>, <code>/settings/resync-chroma</code>, <code>/status</code></td></tr>
+            <tr><td><em>Shell</em></td><td><code>useCalendarPanel</code>, <code>useDaemonStatus</code>, <code>useTopBarStats</code>, <code>useDebugData</code></td><td><code>/activities/dates?month=</code>, <code>/status</code> (5 s), <code>/insights/summary</code> (30 s), <code>/logs</code>, <code>/debug/status</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted">Data fetching uses TanStack Query (30 s stale time, one retry, no refetch on window focus). Routing is a <code>HashRouter</code>; routes are listed in <code>ui/src/theme/routes.ts</code>.</p>
+    </section>
+
+    <section id="skins">
+      <span class="layer l1">Start here</span>
+      <h2>Two skins</h2>
+      <p class="prose">Pick a look in Settings → Appearance, and light / dark / system from the top bar. <strong>Switching skins changes only the appearance, never what the app can do.</strong> This was audited feature by feature.</p>
+      <div class="grid two">
+        <div class="card" style="border-top:4px solid #4f46e5">
+          <h3>Modern <span class="tag">default</span></h3>
+          <ul><li>Indigo accent, rounded cards, shadows</li><li>Coloured category chips, emoji icons</li><li>Recharts charts; timeline shows session lanes</li></ul>
+        </div>
+        <div class="card" style="border-top:4px solid #a23c2e">
+          <h3>Minimal</h3>
+          <ul><li>Monochrome, text-first, one brick-red accent</li><li>Square corners, lowercase chrome, SVG icons</li><li>Monochrome CSS charts; focus state shown by ink intensity</li></ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="theming">
+      <span class="layer l3">Engineering</span>
+      <h2>How theming is built</h2>
+      <figure class="diagram">
+        <svg viewBox="0 0 900 230" role="img" aria-labelledby="tm-t tm-d">
+          <title id="tm-t">Theming architecture</title>
+          <desc id="tm-d">ThemeContext sets data-skin and data-theme on the html element. tokens.css maps each skin to --k tokens. ui-kit primitives and the ten unified screens read the tokens. The registry pairs the unified screens with a per-skin Shell.</desc>
+          <defs><marker id="tm-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+          <rect class="n" x="15" y="80" width="170" height="70" rx="10"/><text class="t" x="100" y="106" text-anchor="middle">ThemeContext</text><text class="tm" x="100" y="126" text-anchor="middle">data-skin · data-theme</text><text class="ts" x="100" y="142" text-anchor="middle">saved in localStorage</text>
+          <rect class="n-accent" x="220" y="80" width="170" height="70" rx="10"/><text class="t" x="305" y="106" text-anchor="middle">tokens.css</text><text class="tm" x="305" y="126" text-anchor="middle">--k-* contract</text><text class="ts" x="305" y="142" text-anchor="middle">one set per skin</text>
+          <rect class="n" x="425" y="30" width="200" height="70" rx="10"/><text class="t" x="525" y="56" text-anchor="middle">ui-kit primitives</text><text class="ts" x="525" y="76" text-anchor="middle">Page, Card, Button, Field,</text><text class="ts" x="525" y="92" text-anchor="middle">Segmented, ChatMessage…</text>
+          <rect class="n-info" x="425" y="130" width="200" height="70" rx="10"/><text class="t" x="525" y="156" text-anchor="middle">10 unified screens</text><text class="tm" x="525" y="176" text-anchor="middle">ui/src/screens/*.tsx</text><text class="ts" x="525" y="192" text-anchor="middle">useKit().skin for leaf branches</text>
+          <rect class="n-soft" x="660" y="80" width="225" height="70" rx="10"/><text class="t" x="772" y="106" text-anchor="middle">registry.ts</text><text class="ts" x="772" y="126" text-anchor="middle">shared screens +</text><text class="ts" x="772" y="142" text-anchor="middle">per-skin Shell (chrome)</text>
+          <path class="edge" d="M185 115 L218 115" marker-end="url(#tm-a)"/>
+          <path class="edge" d="M390 105 L423 70" marker-end="url(#tm-a)"/><path class="edge" d="M390 125 L423 160" marker-end="url(#tm-a)"/>
+          <path class="edge" d="M625 65 L658 105" marker-end="url(#tm-a)"/><path class="edge" d="M625 165 L658 125" marker-end="url(#tm-a)"/>
+        </svg>
+      </figure>
+      <ul class="prose">
+        <li><strong>One component tree.</strong> All ten screens are single components on a ui-kit (<code>ui/src/ui-kit/</code>). Casing, radius, elevation and density come from tokens, so screens carry natural-case copy and the skin decides the rest.</li>
+        <li><strong>Where visuals really diverge</strong> (chat bubbles vs labelled blocks, Recharts vs CSS charts, session lanes vs category bar), a small leaf component branches on <code>useKit().skin</code>. Screens never fork.</li>
+        <li><strong>Only the chrome is per-skin</strong>: <code>screens/modern/Shell.tsx</code> and <code>screens/minimal/Shell.tsx</code> (+ <code>chrome/</code> sidebar, top bar, calendar, debug panel).</li>
+        <li>Shared algorithms live in hooks: hour scroll-spy in <code>useHourScroll</code>, hour grouping in <code>utils/timeline.ts</code>.</li>
+        <li>Full write-up: <code>docs/theming.md</code>. Screenshot gallery of every screen × skin × mode: <code>pnpm screenshots</code> (Playwright against a stubbed daemon).</li>
+      </ul>
+    </section>
+    <nav class="pager" aria-label="Pages"><a class="prev" href="capture.html"><span>← Previous</span>How capture works</a><a class="next" href="ai.html"><span>Next →</span>Chat, journal, blog &amp; insights</a></nav>
+  </main>
+  <footer class="site-footer">2brn desktop guide · written against <code>main</code> on 2026-11-29 · sources: <code>daemon/src/brn_daemon/</code>, <code>ui/</code> and <code>docs/</code>. If the code and this guide disagree, the code wins. Please update the page.</footer>
+</body>
+</html>

@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Status, gaps &amp; next steps · 2brn desktop</title>
+  <meta name="description" content="Known gaps, doc drift and what to work on next.">
+  <link rel="stylesheet" href="style.css">
+  <script src="theme.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="inner">
+      <a class="brand" href="index.html"><span class="mark">2b</span>2brn desktop <small>how it works</small></a>
+      <nav class="site-nav" aria-label="Guide">
+        <a href="index.html">Overview</a>
+        <a href="capture.html">Capture</a>
+        <a href="screens.html">Screens</a>
+        <a href="ai.html">AI features</a>
+        <a href="architecture.html">Architecture</a>
+        <a href="data.html">Data</a>
+        <a href="security.html">Security</a>
+        <a href="connect.html">Phone &amp; plugins</a>
+        <a href="developers.html">Developers</a>
+        <a href="status.html" aria-current="page">Status</a>
+      </nav>
+      <button class="theme-toggle" type="button">Theme: auto</button>
+    </div>
+  </header>
+  <main id="top">
+    <section class="hero">
+      <div class="eyebrow">Status</div>
+      <h1>Status, gaps &amp; next steps</h1>
+      <p class="lead">Where the desktop app stands as of 2026-11-29: what's done, open issues, gaps found while writing this guide, docs that have drifted from the code, and suggested next steps.</p>
+    </section>
+
+    <section>
+      <span class="layer l1">Start here</span>
+      <h2>Done</h2>
+      <div class="grid">
+        <div class="card"><h3>Capture pipeline</h3><p>Adaptive tick, per-monitor keep policy, OCR reuse, no-AI cloning, metadata-only classification, startup self-healing.</p></div>
+        <div class="card"><h3>Daemon refactors</h3><p>Typed <code>AppContext</code> instead of a global dict, one DB entry point, capture pipeline extracted from <code>main.py</code>.</p></div>
+        <div class="card"><h3>Security</h3><p>Per-device LAN tokens with revoke, Devices / pairing screen, Electron CSP + navigation guards.</p></div>
+        <div class="card"><h3>UI</h3><p>Two skins on one ui-kit (all 10 screens unified), feature-level skin parity, Vitest + ESLint in CI.</p></div>
+      </div>
+    </section>
+
+    <section>
+      <span class="layer l2">How it works</span>
+      <h2>Open issues</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>#</th><th>What</th><th>State</th></tr></thead>
+          <tbody>
+            <tr><td>152</td><td>macOS blocks the installed app as malware (unsigned stock Electron binary + bundled dev venv)</td><td><span class="tag warn">bug</span> local workaround in use</td></tr>
+            <tr><td>153</td><td>Upgrade Electron from end-of-life 31.7.7</td><td><span class="tag">open</span></td></tr>
+            <tr><td>137 / 138 / 82</td><td>Minimal-skin aria-labels, unused eslint-disable, content padding token</td><td><span class="tag info">PRs #139 / #140 / #136 awaiting review</span></td></tr>
+            <tr><td>72</td><td>Minimal-theme boot splash</td><td><span class="tag">deferred</span></td></tr>
+            <tr><td>—</td><td>Dependabot backlog (electron-builder 26, vite-plugin-electron 1.x, cryptography 49, CI actions…)</td><td><span class="tag">needs triage</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <span class="layer l2">How it works</span>
+      <h2>Gaps found while writing this guide</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Gap</th><th>Effect</th><th>Where</th></tr></thead>
+          <tbody>
+            <tr><td>No LAN toggle in Settings</td><td>The Devices screen says "turn it on in Settings", but you must edit <code>config.json</code></td><td><code>ui/src/screens/Settings.tsx</code></td></tr>
+            <tr><td>App-spawned daemon ignores <code>lan_access</code></td><td>Phones can't connect unless the daemon runs via launchd / manually</td><td><code>ui/electron/main.ts</code></td></tr>
+            <tr><td>Chat ignores Instructions</td><td>The README promises they steer chat replies</td><td><code>chat.py</code></td></tr>
+            <tr><td>Chat has no conversation memory</td><td>Follow-up questions lose context</td><td><code>useChatSession.ts</code></td></tr>
+            <tr><td>Shared notes never re-embedded</td><td>A phone note that failed to embed stays invisible to chat</td><td><code>inference.py</code> heal / resync</td></tr>
+            <tr><td>UTC vs local day</td><td>Activities near midnight can land on the "wrong" day in the timeline</td><td><code>routes/activities.py</code></td></tr>
+            <tr><td>Screenshots never shown in UI</td><td><code>/captures/{id}/image</code> has no caller</td><td>UI</td></tr>
+            <tr><td>Activity override unused</td><td><code>PATCH /activities/{id}/override</code> has no UI</td><td>UI</td></tr>
+            <tr><td>Dead config / legacy code</td><td><code>excluded_apps</code> in config.json; gateway-token helpers; <code>/actuator/health</code> probe</td><td><code>config.py</code>, debug route</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <span class="layer l3">Engineering</span>
+      <h2>Docs that have drifted from the code</h2>
+      <ul class="prose">
+        <li><code>README.md</code>: "Instructions steer chat replies" (they don't); the launchd step doesn't mention the plist's placeholder paths.</li>
+        <li><code>docs/integrations.md</code>: "screenshot every 60 s" (capture is adaptive); one shared nightly pipeline (blog has its own schedule); old <code>components/Plugins.tsx</code> path; curl examples lack the auth header.</li>
+        <li><code>docs/mobile-bridge.md</code>: the shared-note "healed on resync" claim isn't implemented.</li>
+        <li><code>IMPROVEMENTS.md</code>: lists the CSP as deferred (done in #106), <code>ended_at</code> as unused (dropped), CI as typecheck/build only (now also lint + test).</li>
+        <li><code>plugins/events.py</code> docstring says the payload key is <code>content</code>; the code uses <code>journal_content</code> / <code>blog_content</code>.</li>
+        <li><code>docs/theming.md</code> names Inter, while the bundled UI fonts are Geist. Worth checking which is intended.</li>
+      </ul>
+    </section>
+
+    <section>
+      <span class="layer l1">Start here</span>
+      <h2>Suggested next steps</h2>
+      <div class="grid">
+        <div class="card"><span class="icon">📦</span><h3>Fix packaging (#152)</h3><p>Sign the app in the build and stop bundling the dev venv, so a fresh build installs without manual steps.</p></div>
+        <div class="card"><span class="icon">⬆️</span><h3>Electron upgrade (#153)</h3><p>Move off end-of-life Electron 31, together with the electron-builder and vite-plugin-electron bumps.</p></div>
+        <div class="card"><span class="icon">📡</span><h3>Make LAN pairing work end-to-end</h3><p>A Settings toggle for <code>lan_access</code>, and respect it when the app spawns the daemon.</p></div>
+        <div class="card"><span class="icon">💬</span><h3>Chat quality</h3><p>Send recent conversation history and apply Instructions (or fix the README).</p></div>
+        <div class="card"><span class="icon">📝</span><h3>Reconcile docs</h3><p>Fix the drift above so docs, code and this guide agree.</p></div>
+      </div>
+    </section>
+    <nav class="pager" aria-label="Pages"><a class="prev" href="developers.html"><span>← Previous</span>Developer guide</a></nav>
+  </main>
+  <footer class="site-footer">2brn desktop guide · written against <code>main</code> on 2026-11-29 · sources: <code>daemon/src/brn_daemon/</code>, <code>ui/</code> and <code>docs/</code>. If the code and this guide disagree, the code wins. Please update the page.</footer>
+</body>
+</html>

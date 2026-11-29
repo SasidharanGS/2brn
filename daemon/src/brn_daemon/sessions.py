@@ -183,6 +183,37 @@ def _union_seconds(intervals: list[tuple[datetime, datetime]]) -> int:
     return int(total)
 
 
+def overlap_pieces(blocks: list[Block]) -> list[tuple[Block, datetime, datetime, float]]:
+    """Split blocks into pieces over which the set of concurrent blocks is constant.
+
+    Each piece is ``(block, start, end, weight)`` with ``weight = 1 / n``, where n
+    is the number of blocks active during that piece. Summing ``duration × weight``
+    over all pieces gives wall-clock (union) time: a moment shared by two monitors
+    counts half for each. So per-state/per-hour shares built from pieces
+    can't add up to more than the observed time. With one monitor every weight is 1.
+    """
+    events: list[tuple[datetime, int, int]] = []
+    for i, b in enumerate(blocks):
+        if b.end > b.start:
+            events.append((b.start, 1, i))
+            events.append((b.end, 0, i))
+    events.sort(key=lambda e: (e[0], e[1]))  # ends before starts at the same instant
+
+    pieces: list[tuple[Block, datetime, datetime, float]] = []
+    active: set[int] = set()
+    prev: datetime | None = None
+    for t, is_start, i in events:
+        if prev is not None and active and t > prev:
+            weight = 1 / len(active)
+            pieces.extend((blocks[j], prev, t, weight) for j in sorted(active))
+        prev = t
+        if is_start:
+            active.add(i)
+        else:
+            active.discard(i)
+    return pieces
+
+
 def compute_totals(blocks: list[Block]) -> dict:
     """Clock-time totals via interval union.
 

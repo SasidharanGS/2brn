@@ -17,6 +17,7 @@ from brn_daemon.sessions import (
     SessionPolicy,
     compute_totals,
     fetch_samples,
+    overlap_pieces,
     sessionize,
 )
 from brn_daemon.timeutil import local_range_bounds_utc
@@ -36,7 +37,10 @@ DISTRACTED_STATES = ("distracted", "procrastinating")
 def _pct(count: float, total: float) -> float:
     if total <= 0:
         return 0.0
-    return round(count / total * 100, 1)
+    # A share of observed time can't exceed it. `observed_seconds` is truncated to
+    # whole seconds while weighted piece time keeps fractions (today's last block
+    # ends at "now"), which could otherwise nudge a share just past 100.
+    return min(100.0, round(count / total * 100, 1))
 
 
 def _parse_date(date: str) -> datetime:
@@ -214,11 +218,16 @@ async def _blocks_for_range(conn, lo: str, hi: str, policy: SessionPolicy) -> li
 
 
 def _state_seconds(blocks: list[Block]) -> dict[str, float]:
-    """Apportion each block's duration to states by their sample share."""
+    """Apportion wall-clock time to states by each block's sample share.
+
+    Concurrent monitors split a moment between them (see ``overlap_pieces``),
+    so the states add up to at most ``observed_seconds`` (#166).
+    """
     out: dict[str, float] = defaultdict(float)
-    for b in blocks:
+    for b, start, end, weight in overlap_pieces(blocks):
+        secs = (end - start).total_seconds() * weight
         for state, share in b.state_shares.items():
-            out[state] += b.duration_seconds * share
+            out[state] += secs * share
     return out
 
 
@@ -260,14 +269,14 @@ def _heatmap_from_blocks(blocks: list[Block], observed: int) -> list[dict]:
     hour_seconds = [0.0] * 24
     hour_state: list[dict[str, float]] = [defaultdict(float) for _ in range(24)]
 
-    for b in blocks:
+    for b, start, stop, weight in overlap_pieces(blocks):
         # Stored timestamps are naive UTC; heatmap hours are the user's local hours.
-        cursor = b.start.replace(tzinfo=UTC).astimezone()
-        end = b.end.replace(tzinfo=UTC).astimezone()
+        cursor = start.replace(tzinfo=UTC).astimezone()
+        end = stop.replace(tzinfo=UTC).astimezone()
         while cursor < end:
             next_hour = cursor.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
             seg_end = min(end, next_hour)
-            seg = (seg_end - cursor).total_seconds()
+            seg = (seg_end - cursor).total_seconds() * weight
             hour_seconds[cursor.hour] += seg
             for state, share in b.state_shares.items():
                 hour_state[cursor.hour][state] += seg * share
@@ -291,7 +300,9 @@ def _heatmap_from_blocks(blocks: list[Block], observed: int) -> list[dict]:
 def _state_pcts_from_blocks(blocks: list[Block], observed: int) -> dict[str, float]:
     """Share of observed time that was classified / productive / distracted."""
     classified = sum(
-        b.duration_seconds for b in blocks if b.task_category != UNCLASSIFIED
+        (end - start).total_seconds() * weight
+        for b, start, end, weight in overlap_pieces(blocks)
+        if b.task_category != UNCLASSIFIED
     )
     state_secs = _state_seconds(blocks)
     prod = sum(state_secs.get(s, 0.0) for s in PRODUCTIVE_STATES)
@@ -346,7 +357,10 @@ async def insights_summary(
 
     Time metrics are expressed as percentage of observed block-time in the
     period (interval union over session blocks — see sessions.py), so an hour
-    with two busy monitors counts once. `count` fields remain sample counts.
+    with two busy monitors counts once. State, active/productive/distracted and
+    heatmap shares split such an hour between the monitors, so they add up to at
+    most 100%. Category and app shares are each that key's own on-screen time
+    (each ≤ 100%, but they can overlap). `count` fields remain sample counts.
     """
     if period not in ("day", "week", "month"):
         raise HTTPException(status_code=400, detail="period must be day|week|month")

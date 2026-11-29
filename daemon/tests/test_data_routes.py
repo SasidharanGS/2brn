@@ -209,9 +209,21 @@ async def test_delete_all_refuses_when_brn_home_is_the_home_folder(
 
 def test_is_safe_to_wipe(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "me"))
-    assert is_safe_to_wipe(tmp_path / "me" / ".2brn")
+    brn_home = tmp_path / "me" / ".2brn"
+    brn_home.mkdir(parents=True)
+    (brn_home / "2brn.db").write_text("")
+    assert is_safe_to_wipe(brn_home)
     assert not is_safe_to_wipe(tmp_path / "me")
     assert not is_safe_to_wipe(tmp_path)
+
+
+def test_is_safe_to_wipe_refuses_a_folder_without_a_2brn_database(tmp_path, monkeypatch):
+    # e.g. BRN_HOME pointed at ~/Documents by mistake: never delete it.
+    monkeypatch.setenv("HOME", str(tmp_path / "me"))
+    documents = tmp_path / "me" / "Documents"
+    documents.mkdir(parents=True)
+    (documents / "thesis.docx").write_text("precious")
+    assert not is_safe_to_wipe(documents)
 
 
 async def test_wipe_then_restart_is_a_fresh_first_run(tmp_home):

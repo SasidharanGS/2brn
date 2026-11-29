@@ -89,9 +89,16 @@ async def build_export_zip(dest: Path, *, include_screenshots: bool, screenshot_
 
 
 def is_safe_to_wipe(home: Path) -> bool:
-    """Refuse to wipe a ``BRN_HOME`` that is the user's home folder or one of its parents."""
+    """Only wipe a folder that is clearly 2brn's own data folder.
+
+    Delete-all removes the whole ``BRN_HOME`` folder, so refuse unless it holds a
+    2brn database, and never the user's home folder or one of its parents (in case
+    ``BRN_HOME`` is ever pointed somewhere shared).
+    """
     home, user_home = home.resolve(), Path.home().resolve()
-    return home != user_home and home not in user_home.parents
+    if home == user_home or home in user_home.parents:
+        return False
+    return (home / "2brn.db").is_file()
 
 
 def wipe_brn_home() -> None:

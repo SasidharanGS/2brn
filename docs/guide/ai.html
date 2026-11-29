@@ -50,7 +50,7 @@
           <thead><tr><th>Feature</th><th>Chat model</th><th>Embedding model</th><th>Follows Instructions?</th><th>When it runs</th></tr></thead>
           <tbody>
             <tr><td>Classify captures</td><td><span class="tag warn">yes</span></td><td><span class="tag warn">yes</span> (stores summary)</td><td><span class="tag ok">yes</span></td><td>continuously</td></tr>
-            <tr><td>Chat</td><td><span class="tag warn">yes</span></td><td><span class="tag warn">yes</span> (searches)</td><td><span class="tag">no</span></td><td>when you ask</td></tr>
+            <tr><td>Chat</td><td><span class="tag warn">yes</span></td><td><span class="tag warn">yes</span> (searches)</td><td><span class="tag ok">yes</span></td><td>when you ask</td></tr>
             <tr><td>Journal</td><td><span class="tag warn">yes</span></td><td>no</td><td><span class="tag ok">yes</span></td><td>daily schedule, or on demand</td></tr>
             <tr><td>Blog</td><td><span class="tag warn">yes</span></td><td>no</td><td><span class="tag ok">yes</span></td><td>daily / weekly / monthly, or on demand</td></tr>
             <tr><td>Insights</td><td>no</td><td>no</td><td>n/a</td><td>when viewed (pure computation)</td></tr>
@@ -67,7 +67,7 @@
       <figure class="diagram">
         <svg viewBox="0 0 900 310" role="img" aria-labelledby="ch-t ch-d">
           <title id="ch-t">Chat retrieval flow</title>
-          <desc id="ch-d">The question is embedded, then two vector searches run: top 10 activities filtered by date and category, and top 5 notes. Results farther than distance 0.8 are dropped. A prompt with sources is built and the answer streams back as server-sent events.</desc>
+          <desc id="ch-d">The question (plus the previous question, for follow-ups) is embedded, then two vector searches run: top 10 activities filtered by date and category, and top 5 notes. Results farther than distance 0.8 are dropped. A prompt with sources, recent conversation and your Instructions is built and the answer streams back as server-sent events.</desc>
           <defs><marker id="ch-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
           <rect class="n" x="15" y="115" width="130" height="64" rx="9"/><text class="t" x="80" y="142" text-anchor="middle">❓ Question</text><text class="ts" x="80" y="160" text-anchor="middle">+ date, categories</text>
           <rect class="n" x="175" y="115" width="120" height="64" rx="9"/><text class="t" x="235" y="142" text-anchor="middle">🧭 Embed</text><text class="ts" x="235" y="160" text-anchor="middle">question</text>
@@ -84,7 +84,20 @@
         </svg>
         <figcaption><code>chat.py</code> + <code>routes/chat_routes.py</code>; front end <code>useChatSession</code>.</figcaption>
       </figure>
-      <div class="callout warn"><strong>Two things chat doesn't do (today)</strong><p>Each question is sent <strong>on its own</strong>: earlier messages in the conversation aren't included. Chat also <strong>doesn't apply your Instructions</strong>, even though the README says they steer chat replies. Both are listed on <a href="status.html">Status</a>.</p></div>
+      <div class="grid two">
+        <div class="card"><h3>💬 It remembers the conversation</h3><p>The app sends the recent turns with each question. The daemon keeps the last 6 exchanges as clean question/answer pairs, so follow-ups like "and Tuesday?" or "shorter please" work. Retrieval searches with your previous question plus the new one. Failed or cut-off replies are never sent back.</p></div>
+        <div class="card"><h3>📏 It follows your Instructions</h3><p>Enabled <a href="#instructions">Instructions</a> are added to chat's system prompt, the same way classification, journal and blog use them.</p></div>
+      </div>
+      <details class="deep">
+        <summary>Engineering detail</summary>
+        <div class="body">
+          <ul>
+            <li><code>POST /chat</code> takes an optional <code>history: [{role: "user"|"assistant", content}]</code> (up to 50 items, 8,000 chars each). <code>normalize_history()</code> in <code>chat.py</code> turns it into alternating pairs: at most 12 messages, 2,000 chars each, and no client-supplied <code>system</code> role. Older clients, such as the phone, simply don't send it.</li>
+            <li>The messages sent to the model are: system (+ "earlier messages are context" + your rules), the history pairs, then the RAG-grounded question.</li>
+            <li>Failures arrive as SSE <code>error</code> events, never as answer text. The app shows them as a failed reply and leaves them out of history.</li>
+          </ul>
+        </div>
+      </details>
     </section>
 
     <section id="writing">
@@ -145,10 +158,10 @@
     <section id="instructions">
       <span class="layer l2">How it works</span>
       <h2>Instructions</h2>
-      <p class="prose">Instructions are plain-English rules you write once on the Instructions screen. Enabled ones are appended to the system prompt as <em>"User-defined rules (follow these)"</em> for <strong>classification, the journal and the blog</strong> (<code>inference.py</code>, <code>journal.py</code>, <code>blog.py</code>). Changing one clears the classification cache straight away.</p>
+      <p class="prose">Instructions are plain-English rules you write once on the Instructions screen. Enabled ones are appended to the system prompt as <em>"User-defined rules (follow these)"</em> for <strong>classification, chat, the journal and the blog</strong> (<code>inference.py</code>, <code>chat.py</code>, <code>journal.py</code>, <code>blog.py</code>). Changing one clears the classification cache straight away.</p>
       <div class="grid two">
         <div class="card"><h3>Good for</h3><ul><li>"Anything in Figma is design work."</li><li>"Never mention client names in the blog."</li><li>"Treat YouTube tutorials as research, not distraction."</li></ul></div>
-        <div class="card"><h3>Not applied to</h3><ul><li>Chat (see the warning above)</li><li>Plugin rule compilation</li><li>Insights (no AI)</li></ul></div>
+        <div class="card"><h3>Not applied to</h3><ul><li>Plugin rule compilation</li><li>Insights (no AI)</li></ul></div>
       </div>
     </section>
 

@@ -318,6 +318,9 @@ CI (`.github/workflows/ci.yml`) runs the daemon lint/type-check/tests (coverage
 floor 60%) and the UI lint/type-check/test/build. Optionally install the
 pre-commit hooks: `cd daemon && uv run pre-commit install`.
 
+Releases are built by `.github/workflows/release.yml` when a `v*` tag is pushed. See
+[`docs/releasing.md`](docs/releasing.md) for how to cut one.
+
 ## Contributing
 
 Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, the

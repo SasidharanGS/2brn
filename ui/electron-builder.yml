@@ -22,6 +22,9 @@ afterPack: scripts/adhoc-sign.cjs
 
 dmg:
   title: "2brn"
+  # Name both DMGs by architecture (the default drops "x64"), so it's obvious which
+  # one to download from a release.
+  artifactName: "${productName}-${version}-${arch}.${ext}"
 
 # The daemon ships as source plus its lockfile — never a virtualenv: a venv holds
 # absolute symlinks to the build machine's Python, which break code signing and stop

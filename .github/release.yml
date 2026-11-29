@@ -1,0 +1,16 @@
+# Groups the auto-generated release notes (gh release create --generate-notes) by PR
+# label and leaves out Dependabot's routine version bumps.
+changelog:
+  exclude:
+    authors:
+      - dependabot
+      - dependabot[bot]
+  categories:
+    - title: New features
+      labels: [enhancement]
+    - title: Fixes
+      labels: [bug]
+    - title: Privacy & security
+      labels: [privacy]
+    - title: Other changes
+      labels: ["*"]

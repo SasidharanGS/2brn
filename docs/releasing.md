@@ -39,7 +39,10 @@ The workflow stops with an error if they don't match.
    ```
 
 4. **Watch the build** under the repo's **Actions** tab → *Release* (or run
-   `gh run watch`). It takes several minutes.
+   `gh run watch`). It takes several minutes. Before drafting anything, the workflow
+   launches the built app on the clean runner and checks that it starts its bundled
+   daemon, quits cleanly and keeps a valid signature (`ui/scripts/smoke-test.mjs`).
+   A broken build stops there.
 5. **Review the draft** under **Releases**. It contains:
    - `2brn-<version>-arm64.dmg` (Apple Silicon; there's no Intel build, see #212)
    - install instructions from [`.github/release-notes.md`](../.github/release-notes.md)

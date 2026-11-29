@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Developer guide · 2brn desktop</title>
+  <meta name="description" content="Run, test, CI, packaging, file map and gotchas.">
+  <link rel="stylesheet" href="style.css">
+  <script src="theme.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="inner">
+      <a class="brand" href="index.html"><span class="mark">2b</span>2brn desktop <small>how it works</small></a>
+      <nav class="site-nav" aria-label="Guide">
+        <a href="index.html">Overview</a>
+        <a href="capture.html">Capture</a>
+        <a href="screens.html">Screens</a>
+        <a href="ai.html">AI features</a>
+        <a href="architecture.html">Architecture</a>
+        <a href="data.html">Data</a>
+        <a href="security.html">Security</a>
+        <a href="connect.html">Phone &amp; plugins</a>
+        <a href="developers.html" aria-current="page">Developers</a>
+        <a href="status.html">Status</a>
+      </nav>
+      <button class="theme-toggle" type="button">Theme: auto</button>
+    </div>
+  </header>
+  <main id="top">
+    <section class="hero">
+      <div class="eyebrow">For developers</div>
+      <h1>Developer guide</h1>
+      <p class="lead">How to run 2brn from source, the checks every change must pass, how packaging works (and its current macOS problem), where things live, and the traps worth knowing about.</p>
+      <nav class="toc" aria-label="On this page"><strong>On this page</strong><ol>
+        <li><a href="#stack">The stack</a></li>
+        <li><a href="#run">Run it</a></li>
+        <li><a href="#checks">Checks &amp; CI</a></li>
+        <li><a href="#package">Packaging</a></li>
+        <li><a href="#files">File map</a></li>
+        <li><a href="#gotchas">Gotchas</a></li>
+      </ol></nav>
+    </section>
+
+    <section id="stack">
+      <span class="layer l2">How it works</span>
+      <h2>The stack</h2>
+      <div class="grid two">
+        <div class="card"><h3>Daemon · <code>daemon/</code></h3><ul><li>Python ≥ 3.12 (CI: 3.12), managed with <strong>uv</strong></li><li>FastAPI + uvicorn, APScheduler</li><li>mss, imagehash, pytesseract (needs Tesseract installed)</li><li>LiteLLM, ChromaDB, aiosqlite, cryptography, keyring</li><li>ruff, pyright, pytest</li></ul></div>
+        <div class="card"><h3>UI · <code>ui/</code></h3><ul><li>Electron 31 + Vite 5 (<code>vite-plugin-electron</code>)</li><li>React 19, TypeScript, Tailwind 3</li><li>TanStack Query, React Router 6 (HashRouter)</li><li><strong>pnpm</strong>; Vitest (+ jsdom / Testing Library), ESLint</li><li>electron-builder for packaging</li></ul></div>
+      </div>
+    </section>
+
+    <section id="run">
+      <span class="layer l2">How it works</span>
+      <h2>Run it</h2>
+<pre><code># 1 · daemon (terminal 1)
+cd daemon
+uv sync
+uv run python -m brn_daemon.main          # serves 127.0.0.1:7842
+
+# 2 · UI (terminal 2)
+cd ui
+pnpm install
+pnpm electron:dev                         # Vite on :5173 + Electron window</code></pre>
+      <p class="prose">If no daemon is running, the dev app spawns one itself from <code>daemon/.venv</code>. Then open Settings and fill in the chat and embed providers. Nothing gets classified until they're set.</p>
+      <div class="callout"><strong>Daemon as a login item (macOS)</strong><p>Copy <code>daemon/com.2brn.daemon.plist</code> to <code>~/Library/LaunchAgents/</code>, <strong>replace the placeholder paths</strong>, then <code>launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.2brn.daemon.plist</code>. Logs: <code>~/.2brn/daemon.log</code>. Windows / Linux auto-start isn't built (<code>docs/platform-daemon-autostart.md</code>).</p></div>
+    </section>
+
+    <section id="checks">
+      <span class="layer l2">How it works</span>
+      <h2>Checks &amp; CI</h2>
+      <div class="grid two">
+        <div class="card">
+          <h3>Daemon</h3>
+<pre><code>cd daemon
+uv run ruff check src/
+uv run pyright src/brn_daemon
+uv run --extra dev pytest tests/ -q</code></pre>
+          <p class="muted">CI adds <code>--timeout=30 --cov=brn_daemon --cov-fail-under=60</code>.</p>
+        </div>
+        <div class="card">
+          <h3>UI</h3>
+<pre><code>cd ui
+pnpm lint
+pnpm exec tsc --noEmit
+pnpm test
+pnpm build</code></pre>
+          <p class="muted">CI: pnpm 10, Node 20, <code>ELECTRON_SKIP_BINARY_DOWNLOAD=1</code>.</p>
+        </div>
+      </div>
+      <p class="prose" style="margin-top:1rem"><code>.github/workflows/ci.yml</code> runs both jobs on every push and PR. Pre-commit hooks (<code>.pre-commit-config.yaml</code>: ruff, tsc) install with <code>cd daemon &amp;&amp; uv run pre-commit install</code>.</p>
+      <p class="muted">Visual regression helper: <code>pnpm screenshots</code> captures every screen × skin × mode against a stubbed daemon.</p>
+    </section>
+
+    <section id="package">
+      <span class="layer l3">Engineering</span>
+      <h2>Packaging</h2>
+      <p class="prose"><code>pnpm electron:build</code> = UI build + electron-builder (<code>ui/electron-builder.yml</code>): appId <code>com.2brn.app</code>, macOS DMG for arm64 + x64. <code>extraResources</code> copies <code>../daemon/src</code>, <code>../daemon/.venv</code> and <code>pyproject.toml</code> into the app's <code>Resources/daemon</code>.</p>
+      <div class="callout warn"><strong>Known issue #152: macOS flags the installed app as malware</strong><p>No signing identity is configured, so the app's main binary is the stock, unsigned Electron 31.7.7 binary, and Apple has revoked that binary's signature. The bundled dev <code>.venv</code> also contains a symlink pointing outside the app, which prevents the bundle from being sealed and adds about 560 MB. Workaround until #152 is fixed: remove <code>Contents/Resources/daemon/.venv</code> from the built app, ad-hoc sign it with <code>codesign --force --deep --sign -</code>, and rely on the launchd daemon. Electron 31 is also end-of-life (#153).</p></div>
+    </section>
+
+    <section id="files">
+      <span class="layer l3">Engineering</span>
+      <h2>File map</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Path</th><th>Role</th></tr></thead>
+          <tbody>
+            <tr><td><code>daemon/src/brn_daemon/main.py</code></td><td>App factory, lifespan, capture loop, scheduler, auth middleware, uvicorn entry</td></tr>
+            <tr><td><code>…/context.py</code> · <code>services.py</code> · <code>config.py</code></td><td>Typed app context · AI client rebuild · config.json + keychain</td></tr>
+            <tr><td><code>…/capture.py</code> · <code>capture_policy.py</code> · <code>capture_pipeline.py</code></td><td>Grab + save · keep policy &amp; tick · OCR reuse &amp; routing</td></tr>
+            <tr><td><code>…/dedup.py</code> · <code>ocr.py</code></td><td>Wavelet hash · Tesseract</td></tr>
+            <tr><td><code>…/inference.py</code> · <code>llm.py</code> · <code>providers.py</code></td><td>Classification queue / clone / backfill · LiteLLM · embed clients</td></tr>
+            <tr><td><code>…/embeddings.py</code> · <code>chat.py</code></td><td>Chroma store · RAG chat</td></tr>
+            <tr><td><code>…/journal.py</code> · <code>blog.py</code> · <code>sessions.py</code></td><td>Writing · sessionizer</td></tr>
+            <tr><td><code>…/db.py</code> · <code>repository.py</code> · <code>purge.py</code> · <code>encryption.py</code></td><td>Schema · SQL helpers · retention · screenshot crypto</td></tr>
+            <tr><td><code>…/auth.py</code> · <code>pair.py</code></td><td>Master token · CLI pairing</td></tr>
+            <tr><td><code>…/plugins/</code> · <code>joplin_watcher.py</code></td><td>MCP plugin system · Joplin</td></tr>
+            <tr><td><code>…/routes/*.py</code></td><td>HTTP API</td></tr>
+            <tr><td><code>daemon/tests/</code></td><td>pytest suite (includes a fake MCP server)</td></tr>
+            <tr><td><code>ui/electron/main.ts</code> · <code>preload.ts</code></td><td>Daemon probe / spawn, CSP, IPC · bridge</td></tr>
+            <tr><td><code>ui/src/api/client.ts</code></td><td>Every daemon call + SSE parser</td></tr>
+            <tr><td><code>ui/src/screens/*.tsx</code> · <code>ui/src/hooks/*.ts</code></td><td>The ten screens · one logic hook each</td></tr>
+            <tr><td><code>ui/src/ui-kit/</code> · <code>ui/src/theme/</code></td><td>Primitives · tokens, registry, routes, ThemeContext</td></tr>
+            <tr><td><code>ui/src/screens/{modern,minimal}/</code></td><td>Per-skin shells (chrome)</td></tr>
+            <tr><td><code>docs/</code></td><td>theming, mobile-bridge, integrations, autostart, design (historical)</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="gotchas">
+      <span class="layer l3">Engineering</span>
+      <h2>Gotchas</h2>
+      <ul class="prose">
+        <li><strong>Daemon tests:</strong> run with <code>TZ=UTC</code> (and <code>UV_SYSTEM_CERTS=1</code> behind a corporate proxy). Some tests assume UTC.</li>
+        <li><strong>Broken venv after <code>brew upgrade</code>:</strong> if the venv's Python came from Homebrew, an upgrade can leave <code>.venv/bin/python</code> dangling and the daemon silently stops. Recreate it with uv's own Python: <code>uv sync --python 3.12 --managed-python</code>.</li>
+        <li><strong>Capture tuning needs a daemon restart.</strong> Provider changes hot-swap; journal and blog schedules reschedule live.</li>
+        <li><strong>Timezones:</strong> <code>/activities?date=</code> and <code>/activities/dates</code> filter by <em>UTC</em> day, while captures, sessions, insights, journal and blog use the <em>local</em> day.</li>
+        <li><strong>Stacked PRs:</strong> merging a base PR with <code>--delete-branch</code> auto-closes the PR stacked on it. Merge without deleting, retarget the next PR to <code>main</code>, delete branches at the end.</li>
+        <li><strong>pnpm versions:</strong> CI pins pnpm 10. A newer local pnpm works but may rewrite the lockfile, so don't commit lockfile churn.</li>
+      </ul>
+    </section>
+    <nav class="pager" aria-label="Pages"><a class="prev" href="connect.html"><span>← Previous</span>Phone, plugins &amp; integrations</a><a class="next" href="status.html"><span>Next →</span>Status, gaps &amp; next steps</a></nav>
+  </main>
+  <footer class="site-footer">2brn desktop guide · written against <code>main</code> on 2026-11-29 · sources: <code>daemon/src/brn_daemon/</code>, <code>ui/</code> and <code>docs/</code>. If the code and this guide disagree, the code wins. Please update the page.</footer>
+</body>
+</html>

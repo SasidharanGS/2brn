@@ -8,6 +8,10 @@ you actually did. Your data stays on your machine.
 
 ![2brn home](docs/screenshots/home--default--modern-dark.png)
 
+> **New here?** Open [`docs/guide/index.html`](docs/guide/index.html) in a browser for a
+> visual, layered tour of how 2brn works: capture pipeline, screens, AI features,
+> architecture, data, security and the developer guide.
+
 ## Features
 
 - 📸 **Screen capture** — multi-monitor screenshots, on a heartbeat *and* on

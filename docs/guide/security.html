@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Security model · 2brn desktop</title>
+  <meta name="description" content="Tokens, LAN access, the Electron sandbox and plugin hardening.">
+  <link rel="stylesheet" href="style.css">
+  <script src="theme.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="inner">
+      <a class="brand" href="index.html"><span class="mark">2b</span>2brn desktop <small>how it works</small></a>
+      <nav class="site-nav" aria-label="Guide">
+        <a href="index.html">Overview</a>
+        <a href="capture.html">Capture</a>
+        <a href="screens.html">Screens</a>
+        <a href="ai.html">AI features</a>
+        <a href="architecture.html">Architecture</a>
+        <a href="data.html">Data</a>
+        <a href="security.html" aria-current="page">Security</a>
+        <a href="connect.html">Phone &amp; plugins</a>
+        <a href="developers.html">Developers</a>
+        <a href="status.html">Status</a>
+      </nav>
+      <button class="theme-toggle" type="button">Theme: auto</button>
+    </div>
+  </header>
+  <main id="top">
+    <section class="hero">
+      <div class="eyebrow">Security</div>
+      <h1>Security model</h1>
+      <p class="lead">2brn holds a detailed record of your screen, so access to the daemon is locked down: a master key that only works from your own machine, a separate revocable key per phone, a sandboxed app window, and guard rails around plugins.</p>
+      <nav class="toc" aria-label="On this page"><strong>On this page</strong><ol>
+        <li><a href="#keys">Two kinds of key</a></li>
+        <li><a href="#check">How every request is checked</a></li>
+        <li><a href="#lan">LAN access</a></li>
+        <li><a href="#electron">The app window</a></li>
+        <li><a href="#plugins">Plugin guard rails</a></li>
+        <li><a href="#caveats">Known caveats</a></li>
+      </ol></nav>
+    </section>
+
+    <section id="keys">
+      <span class="layer l1">Start here</span>
+      <h2>Two kinds of key</h2>
+      <div class="grid two">
+        <div class="card"><span class="icon">🗝️</span><h3>Master token</h3><p>Created on first run and saved to <code>~/.2brn/api_token</code>. The desktop app reads it through the preload bridge. <strong>Only accepted from the same machine</strong> (127.0.0.1 / ::1), so even if it leaked, it wouldn't work over the network.</p></div>
+        <div class="card"><span class="icon">📱</span><h3>Device tokens</h3><p>One per paired phone, minted on the Devices screen. Shown once (in the QR code); only a SHA-256 hash is stored. <strong>Revoke = delete the row</strong>, and that phone gets 401 on its next request.</p></div>
+      </div>
+    </section>
+
+    <section id="check">
+      <span class="layer l2">How it works</span>
+      <h2>How every request is checked</h2>
+      <figure class="diagram">
+        <svg viewBox="0 0 900 300" role="img" aria-labelledby="au-t au-d">
+          <title id="au-t">Auth middleware decision</title>
+          <desc id="au-d">GET status and OPTIONS pass. If the master token matches and the caller is loopback, allow. Otherwise hash the token and look it up in devices; a match is allowed except for devices endpoints, which return 403; no match returns 401.</desc>
+          <defs><marker id="au-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+          <rect class="n" x="15" y="120" width="120" height="56" rx="9"/><text class="t" x="75" y="145" text-anchor="middle">request</text><text class="ts" x="75" y="163" text-anchor="middle">Bearer token</text>
+          <path class="n-soft" d="M240 108 L315 148 L240 188 L165 148 Z"/><text class="t" x="240" y="144" text-anchor="middle">/status or</text><text class="t" x="240" y="160" text-anchor="middle">OPTIONS?</text>
+          <path class="n-soft" d="M430 108 L515 148 L430 188 L345 148 Z"/><text class="t" x="430" y="144" text-anchor="middle">master token</text><text class="t" x="430" y="160" text-anchor="middle">+ loopback?</text>
+          <path class="n-soft" d="M640 108 L725 148 L640 188 L555 148 Z"/><text class="t" x="640" y="144" text-anchor="middle">hash matches</text><text class="t" x="640" y="160" text-anchor="middle">a device?</text>
+          <path class="edge" d="M135 148 L163 148" marker-end="url(#au-a)"/>
+          <path class="edge" d="M315 148 L343 148" marker-end="url(#au-a)"/><text class="ts" x="329" y="139" text-anchor="middle">no</text>
+          <path class="edge" d="M515 148 L553 148" marker-end="url(#au-a)"/><text class="ts" x="534" y="139" text-anchor="middle">no</text>
+          <rect class="n-ok" x="185" y="20" width="110" height="40" rx="8"/><text class="t" x="240" y="45" text-anchor="middle">✅ allow</text>
+          <rect class="n-ok" x="375" y="20" width="110" height="40" rx="8"/><text class="t" x="430" y="45" text-anchor="middle">✅ allow all</text>
+          <path class="edge" d="M240 108 L240 62" marker-end="url(#au-a)"/><text class="ts" x="250" y="88">yes</text>
+          <path class="edge" d="M430 108 L430 62" marker-end="url(#au-a)"/><text class="ts" x="440" y="88">yes</text>
+          <rect class="n-warn" x="770" y="128" width="115" height="40" rx="8"/><text class="t" x="827" y="153" text-anchor="middle">⛔ 401</text>
+          <path class="edge" d="M725 148 L768 148" marker-end="url(#au-a)"/><text class="ts" x="746" y="139" text-anchor="middle">no</text>
+          <path class="n-soft" d="M640 215 L715 250 L640 285 L565 250 Z"/><text class="t" x="640" y="247" text-anchor="middle">/devices*</text><text class="t" x="640" y="263" text-anchor="middle">route?</text>
+          <path class="edge" d="M640 188 L640 213" marker-end="url(#au-a)"/><text class="ts" x="650" y="204">yes</text>
+          <rect class="n-warn" x="770" y="230" width="115" height="40" rx="8"/><text class="t" x="827" y="255" text-anchor="middle">⛔ 403</text>
+          <path class="edge" d="M715 250 L768 250" marker-end="url(#au-a)"/><text class="ts" x="742" y="241" text-anchor="middle">yes</text>
+          <rect class="n-ok" x="420" y="230" width="110" height="40" rx="8"/><text class="t" x="475" y="255" text-anchor="middle">✅ allow</text>
+          <path class="edge" d="M565 250 L532 250" marker-end="url(#au-a)"/><text class="ts" x="548" y="241" text-anchor="middle">no</text>
+        </svg>
+        <figcaption><code>_require_api_token</code> in <code>main.py</code>. Tokens are compared with <code>secrets.compare_digest</code>. A device's <code>last_seen_at</code> is updated at most once a minute.</figcaption>
+      </figure>
+      <p class="muted">CORS allows only the Vite dev server (<code>localhost:5173</code> / <code>127.0.0.1:5173</code>) and <code>file://</code> origins.</p>
+    </section>
+
+    <section id="lan">
+      <span class="layer l2">How it works</span>
+      <h2>LAN access</h2>
+      <ul class="prose">
+        <li><code>lan_access</code> is <strong>off by default</strong>. When it's off, the daemon listens only on 127.0.0.1, so nothing else on your network can even connect.</li>
+        <li>When on, the daemon binds <code>0.0.0.0</code>, but only when started as <code>python -m brn_daemon.main</code> (launchd / manual). A daemon spawned by the app always binds 127.0.0.1.</li>
+        <li>LAN traffic is <strong>plain HTTP</strong>. Anyone on the same network could observe a device token in transit. That's acceptable for a trusted home network; TLS over LAN is out of scope for now.</li>
+        <li>There's currently no LAN toggle in Settings, even though the Devices screen says to turn it on there. Set it in <code>config.json</code> or via <code>PUT /settings</code>.</li>
+      </ul>
+    </section>
+
+    <section id="electron">
+      <span class="layer l2">How it works</span>
+      <h2>The app window</h2>
+      <div class="grid">
+        <div class="card"><h3>Sandboxed renderer</h3><p><code>contextIsolation: true</code>, <code>nodeIntegration: false</code>, <code>sandbox: true</code>. The page can only reach a small, explicit <code>window.electronAPI</code>.</p></div>
+        <div class="card"><h3>Strict CSP</h3><p>In production: <code>default-src 'self'</code>, scripts from the app only, network only to <code>http://127.0.0.1:7842</code>, no plugins/objects, no form posts. Fonts are self-hosted.</p></div>
+        <div class="card"><h3>Navigation guards</h3><p>The window can't be navigated away. External links open in your normal browser instead.</p></div>
+      </div>
+      <p class="muted" style="margin-top:1rem">The CSP is set in <code>ui/electron/main.ts</code> via <code>onHeadersReceived</code>. Dev mode relaxes it for Vite hot reload. CI only builds the app, so the production CSP was not checked in a running app; a manual smoke test is still recommended.</p>
+    </section>
+
+    <section id="plugins">
+      <span class="layer l3">Engineering</span>
+      <h2>Plugin guard rails</h2>
+      <ul class="prose">
+        <li><strong>No bare shells</strong> as plugin commands (sh, bash, cmd, powershell…). No null bytes or <code>..</code>, max 512 characters (<code>routes/plugins_routes.py</code>).</li>
+        <li><strong>Clean environment</strong>: plugin subprocesses get a whitelisted env (PATH, HOME, LANG, TMPDIR…) plus their own configured keys (<code>plugins/mcp_client.py</code>).</li>
+        <li><strong>Secrets redacted</strong> from execution error logs.</li>
+        <li><strong>Resource caps</strong>: at most 16 live MCP processes (least-recently-used evicted), 4 concurrent tool calls, 30 s request timeout.</li>
+        <li>Rules are compiled by the AI <em>once</em> when saved. At run time no AI is involved, just template filling and a validated tool call.</li>
+      </ul>
+    </section>
+
+    <section id="caveats">
+      <span class="layer l3">Engineering</span>
+      <h2>Known caveats</h2>
+      <div class="callout warn"><strong>Auth fails open</strong><p>If <code>~/.2brn/api_token</code> can't be read or created, authentication is <strong>disabled</strong> and a warning is logged (<code>auth.py</code>). On a normal setup this never happens, but it's worth knowing.</p></div>
+      <div class="callout warn"><strong>Unencrypted fallback</strong><p>If screenshot encryption is on but the password can't be loaded at startup, new screenshots are saved unencrypted (with an error in the log).</p></div>
+      <p class="muted">Responsible-disclosure details: <code>SECURITY.md</code>.</p>
+    </section>
+    <nav class="pager" aria-label="Pages"><a class="prev" href="data.html"><span>← Previous</span>Where your data lives</a><a class="next" href="connect.html"><span>Next →</span>Phone, plugins &amp; integrations</a></nav>
+  </main>
+  <footer class="site-footer">2brn desktop guide · written against <code>main</code> on 2026-11-29 · sources: <code>daemon/src/brn_daemon/</code>, <code>ui/</code> and <code>docs/</code>. If the code and this guide disagree, the code wins. Please update the page.</footer>
+</body>
+</html>

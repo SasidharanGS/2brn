@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Phone, plugins &amp; integrations · 2brn desktop</title>
+  <meta name="description" content="The mobile bridge, MCP plugin rules and Joplin.">
+  <link rel="stylesheet" href="style.css">
+  <script src="theme.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="inner">
+      <a class="brand" href="index.html"><span class="mark">2b</span>2brn desktop <small>how it works</small></a>
+      <nav class="site-nav" aria-label="Guide">
+        <a href="index.html">Overview</a>
+        <a href="capture.html">Capture</a>
+        <a href="screens.html">Screens</a>
+        <a href="ai.html">AI features</a>
+        <a href="architecture.html">Architecture</a>
+        <a href="data.html">Data</a>
+        <a href="security.html">Security</a>
+        <a href="connect.html" aria-current="page">Phone &amp; plugins</a>
+        <a href="developers.html">Developers</a>
+        <a href="status.html">Status</a>
+      </nav>
+      <button class="theme-toggle" type="button">Theme: auto</button>
+    </div>
+  </header>
+  <main id="top">
+    <section class="hero">
+      <div class="eyebrow">Extending 2brn</div>
+      <h1>Phone, plugins &amp; integrations</h1>
+      <p class="lead">2brn can reach beyond your desktop in three ways: a paired phone that reads from and adds to it, plugins that let it act on your behalf, and Joplin notes it can learn from.</p>
+      <nav class="toc" aria-label="On this page"><strong>On this page</strong><ol>
+        <li><a href="#phone">Pairing a phone</a></li>
+        <li><a href="#phone-can">What the phone can do</a></li>
+        <li><a href="#plugins">Plugins &amp; rules</a></li>
+        <li><a href="#rule-life">Life of a rule</a></li>
+        <li><a href="#joplin">Joplin notes</a></li>
+      </ol></nav>
+    </section>
+
+    <section id="phone">
+      <span class="layer l1">Start here</span>
+      <h2>Pairing a phone</h2>
+      <p class="prose">The 2brn Android app (a separate repo, <code>SasidharanGS/2brn-mobile</code>) works fully on its own. Paired with the desktop, it can also chat with your desktop history, read your journal and insights, and send notes in.</p>
+      <div class="flow">
+        <div class="step"><h4>Allow LAN</h4><p>Set <code>lan_access: true</code> and restart the daemon (launchd / manual start).</p></div>
+        <div class="step"><h4>Mint a token</h4><p>Devices screen → name the phone → create. Or CLI: <code>uv run python -m brn_daemon.pair --name …</code></p></div>
+        <div class="step"><h4>Scan the QR</h4><p>It encodes <code>twobrn://pair?u=&lt;LAN URL&gt;&amp;t=&lt;token&gt;</code>. URL and token are also shown for manual entry.</p></div>
+        <div class="step"><h4>Done</h4><p>The phone stores both and sends the token on every request. Revoke any time from Devices.</p></div>
+      </div>
+      <p class="muted">The desktop finds its LAN address with <code>getaddrinfo(hostname)</code> plus the "UDP connect" trick (no packet is actually sent) in <code>routes/connection_info.py</code>. Token details are on the <a href="security.html#keys">Security</a> page.</p>
+    </section>
+
+    <section id="phone-can">
+      <span class="layer l2">How it works</span>
+      <h2>What the phone can do</h2>
+      <figure class="diagram">
+        <svg viewBox="0 0 900 250" role="img" aria-labelledby="ph-t ph-d">
+          <title id="ph-t">Phone to desktop</title>
+          <desc id="ph-d">The phone sends notes to POST ingest note, which stores them in shared_notes and embeds them into note_memories so chat can find them. The phone also reads chat, journal, blog, insights, timeline, instructions and settings with its device token, but cannot manage devices.</desc>
+          <defs><marker id="ph-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+          <rect class="n-ok" x="20" y="80" width="150" height="90" rx="12"/><text class="t" x="95" y="115" text-anchor="middle">📱 Phone</text><text class="ts" x="95" y="135" text-anchor="middle">device token</text><text class="ts" x="95" y="152" text-anchor="middle">same Wi-Fi</text>
+          <rect class="n" x="260" y="20" width="230" height="56" rx="9"/><text class="tm" x="375" y="44" text-anchor="middle">POST /ingest/note</text><text class="ts" x="375" y="63" text-anchor="middle">save a link / text</text>
+          <rect class="n-info" x="560" y="20" width="155" height="56" rx="9"/><text class="t" x="637" y="44" text-anchor="middle">shared_notes</text><text class="ts" x="637" y="63" text-anchor="middle">SQLite</text>
+          <rect class="n-info" x="745" y="20" width="140" height="56" rx="9"/><text class="t" x="815" y="44" text-anchor="middle">note_memories</text><text class="ts" x="815" y="63" text-anchor="middle">→ found by chat</text>
+          <path class="edge" d="M170 105 L258 50" marker-end="url(#ph-a)"/><path class="edge" d="M490 48 L558 48" marker-end="url(#ph-a)"/><path class="edge" d="M715 48 L743 48" marker-end="url(#ph-a)"/>
+          <rect class="n" x="260" y="100" width="625" height="56" rx="9"/><text class="t" x="572" y="124" text-anchor="middle">Read &amp; use: chat · journal · blog · insights · timeline · instructions · settings · pause</text><text class="ts" x="572" y="143" text-anchor="middle">any token-protected endpoint accepts a device token</text>
+          <path class="edge" d="M170 125 L258 128" marker-end="url(#ph-a)"/>
+          <rect class="n-warn" x="260" y="180" width="625" height="44" rx="9"/><text class="t" x="572" y="207" text-anchor="middle">⛔ Not allowed: /devices* (pairing / revoking): master token from this machine only</text>
+          <path class="edge-dash" d="M170 150 L258 200" marker-end="url(#ph-a)"/>
+        </svg>
+      </figure>
+      <div class="callout warn"><strong>Doc vs code</strong><p><code>docs/mobile-bridge.md</code> says a shared note that failed to embed is "healed on a future resync". No code path re-embeds <code>shared_notes</code>: the resync and startup heal only cover activities. Listed on <a href="status.html">Status</a>.</p></div>
+    </section>
+
+    <section id="plugins">
+      <span class="layer l2">How it works</span>
+      <h2>Plugins &amp; rules</h2>
+      <p class="prose">A <strong>plugin</strong> is any local tool server that speaks the <a href="https://modelcontextprotocol.io">Model Context Protocol</a> (MCP). You register its command on the Plugins screen. A <strong>rule</strong> is one plain-English sentence saying when to use one of its tools, for example: <em>"When my journal is generated, append it to my notes."</em></p>
+      <div class="grid two">
+        <div class="card"><h3>Triggers a rule can use</h3><ul><li><code>journal_generated</code>, <code>blog_generated</code></li><li><code>capture_inferred</code> (every classified capture)</li><li><code>daily_at_HH:MM</code></li><li><code>every_Xs</code> (minimum 60 s)</li><li><code>manual</code> (Run now)</li></ul></div>
+        <div class="card"><h3>What you see</h3><ul><li>Health dot per plugin (updated when its tools are listed)</li><li>Parse status per rule, with the error if it didn't compile</li><li>Execution history: ok / error / timeout</li><li>Run now, with a realistic sample payload</li></ul></div>
+      </div>
+    </section>
+
+    <section id="rule-life">
+      <span class="layer l3">Engineering</span>
+      <h2>Life of a rule</h2>
+      <figure class="diagram">
+        <svg viewBox="0 0 900 260" role="img" aria-labelledby="rl-t rl-d">
+          <title id="rl-t">Rule compile and run</title>
+          <desc id="rl-d">When saved, the chat model compiles the sentence once into trigger, tool name and argument template, validated against the plugin's live tool list. At run time an event or schedule fires, placeholders are filled from the payload, and the MCP tool is called over stdio JSON-RPC with no AI involved. Each run is logged.</desc>
+          <defs><marker id="rl-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+          <text class="tz" x="20" y="24">once, when you save</text>
+          <rect class="n" x="20" y="36" width="190" height="64" rx="9"/><text class="t" x="115" y="62" text-anchor="middle">"When my journal is</text><text class="t" x="115" y="80" text-anchor="middle">generated, save it…"</text>
+          <rect class="n-warn" x="245" y="36" width="170" height="64" rx="9"/><text class="t" x="330" y="62" text-anchor="middle">🤖 compile</text><text class="ts" x="330" y="80" text-anchor="middle">with live tool list</text>
+          <rect class="n-accent" x="450" y="30" width="250" height="76" rx="9"/><text class="tm" x="575" y="54" text-anchor="middle">trigger: journal_generated</text><text class="tm" x="575" y="72" text-anchor="middle">tool_name: append_note</text><text class="tm" x="575" y="90" text-anchor="middle">args: {"text": "{journal_content}"}</text>
+          <rect class="n-soft" x="735" y="36" width="150" height="64" rx="9"/><text class="t" x="810" y="62" text-anchor="middle">✓ validate</text><text class="ts" x="810" y="80" text-anchor="middle">tool + arg keys exist</text>
+          <path class="edge" d="M210 68 L243 68" marker-end="url(#rl-a)"/><path class="edge" d="M415 68 L448 68" marker-end="url(#rl-a)"/><path class="edge" d="M700 68 L733 68" marker-end="url(#rl-a)"/>
+          <text class="tz" x="20" y="150">every time it fires: no AI</text>
+          <rect class="n" x="20" y="162" width="190" height="64" rx="9"/><text class="t" x="115" y="188" text-anchor="middle">⚡ event / schedule</text><text class="ts" x="115" y="206" text-anchor="middle">EventBus or APScheduler</text>
+          <rect class="n" x="245" y="162" width="170" height="64" rx="9"/><text class="t" x="330" y="188" text-anchor="middle">fill {placeholders}</text><text class="ts" x="330" y="206" text-anchor="middle">from the payload</text>
+          <rect class="n-ok" x="450" y="162" width="250" height="64" rx="9"/><text class="t" x="575" y="188" text-anchor="middle">🔌 tools/call</text><text class="ts" x="575" y="206" text-anchor="middle">JSON-RPC over stdio (MCP 2024-11-05)</text>
+          <rect class="n-soft" x="735" y="162" width="150" height="64" rx="9"/><text class="t" x="810" y="188" text-anchor="middle">📜 log run</text><text class="ts" x="810" y="206" text-anchor="middle">keep last 500</text>
+          <path class="edge" d="M210 194 L243 194" marker-end="url(#rl-a)"/><path class="edge" d="M415 194 L448 194" marker-end="url(#rl-a)"/><path class="edge" d="M700 194 L733 194" marker-end="url(#rl-a)"/>
+        </svg>
+        <figcaption><code>plugins/rule_parser.py</code> (compile), <code>plugins/orchestrator.py</code> (run), <code>plugins/mcp_client.py</code> (MCP over stdio, stdlib JSON-RPC: <code>initialize</code> → <code>tools/list</code> → <code>tools/call</code>). The tool name in the example is illustrative.</figcaption>
+      </figure>
+      <p class="muted">Not implemented yet (per <code>docs/integrations.md</code>): plugin gallery, multi-tool rules, conditional logic, auto-discovery.</p>
+    </section>
+
+    <section id="joplin">
+      <span class="layer l2">How it works</span>
+      <h2>Joplin notes</h2>
+      <p class="prose">Turn on Settings → Integrations → Joplin and 2brn reads your Joplin notes so chat can use them alongside your activity history.</p>
+      <ul class="prose">
+        <li>Reads Joplin's SQLite database <strong>read-only</strong> (default <code>~/.config/joplin-desktop/database.sqlite</code>), and never writes to it.</li>
+        <li>Embeds every note at startup, then checks for changed notes every 60 s.</li>
+        <li>Notes are split into chunks of about 400 words at headings, with the title prepended, and stored in <code>note_memories</code>.</li>
+      </ul>
+      <p class="muted"><code>joplin_watcher.py</code>, started from <code>main.py</code> only when <code>joplin_enabled</code> is on.</p>
+    </section>
+    <nav class="pager" aria-label="Pages"><a class="prev" href="security.html"><span>← Previous</span>Security model</a><a class="next" href="developers.html"><span>Next →</span>Developer guide</a></nav>
+  </main>
+  <footer class="site-footer">2brn desktop guide · written against <code>main</code> on 2026-11-29 · sources: <code>daemon/src/brn_daemon/</code>, <code>ui/</code> and <code>docs/</code>. If the code and this guide disagree, the code wins. Please update the page.</footer>
+</body>
+</html>

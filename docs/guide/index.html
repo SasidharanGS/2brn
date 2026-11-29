@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>How 2brn desktop works · 2brn desktop</title>
+  <meta name="description" content="A visual, layered introduction to the 2brn desktop app.">
+  <link rel="stylesheet" href="style.css">
+  <script src="theme.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="inner">
+      <a class="brand" href="index.html"><span class="mark">2b</span>2brn desktop <small>how it works</small></a>
+      <nav class="site-nav" aria-label="Guide">
+        <a href="index.html" aria-current="page">Overview</a>
+        <a href="capture.html">Capture</a>
+        <a href="screens.html">Screens</a>
+        <a href="ai.html">AI features</a>
+        <a href="architecture.html">Architecture</a>
+        <a href="data.html">Data</a>
+        <a href="security.html">Security</a>
+        <a href="connect.html">Phone &amp; plugins</a>
+        <a href="developers.html">Developers</a>
+        <a href="status.html">Status</a>
+      </nav>
+      <button class="theme-toggle" type="button">Theme: auto</button>
+    </div>
+  </header>
+  <main id="top">
+    <section class="hero">
+      <div class="eyebrow">2brn for your computer</div>
+      <h1>A second brain that remembers what you worked on.</h1>
+      <p class="lead">2brn quietly takes screenshots as you work, reads the text on them, and asks an AI model you choose what you were doing. From that record it answers questions about your day, writes a daily journal and dev-log, and shows where your time went. Everything is stored on your machine.</p>
+      <div class="legend-layers">
+        <span>Each section is labelled by depth:</span>
+        <span class="layer l1">Start here</span>
+        <span class="layer l2">How it works</span>
+        <span class="layer l3">Engineering</span>
+      </div>
+    </section>
+
+    <section>
+      <span class="layer l1">Start here</span>
+      <h2>The idea in four steps</h2>
+      <div class="flow">
+        <div class="step"><h4>See</h4><p>Screenshots of every monitor, on a steady beat and whenever the screen changes.</p></div>
+        <div class="arrow" aria-hidden="true">→</div>
+        <div class="step"><h4>Read</h4><p>OCR pulls the text off each screenshot.</p></div>
+        <div class="arrow" aria-hidden="true">→</div>
+        <div class="step"><h4>Understand</h4><p>An AI model writes a one-line summary, a category (work, research…) and a focus state.</p></div>
+        <div class="arrow" aria-hidden="true">→</div>
+        <div class="step"><h4>Recall</h4><p>Chat with your history, read your journal, review insights.</p></div>
+      </div>
+    </section>
+
+    <section>
+      <span class="layer l1">Start here</span>
+      <h2>The big picture</h2>
+      <p class="prose">2brn is two programs working together: a <strong>background daemon</strong> (Python) that does the capturing and thinking, and a <strong>desktop app</strong> (Electron) that shows you the results. They talk over a private local connection on port 7842.</p>
+      <figure class="diagram">
+        <svg viewBox="0 0 900 430" role="img" aria-labelledby="bp-t bp-d">
+          <title id="bp-t">2brn desktop big picture</title>
+          <desc id="bp-d">On your computer, the Electron app talks to the Python daemon over localhost port 7842. The daemon captures screens, stores data in the .2brn folder and calls an AI provider you choose, which can be local or cloud. Optionally a paired phone and MCP plugins connect to the daemon.</desc>
+          <defs>
+            <marker id="bp-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+          </defs>
+          <rect class="zone" x="10" y="14" width="620" height="402" rx="18"/>
+          <text class="tz" x="30" y="38">your computer</text>
+
+          <rect class="n-info" x="35" y="60" width="200" height="110" rx="12"/>
+          <text class="t" x="135" y="90" text-anchor="middle">🖥️ 2brn app</text>
+          <text class="ts" x="135" y="112" text-anchor="middle">Electron + React</text>
+          <text class="ts" x="135" y="130" text-anchor="middle">10 screens, 2 skins</text>
+          <text class="ts" x="135" y="148" text-anchor="middle">what you look at</text>
+
+          <rect class="n-accent" x="320" y="60" width="285" height="200" rx="12"/>
+          <text class="t" x="462" y="88" text-anchor="middle">⚙️ Daemon (always running)</text>
+          <text class="ts" x="462" y="108" text-anchor="middle">Python · FastAPI · port 7842</text>
+          <rect class="n" x="340" y="122" width="120" height="36" rx="7"/><text class="ts" x="400" y="145" text-anchor="middle">📸 capture loop</text>
+          <rect class="n" x="468" y="122" width="120" height="36" rx="7"/><text class="ts" x="528" y="145" text-anchor="middle">🔤 OCR</text>
+          <rect class="n" x="340" y="166" width="120" height="36" rx="7"/><text class="ts" x="400" y="189" text-anchor="middle">🧠 classify</text>
+          <rect class="n" x="468" y="166" width="120" height="36" rx="7"/><text class="ts" x="528" y="189" text-anchor="middle">💬 chat (RAG)</text>
+          <rect class="n" x="340" y="210" width="120" height="36" rx="7"/><text class="ts" x="400" y="233" text-anchor="middle">📓 journal / blog</text>
+          <rect class="n" x="468" y="210" width="120" height="36" rx="7"/><text class="ts" x="528" y="233" text-anchor="middle">📊 insights</text>
+
+          <path class="edge" d="M235 115 L318 115" marker-end="url(#bp-a)" marker-start="url(#bp-a)"/>
+          <text class="ts" x="276" y="105" text-anchor="middle">HTTP</text>
+          <text class="ts" x="276" y="133" text-anchor="middle">localhost</text>
+
+          <rect class="n" x="35" y="215" width="200" height="56" rx="10"/><text class="t" x="135" y="240" text-anchor="middle">🖼️ Your screens</text><text class="ts" x="135" y="258" text-anchor="middle">all monitors</text>
+          <path class="edge" d="M235 243 C 290 243, 290 150, 338 142" marker-end="url(#bp-a)"/>
+
+          <rect class="n" x="320" y="300" width="285" height="96" rx="12"/>
+          <text class="t" x="462" y="328" text-anchor="middle">🗄️ ~/.2brn/</text>
+          <text class="ts" x="462" y="348" text-anchor="middle">SQLite database · vector store (Chroma)</text>
+          <text class="ts" x="462" y="366" text-anchor="middle">screenshots (optionally encrypted)</text>
+          <text class="ts" x="462" y="384" text-anchor="middle">config · tokens</text>
+          <path class="edge" d="M462 260 L462 298" marker-end="url(#bp-a)" marker-start="url(#bp-a)"/>
+
+          <rect class="n-warn" x="680" y="60" width="205" height="100" rx="12"/>
+          <text class="t" x="782" y="88" text-anchor="middle">🤖 AI provider</text>
+          <text class="ts" x="782" y="108" text-anchor="middle">you choose: local (Ollama,</text>
+          <text class="ts" x="782" y="124" text-anchor="middle">LM Studio) or cloud (OpenAI,</text>
+          <text class="ts" x="782" y="140" text-anchor="middle">Anthropic, Azure, Groq…)</text>
+          <path class="edge" d="M605 110 L678 110" marker-end="url(#bp-a)"/>
+
+          <rect class="n-ok" x="680" y="205" width="205" height="70" rx="12"/>
+          <text class="t" x="782" y="233" text-anchor="middle">📱 Paired phone</text>
+          <text class="ts" x="782" y="253" text-anchor="middle">optional · home Wi-Fi</text>
+          <path class="edge-dash" d="M678 240 L607 220" marker-end="url(#bp-a)" marker-start="url(#bp-a)"/>
+
+          <rect class="n-soft" x="680" y="310" width="205" height="70" rx="12"/>
+          <text class="t" x="782" y="338" text-anchor="middle">🔌 Plugins (MCP)</text>
+          <text class="ts" x="782" y="358" text-anchor="middle">optional · local tools</text>
+          <path class="edge-dash" d="M678 345 C 640 345, 640 250, 607 245" marker-end="url(#bp-a)"/>
+        </svg>
+        <figcaption>The only data that leaves your computer is what's sent to the AI provider you configure, and that can be fully local too.</figcaption>
+      </figure>
+    </section>
+
+    <section>
+      <span class="layer l1">Start here</span>
+      <h2>What you get</h2>
+      <div class="grid">
+        <div class="card"><span class="icon">🗓️</span><h3>A timeline of your day</h3><p>Every few seconds to a minute, a summarised, categorised record of what was on screen.</p></div>
+        <div class="card"><span class="icon">💬</span><h3>Chat with your history</h3><p>"What was I debugging on Tuesday?" Answers come from your own record.</p></div>
+        <div class="card"><span class="icon">📓</span><h3>Daily journal &amp; blog</h3><p>Written for you on a schedule: a private reflective journal and a shareable dev-log.</p></div>
+        <div class="card"><span class="icon">📊</span><h3>Insights</h3><p>Time by category, focus vs distraction, top apps, and an hour-of-day heatmap compared with your usual.</p></div>
+        <div class="card"><span class="icon">✍️</span><h3>Instructions</h3><p>Plain-English rules that steer how activities are classified and how the journal and blog are written.</p></div>
+        <div class="card"><span class="icon">🔌</span><h3>Plugins</h3><p>"When my journal is written, save it to my notes app." Rules connect 2brn to local tools.</p></div>
+      </div>
+    </section>
+
+    <section>
+      <span class="layer l2">How it works</span>
+      <h2>Principles that shape everything</h2>
+      <div class="grid two">
+        <div class="card"><h3>Local-first</h3><p>All data lives under <code>~/.2brn/</code>. No 2brn server, no account.</p></div>
+        <div class="card"><h3>Bring your own AI</h3><p>Point it at any supported provider, including fully local models. Swapping providers takes effect without a restart.</p></div>
+        <div class="card"><h3>Cheap by default</h3><p>Unchanged screens reuse earlier work instead of calling the AI again, and capture slows down when nothing changes.</p></div>
+        <div class="card"><h3>Self-healing</h3><p>On startup it re-classifies recent captures that never got classified and re-indexes anything missing from search.</p></div>
+      </div>
+    </section>
+
+    <section>
+      <span class="layer l1">Start here</span>
+      <h2>Explore the guide</h2>
+      <div class="grid">
+        <a class="card" href="capture.html"><span class="icon">📸</span><h3>Capture</h3><p>Screenshot → text → classified activity.</p><span class="go">Read →</span></a>
+        <a class="card" href="screens.html"><span class="icon">🧭</span><h3>Screens</h3><p>The ten screens and what powers them.</p><span class="go">Read →</span></a>
+        <a class="card" href="ai.html"><span class="icon">🤖</span><h3>AI features</h3><p>Chat, journal, blog, insights, instructions.</p><span class="go">Read →</span></a>
+        <a class="card" href="architecture.html"><span class="icon">🏗️</span><h3>Architecture</h3><p>Processes, startup, modules, API.</p><span class="go">Read →</span></a>
+        <a class="card" href="data.html"><span class="icon">🗄️</span><h3>Data</h3><p>Files, tables, retention, encryption.</p><span class="go">Read →</span></a>
+        <a class="card" href="security.html"><span class="icon">🔒</span><h3>Security</h3><p>Tokens, LAN, sandbox, plugin safety.</p><span class="go">Read →</span></a>
+        <a class="card" href="connect.html"><span class="icon">📱</span><h3>Phone &amp; plugins</h3><p>Mobile bridge, MCP rules, Joplin.</p><span class="go">Read →</span></a>
+        <a class="card" href="developers.html"><span class="icon">🛠️</span><h3>Developers</h3><p>Run, test, CI, packaging.</p><span class="go">Read →</span></a>
+        <a class="card" href="status.html"><span class="icon">🗺️</span><h3>Status</h3><p>Known gaps and what's next.</p><span class="go">Read →</span></a>
+      </div>
+    </section>
+
+    <section>
+      <span class="layer l1">Start here</span>
+      <h2>Words you'll see</h2>
+      <dl class="glossary">
+        <dt>Daemon</dt><dd>The background program that captures and processes everything. It keeps running when the app window is closed.</dd>
+        <dt>Capture</dt><dd>One saved screenshot of one monitor, plus its text.</dd>
+        <dt>Activity</dt><dd>The AI's reading of a capture: a summary, tags, a category and a focus state.</dd>
+        <dt>Session block</dt><dd>A run of activities in the same app and category, derived on the fly for the timeline and insights.</dd>
+        <dt>Heartbeat</dt><dd>The steady capture beat (default every 60 s), on top of captures triggered by screen changes.</dd>
+        <dt>OCR</dt><dd>Optical character recognition. 2brn uses Tesseract to read text from screenshots.</dd>
+        <dt>Embedding</dt><dd>Numbers describing what a piece of text means, used to find related memories for chat.</dd>
+        <dt>RAG</dt><dd>Retrieval-augmented generation: look up relevant memories first, then let the AI answer using them.</dd>
+        <dt>MCP</dt><dd>Model Context Protocol, the standard 2brn uses to talk to plugin tools.</dd>
+        <dt>Skin</dt><dd>A visual theme. The app has two: <em>modern</em> and <em>minimal</em>.</dd>
+      </dl>
+    </section>
+    <nav class="pager" aria-label="Pages"><span></span><a class="next" href="capture.html"><span>Next →</span>How capture works</a></nav>
+  </main>
+  <footer class="site-footer">2brn desktop guide · written against <code>main</code> on 2026-11-29 · sources: <code>daemon/src/brn_daemon/</code>, <code>ui/</code> and <code>docs/</code>. If the code and this guide disagree, the code wins. Please update the page.</footer>
+</body>
+</html>

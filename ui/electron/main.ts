@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, nativeTheme, session, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, session, shell } from 'electron'
 import { spawn, ChildProcess } from 'child_process'
 import * as fs from 'fs'
 import * as path from 'path'
@@ -18,18 +18,23 @@ function log(level: 'info' | 'warn' | 'error', msg: string): void {
 let daemon: ChildProcess | null = null
 let mainWindow: BrowserWindow | null = null
 let daemonRestartAttempts = 0
+const MAX_DAEMON_RESTARTS = 5
 let healthPollTimer: ReturnType<typeof setInterval> | null = null
 
 function isDev(): boolean {
   return !app.isPackaged
 }
 
+/** The daemon's data directory: $BRN_HOME, or ~/.2brn. */
+function brnHome(): string {
+  return process.env.BRN_HOME || path.join(os.homedir(), '.2brn')
+}
+
 function readApiToken(): string {
   // The daemon writes a 0600 token file in ~/.2brn (or $BRN_HOME). The renderer
   // can't read files, so the main process reads it and exposes it over IPC.
   try {
-    const home = process.env.BRN_HOME || path.join(os.homedir(), '.2brn')
-    return fs.readFileSync(path.join(home, 'api_token'), 'utf-8').trim()
+    return fs.readFileSync(path.join(brnHome(), 'api_token'), 'utf-8').trim()
   } catch {
     return ''
   }
@@ -84,7 +89,7 @@ function buildPythonPath(daemonCwd: string): string {
 // The port (7842) is fixed in brn_daemon.main and matches DAEMON_PORT above.
 const DAEMON_ENTRY_ARGS = ['-m', 'brn_daemon.main']
 
-function resolvePython(daemonCwd: string): { cmd: string; args: string[]; extraEnv: Record<string, string> } {
+function resolvePython(daemonCwd: string): { cmd: string; args: string[]; extraEnv: Record<string, string> } | null {
   log('info', `daemonCwd = ${daemonCwd}`)
 
   // Prefer .venv Python — resolve symlinks since Electron cannot spawn symlinks on macOS
@@ -99,22 +104,50 @@ function resolvePython(daemonCwd: string): { cmd: string; args: string[]; extraE
 
   log('info', `.venv not found at ${daemonCwd}/.venv, trying uv fallback`)
 
-  // Fallback: uv (also needs symlink resolution)
+  // Fallback: uv (also needs symlink resolution). GUI apps get a minimal PATH, so check
+  // the usual install locations first, then whatever PATH we do have.
   const uvCandidates = [
+    `${process.env.HOME}/.local/bin/uv`,  // official installer default
     '/opt/homebrew/bin/uv',
     '/usr/local/bin/uv',
     `${process.env.HOME}/.cargo/bin/uv`,
-    `${process.env.HOME}/.local/bin/uv`,
+    ...(process.env.PATH ?? '').split(path.delimiter).filter(Boolean).map(dir => path.join(dir, 'uv')),
   ]
   for (const uvPath of uvCandidates) {
     const real = resolveReal(uvPath)
     if (real) {
       log('info', `using uv: ${real}`)
+      if (!isDev()) {
+        // Packaged app: the bundle ships daemon/src + pyproject.toml + uv.lock but no venv
+        // (a venv's absolute symlinks break code signing and tie the app to the build
+        // machine). Build the environment under ~/.2brn instead — never inside the
+        // signed, possibly read-only app bundle:
+        //  --frozen          use the bundled uv.lock as-is (never rewrite it)
+        //  --no-dev          runtime dependencies only
+        //  --no-editable     install brn_daemon itself as a regular package in that venv
+        //                    (the wheel is built in a temp dir; nothing is written to the bundle)
+        //  --managed-python  uv's own CPython, so a Homebrew upgrade can't break it
+        // The first launch downloads the dependencies, so it can take a few minutes.
+        const venvDir = path.join(brnHome(), 'daemon-venv')
+        log('info', `packaged daemon environment: ${venvDir}`)
+        return {
+          cmd: real,
+          // --reinstall-package: the bundled source changes between app versions while the
+          // package version may not, so rebuild brn-daemon each launch (a few seconds)
+          // instead of trusting uv's version-based cache and running stale code.
+          args: [
+            'run', '--frozen', '--no-dev', '--no-editable', '--reinstall-package', 'brn-daemon',
+            '--managed-python', '--python', '3.12', 'python', ...DAEMON_ENTRY_ARGS,
+          ],
+          extraEnv: { UV_PROJECT_ENVIRONMENT: venvDir },
+        }
+      }
       return { cmd: real, args: ['run', 'python', ...DAEMON_ENTRY_ARGS], extraEnv: {} }
     }
   }
 
   log('error', 'could not find python or uv — spawn will fail')
+  if (!isDev()) return null  // a bare python3 has none of the daemon's dependencies
   return { cmd: 'python3', args: DAEMON_ENTRY_ARGS, extraEnv: {} }
 }
 
@@ -132,7 +165,17 @@ function probeDaemon(): Promise<boolean> {
 
 function startDaemon(): void {
   const daemonCwd = getDaemonCwd()
-  const { cmd, args: daemonArgs, extraEnv } = resolvePython(daemonCwd)
+  const resolved = resolvePython(daemonCwd)
+  if (!resolved) {
+    // Packaged app with no uv: spawning anything would just crash-loop. Say what to do.
+    dialog.showErrorBox(
+      '2brn can’t start its background service',
+      'The 2brn app needs uv (https://docs.astral.sh/uv/) to set up its background service. ' +
+      'Install uv, or start the daemon yourself (see the README), then reopen 2brn.',
+    )
+    return
+  }
+  const { cmd, args: daemonArgs, extraEnv } = resolved
   log('info', `spawning: ${cmd} ${daemonArgs.join(' ')} (cwd: ${daemonCwd})`)
 
   daemon = spawn(cmd, daemonArgs, {
@@ -151,9 +194,14 @@ function startDaemon(): void {
 
   daemon.on('exit', (code) => {
     log('info', `exited with code ${code}`)
-    if (daemonRestartAttempts < 3) {
+    if (daemonRestartAttempts < MAX_DAEMON_RESTARTS) {
+      // Back off (10s, 20s, 40s, … capped at 5 min) so a transient failure — e.g. the
+      // packaged first launch failing to download dependencies while offline — gets
+      // retried for several minutes instead of burning the budget in under a minute.
+      const delay = Math.min(10_000 * 2 ** daemonRestartAttempts, 5 * 60_000)
       daemonRestartAttempts++
-      setTimeout(startDaemon, 10_000)
+      log('info', `restarting in ${delay / 1000}s (attempt ${daemonRestartAttempts}/${MAX_DAEMON_RESTARTS})`)
+      setTimeout(startDaemon, delay)
     } else {
       log('error', 'daemon exited and exceeded the restart budget — leaving it down')
     }

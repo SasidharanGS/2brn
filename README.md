@@ -104,6 +104,30 @@ Provider** details. Your API key is stored in the OS keychain (never written to
 disk). Until a provider is configured, capture and OCR still run — inference,
 chat, journal and blog wait for a reachable provider and heal once one is set.
 
+### 4. Build and install the app (macOS, optional)
+
+To run 2brn as a normal app instead of `pnpm electron:dev`:
+
+```bash
+cd ui
+pnpm electron:build                         # → ui/release/2brn-<version>-arm64.dmg (and x64)
+```
+
+Open the DMG and drag **2brn** to **Applications**. Or skip the DMG with
+`pnpm build && pnpm exec electron-builder --mac dir --arm64` and copy
+`ui/release/mac-arm64/2brn.app` to `/Applications`.
+
+- **Signing:** there's no Apple Developer ID, so the build gives the app an
+  **ad-hoc** signature (`ui/scripts/adhoc-sign.cjs`). A locally built app opens
+  normally. A copy downloaded from elsewhere is unnotarized, so macOS asks you to
+  allow it once (System Settings → Privacy & Security). Without that signature,
+  macOS reported the stock Electron binary as malware (#152).
+- **The daemon:** the app first looks for a daemon already running (for example
+  the launchd agent below). If there isn't one, it starts its own. The packaged app
+  ships the daemon's source and `uv.lock`, not a virtualenv. On first launch, `uv`
+  (which must be installed) builds the environment in `~/.2brn/daemon-venv` using
+  uv's own Python 3.12, which takes a few minutes the first time.
+
 ## Architecture
 
 ```
@@ -231,8 +255,15 @@ Joplin). Enable it in **Settings → Joplin integration**. Mirroring journals
 
 ```bash
 cp daemon/com.2brn.daemon.plist ~/Library/LaunchAgents/
-launchctl load ~/Library/LaunchAgents/com.2brn.daemon.plist
+# edit the copied plist: replace every placeholder — /path/to/2brn (your clone) and
+# <your-username> in the two log paths — or launchd can't start the job
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.2brn.daemon.plist
 ```
+
+Create the daemon's venv with uv's own Python (`cd daemon && uv sync --python 3.12
+--managed-python`). A venv built on Homebrew's Python breaks, and the daemon silently
+stops, when `brew upgrade` replaces that Python. After changing the plist or the venv,
+restart the agent with `launchctl kickstart -k gui/$(id -u)/com.2brn.daemon`.
 
 Windows and Linux auto-start are not yet wired up — start the daemon manually for
 now. See [`docs/platform-daemon-autostart.md`](docs/platform-daemon-autostart.md)

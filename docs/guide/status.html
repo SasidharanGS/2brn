@@ -61,6 +61,7 @@
             <tr><td>Insights over 100% with two monitors (top bar showed "focused 141%")</td><td>A moment shared by several monitors is split between them, so state, active and heatmap shares never exceed 100%</td><td>#173</td></tr>
             <tr><td>A phone retrying a push that already landed would duplicate the note</td><td><code>POST /ingest/note</code> takes a <code>client_id</code>; a repeat returns the existing note</td><td>#175</td></tr>
             <tr><td>README behind the code (Electron 31, <code>excluded_apps</code>, LAN setup)</td><td>Refreshed</td><td>#177</td></tr>
+            <tr><td>Vite 5 build stack (blocked vite-plugin-electron 1.x and newer Vitest); <code>pnpm electron:build</code> exited with an error after packaging</td><td>Vite 7, vite-plugin-electron 1.2, plugin-react 5, Vitest 4; the build script's clean-up step fixed</td><td>#180</td></tr>
           </tbody>
         </table>
       </div>
@@ -73,7 +74,6 @@
         <table>
           <thead><tr><th>What</th><th>Effect</th><th>Tracked</th></tr></thead>
           <tbody>
-            <tr><td>Vite build stack upgrade</td><td>vite-plugin-electron 1.x and newer Vitest need Vite ≥ 6; moving to Vite 7 + Vitest 4</td><td>#164 (PR #180)</td></tr>
             <tr><td>Shared notes never re-embedded</td><td>A phone note that failed to embed stays invisible to chat</td><td>n/a</td></tr>
             <tr><td>UTC vs local day</td><td>Activities near midnight can land on the "wrong" day in the timeline</td><td>n/a</td></tr>
             <tr><td>Screenshots never shown in UI; activity override unused</td><td>Endpoints exist without a UI</td><td>n/a</td></tr>
@@ -101,7 +101,7 @@
       <h2>Suggested next steps</h2>
       <div class="grid">
         <div class="card"><span class="icon">🧠</span><h3>Re-embed shared notes</h3><p>Retry embedding for phone notes saved while the AI provider was offline, so chat can find them.</p></div>
-        <div class="card"><span class="icon">⚡</span><h3>Vite 7 stack (#164)</h3><p>Vite 7, vite-plugin-electron 1.x, plugin-react 5 and Vitest 4 together: in review as PR #180.</p></div>
+        <div class="card"><span class="icon">⚡</span><h3>Vite 8 + Vitest 5</h3><p>Next step for the build tools: Vite 8 swaps in the Rolldown bundler, and Vitest 5 needs CI on Node 22.12+.</p></div>
         <div class="card"><span class="icon">📝</span><h3>Reconcile docs</h3><p>Fix the drift above so docs, code and this guide agree.</p></div>
         <div class="card"><span class="icon">🖼️</span><h3>Show screenshots</h3><p>The daemon can already serve (and decrypt) them; nothing displays them yet.</p></div>
       </div>

@@ -306,6 +306,16 @@ ipcMain.handle('get-theme', () => nativeTheme.shouldUseDarkColors ? 'dark' : 'li
 
 ipcMain.handle('daemon-owned', () => daemon !== null)
 
+// Launch at login, stored by the OS (macOS login items), not in 2brn's config. Only
+// offered in the packaged app: in dev it would register the bare Electron binary.
+ipcMain.handle('get-launch-at-login', () =>
+  app.isPackaged ? app.getLoginItemSettings().openAtLogin : null)
+ipcMain.handle('set-launch-at-login', (_event, enabled: boolean) => {
+  if (!app.isPackaged) return null
+  app.setLoginItemSettings({ openAtLogin: enabled })
+  return app.getLoginItemSettings().openAtLogin
+})
+
 ipcMain.handle('restart-daemon', () => {
   if (!daemon) return { ok: false, reason: 'not-owned' }
   daemon.removeAllListeners('exit')
@@ -322,7 +332,25 @@ nativeTheme.on('updated', () => {
   mainWindow?.webContents.send('theme-changed', nativeTheme.shouldUseDarkColors ? 'dark' : 'light')
 })
 
+// One copy of 2brn at a time: a second launch brings the running window forward
+// and quits, instead of starting another app that competes for the daemon port.
+const isFirstInstance = app.requestSingleInstanceLock()
+if (!isFirstInstance) {
+  app.quit()
+} else {
+  app.on('second-instance', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      createWindow()
+      return
+    }
+    if (mainWindow.isMinimized()) mainWindow.restore()
+    mainWindow.show()
+    mainWindow.focus()
+  })
+}
+
 app.whenReady().then(async () => {
+  if (!isFirstInstance) return
   applyContentSecurityPolicy()
   installSupport({ host: DAEMON_HOST, port: DAEMON_PORT, readApiToken })
   const alreadyRunning = await probeDaemon()

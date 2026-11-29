@@ -2,6 +2,7 @@ import { useTheme, type Skin } from '../theme/ThemeContext'
 import { useSettingsForm, CHAT_PROVIDER_OPTIONS, EMBED_PROVIDER_OPTIONS } from '../hooks/useSettingsForm'
 import { Page, PageHeader, Section, Field, SettingRow, Input, Select, Switch, Button, QuietButton } from '../ui-kit'
 import AboutSupport from '../components/shared/AboutSupport'
+import LaunchAtLogin from '../components/shared/LaunchAtLogin'
 
 // Unified Settings — one component for both skins. All form state, mutations
 // and password validation live in useSettingsForm; the view is token-driven.
@@ -35,6 +36,7 @@ export default function Settings() {
           <SettingRow label={settings.paused ? 'Capture paused' : 'Capture active'} hint="Toggle background screen capture.">
             <Switch on={!settings.paused} onToggle={() => s.togglePause.mutate(!settings.paused)} disabled={s.togglePause.isPending} />
           </SettingRow>
+          <LaunchAtLogin />
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--k-space-md)' }}>
             <Field label="Heartbeat interval" hint="Seconds between forced captures.">
               <Input id="cap-interval" type="number" min={1} step={1} value={tuning.interval} onChange={e => setTuningField('interval', e.target.value)} />

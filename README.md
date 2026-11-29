@@ -272,7 +272,13 @@ Joplin). Enable it in **Settings → Joplin integration**. Mirroring journals
 
 ## Auto-start
 
-### macOS (launchd)
+In the app, turn on **Settings → Capture → Launch 2brn at login**. It's a normal
+macOS login item, so capture starts when you log in (manage it in System Settings →
+General → Login Items too).
+
+### Developers: run the daemon from a clone with launchd (macOS)
+
+For running the daemon from a source checkout without the app:
 
 ```bash
 cp daemon/com.2brn.daemon.plist ~/Library/LaunchAgents/

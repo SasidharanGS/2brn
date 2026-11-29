@@ -9,7 +9,6 @@ from datetime import UTC, datetime
 from datetime import date as dt_date
 from pathlib import Path
 
-import aiosqlite
 from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")  # daemon/.env
@@ -48,7 +47,8 @@ from brn_daemon.llm import make_chat_fn
 from brn_daemon.plugins import EventBus, EventNames, PluginOrchestrator
 from brn_daemon.providers import make_embed_client
 from brn_daemon.purge import purge_old_captures, sweep_orphaned_screenshots
-from brn_daemon.repository import device_id_for_token, touch_device
+from brn_daemon.repository import device_id_for_token, plugin_env_keys, touch_device
+from brn_daemon.user_data import wipe_brn_home
 
 
 class JsonFormatter(logging.Formatter):
@@ -116,16 +116,7 @@ async def lifespan(app: FastAPI):
 
     # Migrate plugin secrets from legacy "2brn" keychain service to "2brn-plugins"
     from brn_daemon.config import migrate_plugin_keychain_entries as _migrate_keychain
-    async with get_conn() as _mig_conn:
-        _mig_conn.row_factory = aiosqlite.Row
-        _mig_cur = await _mig_conn.execute(
-            "SELECT name, env_keys FROM plugins WHERE env_keys != '[]'"
-        )
-        _plugin_rows = await _mig_cur.fetchall()
-    _entries_to_migrate = []
-    for _row in _plugin_rows:
-        for _key in json.loads(_row["env_keys"] or "[]"):
-            _entries_to_migrate.append((_row["name"], _key))
+    _entries_to_migrate = await plugin_env_keys()
     if _entries_to_migrate:
         _migrate_keychain(_entries_to_migrate)
         logger.info("Migrated %d plugin keychain entries to 2brn-plugins", len(_entries_to_migrate))
@@ -239,6 +230,12 @@ async def lifespan(app: FastAPI):
             logger.exception("Plugin orchestrator stop failed")
         scheduler.shutdown()
         await embed_client.aclose()
+        if ctx.wipe_on_shutdown:
+            # "Delete all my data": every service is stopped, so nothing is writing
+            # to ~/.2brn while it's removed. The supervisor (Electron or launchd)
+            # restarts the daemon, which then starts fresh — the first-run state.
+            await asyncio.gather(capture_task, inference_task, return_exceptions=True)
+            wipe_brn_home()
 
 
 async def _journal_job(
@@ -453,8 +450,9 @@ async def _require_api_token(request: Request, call_next):
     accepted **only on loopback** — the desktop talks only to 127.0.0.1, so the
     master key never needs to be valid over the LAN. LAN callers (paired phones)
     must present a *device* token, which is independently revocable. Device-
-    management endpoints (``/devices*``) require the master token on loopback, so
-    a phone can't enumerate or revoke devices.
+    management endpoints (``/devices*``) and the export / delete-all endpoints
+    (``/data/*``) require the master token on loopback, so a phone can't
+    enumerate or revoke devices, export everything, or wipe the app.
 
     Inert until a token is loaded into the app context, so the test harness
     (which doesn't run the lifespan) is unaffected. The liveness probe and CORS
@@ -482,8 +480,10 @@ async def _require_api_token(request: Request, call_next):
     if not authorized:
         return JSONResponse({"detail": "Unauthorized"}, status_code=401)
 
-    # Device management is desktop-only: loopback + the master token.
-    if (path == "/devices" or path.startswith("/devices/")) and not is_master:
+    # Device management and export / delete-all are desktop-only: loopback + the
+    # master token.
+    desktop_only = path == "/devices" or path.startswith(("/devices/", "/data/"))
+    if desktop_only and not is_master:
         return JSONResponse({"detail": "Forbidden"}, status_code=403)
 
     return await call_next(request)
@@ -496,6 +496,7 @@ def create_app() -> FastAPI:
         captures,
         chat_routes,
         connection_info,
+        data_routes,
         debug_routes,
         devices,
         ingest,
@@ -543,6 +544,7 @@ def create_app() -> FastAPI:
     app.include_router(connection_info.router)
     app.include_router(ingest.router)
     app.include_router(devices.router)
+    app.include_router(data_routes.router)
     return app
 
 

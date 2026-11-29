@@ -11,6 +11,7 @@ Seeded with the capture file-path bookkeeping that previously lived in
 from __future__ import annotations
 
 import hashlib
+import json
 import secrets
 from datetime import UTC, datetime
 
@@ -116,3 +117,11 @@ async def mark_captures_decrypted() -> int:
         )
         await conn.commit()
         return cur.rowcount or 0
+
+
+async def plugin_env_keys() -> list[tuple[str, str]]:
+    """Every ``(plugin_name, env_key)`` pair — the names of plugin keychain entries."""
+    async with get_conn() as conn:
+        cur = await conn.execute("SELECT name, env_keys FROM plugins WHERE env_keys != '[]'")
+        rows = await cur.fetchall()
+    return [(name, key) for name, env_keys in rows for key in json.loads(env_keys or "[]")]

@@ -17,4 +17,5 @@ contextBridge.exposeInMainWorld('electronAPI', {
   reportBug: () => ipcRenderer.invoke('report-bug'),
   getLaunchAtLogin: () => ipcRenderer.invoke('get-launch-at-login'),
   setLaunchAtLogin: (enabled: boolean) => ipcRenderer.invoke('set-launch-at-login', enabled),
+  exportData: (includeScreenshots: boolean) => ipcRenderer.invoke('export-data', includeScreenshots),
 })

@@ -1,0 +1,102 @@
+"""Take your data out, or remove it all (Settings → Data).
+
+``build_export_zip`` writes a zip that needs no app to read: journals and blog
+posts as Markdown, activities as JSON, and — when asked — screenshots as plain
+JPEGs (decrypted with the in-memory key when screenshot encryption is on).
+
+``wipe_brn_home`` removes the whole data directory. It runs at daemon shutdown,
+after every service has stopped (see ``main.lifespan``), so nothing is writing
+to the files while they're deleted; the next start creates a fresh database.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import shutil
+import zipfile
+from datetime import UTC, datetime
+from pathlib import Path
+
+import aiosqlite
+
+from brn_daemon.db import get_brn_home, get_conn
+from brn_daemon.encryption import ENCRYPTED_EXT, decrypt_bytes
+
+logger = logging.getLogger(__name__)
+
+_README = """\
+2brn data export — {exported_at}
+
+journals/YYYY-MM-DD.md   one Markdown file per daily journal
+blog/YYYY-MM-DD.md       one Markdown file per blog post
+activities.json          every classified activity (times are UTC)
+screenshots/             the captured screenshots as JPEGs (only if you chose to include them)
+"""
+
+
+async def _fetch_export_rows() -> tuple[list[dict], list[dict], list[dict]]:
+    async with get_conn() as conn:
+        conn.row_factory = aiosqlite.Row
+        cur = await conn.execute("SELECT date, content FROM journals ORDER BY date")
+        journals = [dict(r) for r in await cur.fetchall()]
+        cur = await conn.execute("SELECT date, content FROM blog_posts ORDER BY date")
+        blog_posts = [dict(r) for r in await cur.fetchall()]
+        cur = await conn.execute(
+            "SELECT a.id, a.started_at, COALESCE(a.app_name_override, c.app_name) AS app_name, "
+            "c.window_title, a.summary, a.tags, a.task_category, a.productivity_state, "
+            "a.category_overridden_by_user "
+            "FROM activities a LEFT JOIN captures c ON c.id = a.capture_id "
+            "ORDER BY a.started_at"
+        )
+        activities = [dict(r) for r in await cur.fetchall()]
+    return journals, blog_posts, activities
+
+
+def _write_screenshots(zf: zipfile.ZipFile, key: bytes | None) -> None:
+    root = get_brn_home() / "screenshots"
+    if not root.exists():
+        return
+    for path in sorted(p for p in root.rglob("*") if p.is_file()):
+        rel = path.relative_to(root).as_posix()
+        data = path.read_bytes()
+        if rel.endswith(ENCRYPTED_EXT):
+            if key is None:
+                logger.warning("Export: skipping %s — encrypted and no screenshot password is loaded", rel)
+                continue
+            data = decrypt_bytes(data, key)
+            rel = rel.removesuffix(".enc")
+        # JPEGs are already compressed — store them as-is.
+        zf.writestr(f"screenshots/{rel}", data, compress_type=zipfile.ZIP_STORED)
+
+
+async def build_export_zip(dest: Path, *, include_screenshots: bool, screenshot_key: bytes | None) -> None:
+    """Write the export zip to ``dest``. Blocking zip work runs off the event loop."""
+    journals, blog_posts, activities = await _fetch_export_rows()
+
+    def _write() -> None:
+        with zipfile.ZipFile(dest, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("README.txt", _README.format(exported_at=datetime.now(UTC).isoformat(timespec="seconds")))
+            for j in journals:
+                zf.writestr(f"journals/{j['date']}.md", j["content"] or "")
+            for b in blog_posts:
+                zf.writestr(f"blog/{b['date']}.md", b["content"] or "")
+            zf.writestr("activities.json", json.dumps(activities, indent=2, ensure_ascii=False))
+            if include_screenshots:
+                _write_screenshots(zf, screenshot_key)
+
+    await asyncio.get_running_loop().run_in_executor(None, _write)
+
+
+def is_safe_to_wipe(home: Path) -> bool:
+    """Refuse to wipe a ``BRN_HOME`` that is the user's home folder or one of its parents."""
+    home, user_home = home.resolve(), Path.home().resolve()
+    return home != user_home and home not in user_home.parents
+
+
+def wipe_brn_home() -> None:
+    """Delete everything 2brn stores under ``~/.2brn`` (or ``$BRN_HOME``)."""
+    home = get_brn_home()
+    if home.exists():
+        shutil.rmtree(home)
+    logger.info("Deleted all 2brn data in %s", home)

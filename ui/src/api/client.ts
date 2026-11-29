@@ -201,6 +201,9 @@ export const api = {
   createDevice: (name: string) => post<CreatedDevice>('/devices', { name }),
   revokeDevice: (id: number) => del<{ ok: boolean; deleted: boolean }>(`/devices/${id}`),
 
+  /** Irreversible: the daemon wipes everything and restarts. `confirm` must be the typed "DELETE". */
+  deleteAllData: (confirm: string) => post<{ ok: boolean }>('/data/delete-all', { confirm }),
+
   chatStream: async function* (
     question: string, date_filter?: string, categories?: string[], signal?: AbortSignal, history?: ChatTurn[],
   ) {

@@ -14,12 +14,19 @@ Each context entry includes a precise Time field (YYYY-MM-DD HH:MM in UTC). Use 
 determine order and recency — e.g. the last activity of a day is the one with the latest time."""
 
 
-def build_rag_prompt(question: str, context_chunks: list[dict]) -> str:
+def build_rag_prompt(question: str, context_chunks: list[dict], has_history: bool = False) -> str:
     if not context_chunks:
+        fallback = (
+            "If the conversation so far already answers it (e.g. a follow-up about your "
+            "previous answer), answer from that; otherwise say honestly that there is no "
+            "recorded context for this query."
+            if has_history
+            else "Answer honestly that there is no recorded context for this query."
+        )
         return (
             f"Context: No recorded activities or notes found for this query.\n\n"
             f"User question: {question}\n\n"
-            f"Answer honestly that there is no recorded context for this query."
+            f"{fallback}"
         )
     def _fmt_timestamp(meta: dict) -> str:
         ts = meta.get("timestamp") or meta.get("date", "?")
@@ -39,6 +46,54 @@ def build_rag_prompt(question: str, context_chunks: list[dict]) -> str:
     return f"Context from your activity history and notes:\n\n{context_text}\n\nUser question: {question}"
 
 
+# Conversation history sent by the client is bounded server-side so a long chat can't
+# blow up the prompt: at most 6 exchanges (12 messages), each truncated.
+MAX_HISTORY_MESSAGES = 12
+MAX_HISTORY_CHARS = 2000
+
+
+def build_chat_system_prompt(active_instructions: list[str] | None, has_history: bool = False) -> str:
+    """The chat system prompt plus the user's enabled Instructions, in the same
+    "User-defined rules" form the classification, journal and blog prompts use."""
+    prompt = CHAT_SYSTEM_PROMPT
+    if has_history:
+        prompt += (
+            "\nEarlier messages in this conversation are also context: use them to "
+            "understand follow-up questions (\"and Tuesday?\", \"shorter please\")."
+        )
+    if active_instructions:
+        hints = "\n".join(f"- {inst}" for inst in active_instructions)
+        prompt += f"\n\nUser-defined rules (follow these):\n{hints}"
+    return prompt
+
+
+def normalize_history(history: list[dict[str, str]] | None) -> list[dict[str, str]]:
+    """Turn client-sent history into clean user→assistant pairs, newest last, bounded.
+
+    Some local chat templates reject messages whose roles don't alternate, so: a user
+    turn with no answer (its reply failed and was dropped) is superseded by the next
+    question, an assistant turn with no preceding question is dropped, and an unanswered
+    trailing question is dropped (the new question follows). Only user/assistant roles
+    are accepted — a client can never inject a system message.
+    """
+    if not history:
+        return []
+    pairs: list[dict[str, str]] = []
+    pending_question: dict[str, str] | None = None
+    for turn in history:
+        role = turn.get("role")
+        content = (turn.get("content") or "").strip()[:MAX_HISTORY_CHARS]
+        if not content:
+            continue
+        if role == "user":
+            pending_question = {"role": "user", "content": content}
+        elif role == "assistant" and pending_question is not None:
+            pairs += [pending_question, {"role": "assistant", "content": content}]
+            pending_question = None
+    # MAX_HISTORY_MESSAGES is even, so the slice still starts on a user turn.
+    return pairs[-MAX_HISTORY_MESSAGES:]
+
+
 class ChatService:
     def __init__(self, chat_fn, stream_fn, embed_client, chroma_store):
         self._chat_fn = chat_fn
@@ -52,14 +107,29 @@ class ChatService:
         date_filter: str | None = None,
         categories: list[str] | None = None,
         n_results: int = 10,
+        instructions: list[str] | None = None,
+        history: list[dict[str, str]] | None = None,
     ) -> AsyncIterator[str]:
+        """Answer `question` from the user's memories (RAG), streaming chunks.
+
+        `instructions` are the user's enabled rules (appended to the system prompt);
+        `history` is the prior conversation, placed before the grounded question so
+        follow-ups keep their context. Retrieval embeds the previous question together
+        with the current one, so a bare follow-up ("and Tuesday?") still finds memories.
+
+        Raises RuntimeError when the question can't be processed (the route turns that
+        into an SSE ``error`` event, so clients never mistake it for an answer).
+        """
+        turns = normalize_history(history)
+        last_question = next((t["content"] for t in reversed(turns) if t["role"] == "user"), None)
+        retrieval_text = f"{last_question}\n{question}" if last_question else question
+
         # 1. Embed the query
         try:
-            query_embedding = await self._embed_client.embed(question)
-        except Exception:
+            query_embedding = await self._embed_client.embed(retrieval_text)
+        except Exception as exc:
             logger.exception("Failed to embed query")
-            yield "Sorry, I couldn't process your question right now."
-            return
+            raise RuntimeError("Sorry, I couldn't process your question right now.") from exc
 
         # 2. Build ChromaDB where filter for activity memories
         where: dict[str, object] = {}
@@ -110,9 +180,10 @@ class ChatService:
                 context_chunks.append({"text": doc, "metadata": meta})
 
         # 6. Build and stream RAG response
-        user_prompt = build_rag_prompt(question, context_chunks)
+        user_prompt = build_rag_prompt(question, context_chunks, has_history=bool(turns))
         messages = [
-            {"role": "system", "content": CHAT_SYSTEM_PROMPT},
+            {"role": "system", "content": build_chat_system_prompt(instructions, has_history=bool(turns))},
+            *turns,
             {"role": "user", "content": user_prompt},
         ]
         async for chunk in self._stream_fn(messages):

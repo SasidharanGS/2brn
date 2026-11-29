@@ -1,13 +1,16 @@
 import { useState, useRef, useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
-import { api } from '../api/client'
+import { api, ChatStreamError } from '../api/client'
 import { useAppDate } from '../context/DateContext'
+import { toChatHistory } from '../lib/chatHistory'
 
 export interface ChatMessage {
   id: string
   role: 'user' | 'assistant'
   content: string
   streaming?: boolean
+  /** A failed or cut-off reply — shown, but never sent back as conversation history. */
+  error?: boolean
 }
 
 export const CHAT_CATEGORIES = ['work','research','play','learning','communication','creative','admin','other']
@@ -71,6 +74,9 @@ export function useChatSession() {
     streamAccRef.current = ''
     if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
 
+    // The conversation so far (before this question), so follow-ups keep their context.
+    const history = toChatHistory(messages)
+
     // Target updates by the assistant message's stable id, not by array index
     // (index-based updates can hit the wrong message and are fragile).
     const assistantId = crypto.randomUUID()
@@ -97,7 +103,7 @@ export function useChatSession() {
     }
 
     try {
-      for await (const chunk of api.chatStream(question, dateFilter || undefined, categories.length ? categories : undefined, controller.signal)) {
+      for await (const chunk of api.chatStream(question, dateFilter || undefined, categories.length ? categories : undefined, controller.signal, history)) {
         streamAccRef.current += chunk
         scheduleFlush()
       }
@@ -107,11 +113,16 @@ export function useChatSession() {
       stopRaf()
       if (e instanceof DOMException && e.name === 'AbortError') {
         // Clear the streaming cursor on the partial message instead of leaving
-        // it blinking forever after the user navigates away and back.
-        setAssistant({ streaming: false })
+        // it blinking forever after the user navigates away and back. A cut-off reply
+        // isn't a real answer, so it's kept out of future conversation history.
+        setAssistant({ streaming: false, error: true })
         return
       }
-      setAssistant({ content: 'Something went wrong. Please try again.', streaming: false })
+      setAssistant({
+        content: e instanceof ChatStreamError ? e.message : 'Something went wrong. Please try again.',
+        streaming: false,
+        error: true,
+      })
     } finally {
       setLoading(false)
     }

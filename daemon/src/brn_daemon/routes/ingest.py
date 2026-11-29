@@ -27,6 +27,9 @@ class NoteIngestRequest(BaseModel):
     title: str | None = None
     source_url: str | None = None
     tags: str | None = None
+    # Idempotency key chosen by the client (the phone sends a UUID per capture). A
+    # repeat post with the same key returns the existing note instead of a duplicate.
+    client_id: str | None = Field(default=None, max_length=100)
 
 
 class NoteIngestResponse(BaseModel):
@@ -80,6 +83,14 @@ async def _try_embed_note(
         return False
 
 
+async def _note_for_client_id(conn: aiosqlite.Connection, client_id: str) -> NoteIngestResponse | None:
+    cur = await conn.execute(
+        "SELECT id, embedded FROM shared_notes WHERE client_id = ?", (client_id,)
+    )
+    row = await cur.fetchone()
+    return NoteIngestResponse(ok=True, id=row[0], embedded=bool(row[1])) if row else None
+
+
 @router.post("/ingest/note", response_model=NoteIngestResponse)
 async def ingest_note(body: NoteIngestRequest, ctx: AppContext = Depends(get_context)):
     text = body.text.strip()
@@ -88,15 +99,28 @@ async def ingest_note(body: NoteIngestRequest, ctx: AppContext = Depends(get_con
     title = (body.title or "").strip() or None
     source_url = (body.source_url or "").strip() or None
     tags = (body.tags or "").strip() or None
+    client_id = (body.client_id or "").strip() or None
     created_at = utc_now_iso()
 
     async with get_conn() as conn:
-        cur = await conn.execute(
-            "INSERT INTO shared_notes (title, text, source_url, tags, source, embedded, created_at) "
-            "VALUES (?, ?, ?, ?, 'mobile-share', 0, ?)",
-            (title, text, source_url, tags, created_at),
-        )
-        await conn.commit()
+        # A retry of a push that already landed: hand back the note we have.
+        if client_id and (existing := await _note_for_client_id(conn, client_id)):
+            return existing
+        try:
+            cur = await conn.execute(
+                "INSERT INTO shared_notes "
+                "(title, text, source_url, tags, source, embedded, created_at, client_id) "
+                "VALUES (?, ?, ?, ?, 'mobile-share', 0, ?, ?)",
+                (title, text, source_url, tags, created_at, client_id),
+            )
+            await conn.commit()
+        except aiosqlite.IntegrityError:
+            # A concurrent post with the same client_id inserted first (unique index).
+            await conn.rollback()
+            existing = await _note_for_client_id(conn, client_id) if client_id else None
+            if existing is None:
+                raise
+            return existing
         note_id: int = cur.lastrowid  # type: ignore[assignment]
 
     embedded = await _try_embed_note(ctx, note_id, title, text, source_url, created_at)

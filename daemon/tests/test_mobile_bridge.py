@@ -196,6 +196,100 @@ async def test_ingest_note_embeds_when_clients_present(client):
     fake_chroma.add_note.assert_awaited_once()
 
 
+# ── /ingest/note idempotency (client_id) ────────────────────────────────────────
+
+async def test_ingest_note_same_client_id_returns_existing_note(client):
+    fake_embed = MagicMock()
+    fake_embed.embed = AsyncMock(return_value=[0.1, 0.2, 0.3])
+    fake_chroma = MagicMock()
+    fake_chroma.add_note = AsyncMock()
+    client.ctx.embed_client = fake_embed
+    client.ctx.chroma_store = fake_chroma
+    note = {"text": "captured on the phone", "client_id": "7f0c2a52-uuid"}
+
+    first = await client.post("/ingest/note", json=note)
+    retry = await client.post("/ingest/note", json=note)
+
+    assert first.status_code == retry.status_code == 200
+    assert retry.json() == first.json()  # same id, same embedded flag
+    listing = (await client.get("/ingest/notes")).json()
+    assert [n["id"] for n in listing].count(first.json()["id"]) == 1
+    assert len(listing) == 1
+    fake_embed.embed.assert_awaited_once()  # the retry doesn't re-embed
+
+
+async def test_ingest_note_without_client_id_always_inserts(client):
+    r1 = await client.post("/ingest/note", json={"text": "same text"})
+    r2 = await client.post("/ingest/note", json={"text": "same text"})
+    r3 = await client.post("/ingest/note", json={"text": "same text", "client_id": "  "})
+    assert len({r1.json()["id"], r2.json()["id"], r3.json()["id"]}) == 3
+
+
+async def test_ingest_note_distinct_client_ids_insert_separately(client):
+    r1 = await client.post("/ingest/note", json={"text": "a", "client_id": "id-1"})
+    r2 = await client.post("/ingest/note", json={"text": "a", "client_id": "id-2"})
+    assert r1.json()["id"] != r2.json()["id"]
+
+
+async def test_ingest_note_rejects_overlong_client_id(client):
+    resp = await client.post("/ingest/note", json={"text": "x", "client_id": "c" * 101})
+    assert resp.status_code == 422
+
+
+async def test_ingest_note_concurrent_duplicate_returns_winner(client, monkeypatch):
+    """If the pre-check misses (a concurrent post inserted in between), the unique
+    index rejects the second insert and the route returns the winner's row."""
+    from brn_daemon.routes import ingest as ingest_routes
+
+    winner = await client.post("/ingest/note", json={"text": "w", "client_id": "race"})
+    real_lookup = ingest_routes._note_for_client_id
+    calls = {"n": 0}
+
+    async def miss_first_lookup(conn, client_id):
+        calls["n"] += 1
+        return None if calls["n"] == 1 else await real_lookup(conn, client_id)
+
+    monkeypatch.setattr(ingest_routes, "_note_for_client_id", miss_first_lookup)
+    loser = await client.post("/ingest/note", json={"text": "w", "client_id": "race"})
+
+    assert loser.status_code == 200
+    assert loser.json()["id"] == winner.json()["id"]
+    assert calls["n"] == 2
+    assert len((await client.get("/ingest/notes")).json()) == 1
+
+
+async def test_init_db_adds_client_id_to_existing_shared_notes(tmp_home):
+    """A database created before client_id existed gains the column and unique index."""
+    import aiosqlite
+
+    from brn_daemon.db import get_db_path
+
+    get_db_path().parent.mkdir(parents=True, exist_ok=True)
+    async with aiosqlite.connect(get_db_path()) as conn:
+        await conn.execute(
+            "CREATE TABLE shared_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, "
+            "text TEXT NOT NULL, source_url TEXT, tags TEXT, "
+            "source TEXT NOT NULL DEFAULT 'mobile-share', chroma_id TEXT, "
+            "embedded INTEGER NOT NULL DEFAULT 0, created_at DATETIME NOT NULL)"
+        )
+        await conn.execute(
+            "INSERT INTO shared_notes (text, created_at) VALUES ('old note', '2026-06-01T00:00:00')"
+        )
+        await conn.commit()
+
+    await init_db()
+
+    async with aiosqlite.connect(get_db_path()) as conn:
+        cols = {r[1] for r in await (await conn.execute("PRAGMA table_info(shared_notes)")).fetchall()}
+        indexes = {
+            r[1] for r in await (await conn.execute("PRAGMA index_list(shared_notes)")).fetchall()
+        }
+        old = await (await conn.execute("SELECT client_id FROM shared_notes")).fetchall()
+    assert "client_id" in cols
+    assert "idx_shared_notes_client_id" in indexes
+    assert old == [(None,)]  # existing rows are untouched
+
+
 # ── pairing helper ──────────────────────────────────────────────────────────────
 
 def test_build_pairing_url_encoding():

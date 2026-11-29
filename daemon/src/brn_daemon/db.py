@@ -163,7 +163,8 @@ async def init_db() -> None:
                 source TEXT NOT NULL DEFAULT 'mobile-share',
                 chroma_id TEXT,
                 embedded INTEGER NOT NULL DEFAULT 0,
-                created_at DATETIME NOT NULL
+                created_at DATETIME NOT NULL,
+                client_id TEXT
             );
 
             -- Per-device LAN tokens. Each paired phone gets its own token; we
@@ -192,6 +193,21 @@ async def init_db() -> None:
             CREATE INDEX IF NOT EXISTS idx_plugin_rule_executions_started_at ON plugin_rule_executions(started_at DESC);
             CREATE INDEX IF NOT EXISTS idx_shared_notes_created_at ON shared_notes(created_at DESC);
         """)
+        await conn.commit()
+
+        # Migration: client-supplied idempotency key for POST /ingest/note, so a phone
+        # retrying a push that already landed doesn't create a duplicate note. Runs after
+        # the CREATE TABLE above (which includes the column) so both fresh and existing
+        # databases end up with the column and its partial unique index.
+        try:
+            await conn.execute("ALTER TABLE shared_notes ADD COLUMN client_id TEXT")
+            await conn.commit()
+        except aiosqlite.OperationalError:
+            pass  # Column already exists — safe to ignore
+        await conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_shared_notes_client_id "
+            "ON shared_notes(client_id) WHERE client_id IS NOT NULL"
+        )
         await conn.commit()
 
         # Migration: strip +00:00 suffix from timestamps stored with tz offset.

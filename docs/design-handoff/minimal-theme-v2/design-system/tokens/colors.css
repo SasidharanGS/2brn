@@ -1,0 +1,65 @@
+/* ============================================================
+   COLOR TOKENS — sasidharan gs design system
+   Two colors only: background + foreground. Muted is a tint of
+   the foreground for hierarchy. No accents, no shadows, no
+   gradients, no rgba overlays.
+   Theme is applied via data-theme="light|dark" on <html>.
+   ============================================================ */
+
+:root,
+:root[data-theme="light"] {
+  /* --- Base palette --- */
+  --bg: #f5f5f0;     /* warm off-white — not pure white, has warmth */
+  --fg: #181818;     /* near-black — not pure black, less harsh */
+  --muted: #aaaaaa;  /* labels, secondary text, links at rest */
+  --rule: #dddddd;   /* 1px dividers between sections */
+
+  /* --- Accent --- the one functional hue. a muted, tasteful brick red.
+     Used SPARINGLY: live/recording indicators, rare emphasis. Never for
+     decoration, never for the intensity/state encoding (that stays mono). */
+  --accent: #a23c2e;       /* muted brick red on warm off-white */
+  --accent-strong: #88301f;/* hover / pressed */
+
+  /* --- Semantic aliases --- */
+  --surface: var(--bg);          /* page / card background (cards have none) */
+  --text-primary: var(--fg);     /* headings, body, active links */
+  --text-secondary: var(--muted);/* labels, descriptions, links at rest */
+  --text-link: var(--muted);     /* links at rest → --fg on hover */
+  --text-link-hover: var(--fg);
+  --text-accent: var(--accent);  /* the functional hue, semantic alias */
+  --border: var(--rule);         /* all 1px borders & dividers */
+  --pill-bg: var(--rule);        /* tag pill background */
+}
+
+:root[data-theme="dark"] {
+  --bg: #181818;
+  --fg: #f5f5f0;
+  --muted: #666666;
+  --rule: #2e2e2e;
+
+  /* lifted + slightly warmer so it reads on the dark ground */
+  --accent: #d2705f;
+  --accent-strong: #e08573;
+
+  --surface: var(--bg);
+  --text-primary: var(--fg);
+  --text-secondary: var(--muted);
+  --text-link: var(--muted);
+  --text-link-hover: var(--fg);
+  --text-accent: var(--accent);
+  --border: var(--rule);
+  --pill-bg: var(--rule);
+}
+
+/* System mode: follow OS preference when no explicit theme is set.
+   Scoped to bare :root so the compiler registers these as tokens. The
+   explicit :root[data-theme="light|dark"] rules above carry higher
+   specificity, so an explicit choice always overrides the OS preference. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #181818;
+    --fg: #f5f5f0;
+    --muted: #666666;
+    --rule: #2e2e2e;
+  }
+}

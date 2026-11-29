@@ -1,0 +1,53 @@
+/* ============================================================
+   BASE — element defaults for the sasidharan gs system.
+   Sets the two-color page, the Inter light default, and the one
+   universal transition. Consumers get a sane starting canvas.
+   ============================================================ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-weight: var(--weight-light);
+  font-size: 16px;
+  line-height: var(--leading-relaxed);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* All interactive text shares one resting/hover behaviour:
+   muted at rest, foreground on hover, only color animates. */
+a {
+  color: var(--text-link);
+  text-decoration: none;
+  transition: var(--transition);
+}
+a:hover {
+  color: var(--text-link-hover);
+}
+
+button {
+  font-family: inherit;
+  font-weight: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+::selection {
+  background: var(--fg);
+  color: var(--bg);
+}

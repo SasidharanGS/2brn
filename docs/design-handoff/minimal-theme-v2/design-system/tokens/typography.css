@@ -1,0 +1,56 @@
+/* ============================================================
+   TYPOGRAPHY TOKENS — sasidharan gs design system
+   Inter only, weights 300 (light) and 400 (regular).
+   The variable font covers the full 100–900 axis; we restrict
+   usage to 300/400 by convention. Never bold (700+).
+   ============================================================ */
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;          /* variable weight axis */
+  font-display: swap;
+  src: url("../assets/fonts/Inter-Variable.ttf") format("truetype-variations");
+}
+
+:root {
+  /* --- Font stack --- */
+  --font-sans: "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif;
+
+  /* --- Weights (only two are ever used) --- */
+  --weight-light: 300;    /* almost everything: body, nav, labels, headings */
+  --weight-regular: 400;  /* sparing emphasis: project names, role titles */
+
+  /* --- Type scale (rem) ---
+     Small sizes are intentional — hierarchy comes from spacing
+     and letter-spacing, not size jumps. */
+  --text-2xs: 0.65rem;    /* section labels, dates, tag pills */
+  --text-xs: 0.7rem;      /* nav links */
+  --text-sm: 0.75rem;     /* sidebar role, highlights/bullets */
+  --text-base: 0.8rem;    /* project desc, contact, experience company */
+  --text-md: 0.85rem;     /* project name, experience role */
+  --text-lg: 0.95rem;     /* blog body */
+  --text-xl: 1.05rem;     /* about bio */
+  --text-2xl: 1.4rem;     /* sidebar name */
+  --text-display: clamp(1.4rem, 3vw, 2.2rem); /* blog post title */
+
+  /* --- Letter-spacing ---
+     Large tracking on small labels gives weight without size. */
+  --tracking-tight: -0.02em;  /* large display headings */
+  --tracking-name: 0.02em;    /* sidebar name */
+  --tracking-snug: 0.05em;    /* project name, tag pills */
+  --tracking-wide: 0.1em;     /* contact links, dates */
+  --tracking-wider: 0.15em;   /* sidebar role, blog date */
+  --tracking-nav: 0.2em;      /* nav links */
+  --tracking-label: 0.25em;   /* section labels */
+
+  /* --- Line-height --- */
+  --leading-tight: 1.2;
+  --leading-snug: 1.5;        /* bullet highlights */
+  --leading-normal: 1.6;      /* descriptions */
+  --leading-relaxed: 1.7;     /* bio */
+  --leading-loose: 1.75;      /* blog body */
+
+  /* --- Reading measure --- */
+  --measure: 560px;           /* max width for prose / bio / blog */
+}

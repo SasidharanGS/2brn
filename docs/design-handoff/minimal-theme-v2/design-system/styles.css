@@ -1,0 +1,11 @@
+/* ============================================================
+   sasidharan gs — Design System
+   Global entry point. Consumers link THIS one file.
+   Import order: colors → typography → spacing → base.
+   ============================================================ */
+
+@import "./tokens/colors.css";
+@import "./tokens/typography.css";
+@import "./tokens/intensity.css";
+@import "./tokens/spacing.css";
+@import "./tokens/base.css";

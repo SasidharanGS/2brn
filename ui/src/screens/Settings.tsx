@@ -3,6 +3,7 @@ import { useSettingsForm, CHAT_PROVIDER_OPTIONS, EMBED_PROVIDER_OPTIONS } from '
 import { Page, PageHeader, Section, Field, SettingRow, Input, Select, Switch, Button, QuietButton } from '../ui-kit'
 import AboutSupport from '../components/shared/AboutSupport'
 import LaunchAtLogin from '../components/shared/LaunchAtLogin'
+import DataSection from '../components/shared/DataSection'
 
 // Unified Settings — one component for both skins. All form state, mutations
 // and password validation live in useSettingsForm; the view is token-driven.
@@ -175,6 +176,8 @@ export default function Settings() {
             Data stored at <code style={{ fontFamily: 'var(--k-font-mono)', fontSize: '0.85em', color: 'var(--k-fg)' }}>~/.2brn/</code>
           </p>
         </Section>
+
+        <DataSection />
 
         <Section title="Maintenance">
           <SettingRow label="Re-classify missed captures" hint="Re-runs AI inference for captures that were observed but never classified (provider outages, queue overflows). Uses your LLM provider.">

@@ -51,6 +51,8 @@ class AppContext:
     # middleware throttles that write to at most once a minute per device
     # instead of once per (possibly polling) request.
     device_seen: dict[int, float] = field(default_factory=dict)
+    # Set by "Delete all my data": lifespan wipes ~/.2brn after shutting down.
+    wipe_on_shutdown: bool = False
 
     # ── Long-lived services (populated during lifespan) ────────────────────
     journal_generator: JournalGenerator | None = None

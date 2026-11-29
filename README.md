@@ -256,8 +256,9 @@ Joplin). Enable it in **Settings → Joplin integration**. Mirroring journals
 - The daemon is loopback-only unless you opt into `lan_access`, and every
   endpoint but `/status` requires a token: the per-machine master token on
   loopback (used by the desktop UI), or an individually revocable per-device
-  token for paired phones on the LAN. Device management (`/devices`) is
-  loopback + master only, so a phone can't enumerate or revoke devices.
+  token for paired phones on the LAN. Device management (`/devices`) and
+  export / delete-all (`/data`) are loopback + master only, so a phone can't
+  enumerate or revoke devices, export your data, or wipe it.
 - Screenshots can be encrypted at rest with **AES-256-GCM**; the key is derived
   from a keychain-held password.
 - Private browser windows are never captured: Safari and Firefox private
@@ -269,6 +270,12 @@ Joplin). Enable it in **Settings → Joplin integration**. Mirroring journals
   KeePassXC, Keeper, Proton Pass, Passwords, Keychain Access) start out in
   **Settings → Excluded Apps**. Remove any you want captured; existing installs
   keep their current list.
+- **Settings → Data → Export my data** saves a zip you can read without 2brn:
+  journals and blog posts as Markdown, activities as JSON, and (optionally)
+  screenshots as plain JPEGs.
+- **Settings → Data → Delete all my data** (type `DELETE` to confirm) stops
+  capture, deletes everything under `~/.2brn/` and removes 2brn's keychain
+  entries. 2brn then restarts as a fresh install.
 
 ## Auto-start
 
@@ -295,6 +302,23 @@ restart the agent with `launchctl kickstart -k gui/$(id -u)/com.2brn.daemon`.
 Windows and Linux auto-start are not yet wired up — start the daemon manually for
 now. See [`docs/platform-daemon-autostart.md`](docs/platform-daemon-autostart.md)
 for the options under consideration.
+
+## Uninstall
+
+The easiest way to remove your data is **Settings → Data → Delete all my data**
+before step 1 (export first if you want a copy). It covers steps 3 and 4. To
+remove 2brn completely (macOS):
+
+1. **Quit 2brn** (2brn → Quit, or ⌘Q).
+2. **Delete the app**: drag `2brn` from Applications to the Bin.
+3. **Delete your data**: `rm -rf ~/.2brn` (or your `BRN_HOME` folder if you set one).
+   Also remove the app's window settings: `rm -rf ~/Library/Application\ Support/2brn`.
+4. **Remove the keychain entries**: open Keychain Access, search for `2brn`, and
+   delete every item for the `2brn` and `2brn-plugins` services (API keys,
+   screenshot password, plugin secrets).
+5. **Remove auto-start** if you set it up:
+   `launchctl bootout gui/$(id -u)/com.2brn.daemon && rm ~/Library/LaunchAgents/com.2brn.daemon.plist`.
+   If you added 2brn to System Settings → General → Login Items, remove it there.
 
 ## Tech Stack
 

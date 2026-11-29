@@ -5,6 +5,7 @@ import * as path from 'path'
 import * as http from 'http'
 import * as os from 'os'
 import { installSupport } from './support'
+import { pipeline } from 'stream/promises'
 
 const DAEMON_PORT = 7842
 const DAEMON_HOST = '127.0.0.1'
@@ -326,6 +327,42 @@ ipcMain.handle('restart-daemon', () => {
   daemon.kill('SIGTERM')
   daemon = null
   return { ok: true }
+})
+
+// "Export my data": the user picks where to save, then the main process streams
+// the daemon's zip straight to that file — the daemon never sees the path, and
+// the (possibly large) zip never passes through the renderer.
+ipcMain.handle('export-data', async (_event, includeScreenshots: boolean) => {
+  const date = new Date().toISOString().slice(0, 10)
+  const options = {
+    title: 'Export my data',
+    defaultPath: path.join(app.getPath('downloads'), `2brn-export-${date}.zip`),
+    filters: [{ name: 'Zip archive', extensions: ['zip'] }],
+  }
+  const choice = mainWindow ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options)
+  if (choice.canceled || !choice.filePath) return { ok: false, canceled: true }
+  const filePath = choice.filePath
+
+  return new Promise<{ ok: boolean; path?: string; error?: string }>((resolve) => {
+    const req = http.get({
+      hostname: DAEMON_HOST,
+      port: DAEMON_PORT,
+      path: `/data/export?screenshots=${includeScreenshots ? 'true' : 'false'}`,
+      headers: { Authorization: `Bearer ${readApiToken()}` },
+    }, (res) => {
+      if (res.statusCode !== 200) {
+        res.resume()
+        resolve({ ok: false, error: `Export failed (HTTP ${res.statusCode})` })
+        return
+      }
+      pipeline(res, fs.createWriteStream(filePath))
+        .then(() => resolve({ ok: true, path: filePath }))
+        .catch((err: Error) => {
+          fs.rm(filePath, { force: true }, () => resolve({ ok: false, error: err.message }))
+        })
+    })
+    req.on('error', (err) => resolve({ ok: false, error: err.message }))
+  })
 })
 
 nativeTheme.on('updated', () => {

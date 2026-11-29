@@ -18,6 +18,7 @@ declare global {
       /** null when not available (dev builds). */
       getLaunchAtLogin: () => Promise<boolean | null>
       setLaunchAtLogin: (enabled: boolean) => Promise<boolean | null>
+      exportData: (includeScreenshots: boolean) => Promise<{ ok: boolean; canceled?: boolean; path?: string; error?: string }>
     }
   }
 }

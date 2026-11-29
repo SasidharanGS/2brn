@@ -354,3 +354,33 @@ def migrate_plugin_keychain_entries(entries: list[tuple[str, str]]) -> None:
                 keyring.delete_password(KEYCHAIN_SERVICE, old_key)
         except Exception:
             pass
+
+
+def delete_all_keychain_entries(plugin_env_keys: list[tuple[str, str]]) -> None:
+    """Remove every keychain entry 2brn writes ("Delete all my data").
+
+    The ``2brn`` service holds the gateway token, the chat/embed API keys and the
+    screenshot password; ``2brn-plugins`` holds each plugin's env values (named
+    from ``plugins.env_keys``, so the caller reads those before the database is
+    wiped). Plugin entries are also removed from ``2brn``, where they lived before
+    the migration above. An entry that isn't set is fine; any other keychain
+    error raises, so the caller can stop before deleting anything else.
+    """
+    if keyring is None:
+        return
+    from keyring.errors import NoKeyringError, PasswordDeleteError
+
+    entries = [
+        (KEYCHAIN_SERVICE, name)
+        for name in (
+            KEYCHAIN_USERNAME, KEYCHAIN_CHAT_KEY, KEYCHAIN_EMBED_KEY, KEYCHAIN_SCREENSHOT_PASSWORD,
+        )
+    ]
+    for plugin_name, env_key in plugin_env_keys:
+        name = _plugin_env_keychain_key(plugin_name, env_key)
+        entries += [(KEYCHAIN_SERVICE_PLUGINS, name), (KEYCHAIN_SERVICE, name)]
+    for service, name in entries:
+        try:
+            keyring.delete_password(service, name)
+        except (PasswordDeleteError, NoKeyringError):
+            pass  # not set (or no keychain at all) — nothing to remove

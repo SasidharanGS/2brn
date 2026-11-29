@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>How capture works · 2brn desktop</title>
+  <meta name="description" content="From screenshot to classified activity: the capture pipeline step by step.">
+  <link rel="stylesheet" href="style.css">
+  <script src="theme.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="inner">
+      <a class="brand" href="index.html"><span class="mark">2b</span>2brn desktop <small>how it works</small></a>
+      <nav class="site-nav" aria-label="Guide">
+        <a href="index.html">Overview</a>
+        <a href="capture.html" aria-current="page">Capture</a>
+        <a href="screens.html">Screens</a>
+        <a href="ai.html">AI features</a>
+        <a href="architecture.html">Architecture</a>
+        <a href="data.html">Data</a>
+        <a href="security.html">Security</a>
+        <a href="connect.html">Phone &amp; plugins</a>
+        <a href="developers.html">Developers</a>
+        <a href="status.html">Status</a>
+      </nav>
+      <button class="theme-toggle" type="button">Theme: auto</button>
+    </div>
+  </header>
+  <main id="top">
+    <section class="hero">
+      <div class="eyebrow">Capture</div>
+      <h1>How capture works</h1>
+      <p class="lead">Every tick, the daemon looks at each monitor and decides whether the screen is worth keeping. Kept screenshots are read with OCR and turned into an <em>activity</em> by an AI model, preferably without calling the AI at all when nothing has changed.</p>
+      <nav class="toc" aria-label="On this page"><strong>On this page</strong><ol>
+        <li><a href="#overview">The pipeline at a glance</a></li>
+        <li><a href="#tick">How often it looks</a></li>
+        <li><a href="#keep">Which screenshots are kept</a></li>
+        <li><a href="#route">Avoiding unnecessary AI calls</a></li>
+        <li><a href="#infer">Classification</a></li>
+        <li><a href="#embed">Making it searchable</a></li>
+        <li><a href="#sessions">From samples to sessions</a></li>
+        <li><a href="#heal">Self-healing</a></li>
+      </ol></nav>
+    </section>
+
+    <section id="overview">
+      <span class="layer l1">Start here</span>
+      <h2>The pipeline at a glance</h2>
+      <figure class="diagram">
+        <svg viewBox="0 0 900 360" role="img" aria-labelledby="pl-t pl-d">
+          <title id="pl-t">Capture pipeline</title>
+          <desc id="pl-d">Tick, grab every monitor, drop excluded apps, hash and decide keep or skip, save JPEG, OCR, record a capture row, route to clone, AI classification, metadata-only classification or unclassified, then the activity is embedded into the vector store and a plugin event fires.</desc>
+          <defs><marker id="pl-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+          <text class="tz" x="20" y="24">every tick (1–16 s)</text>
+          <rect class="n" x="20" y="36" width="120" height="62" rx="9"/><text class="t" x="80" y="62" text-anchor="middle">⏱️ Tick</text><text class="ts" x="80" y="80" text-anchor="middle">skip if paused</text>
+          <rect class="n" x="165" y="36" width="130" height="62" rx="9"/><text class="t" x="230" y="62" text-anchor="middle">📸 Grab</text><text class="ts" x="230" y="80" text-anchor="middle">every monitor + app</text>
+          <rect class="n" x="320" y="36" width="130" height="62" rx="9"/><text class="t" x="385" y="62" text-anchor="middle">🚫 Exclude</text><text class="ts" x="385" y="80" text-anchor="middle">apps you blocked</text>
+          <rect class="n-accent" x="475" y="36" width="140" height="62" rx="9"/><text class="t" x="545" y="62" text-anchor="middle">🔍 Keep?</text><text class="ts" x="545" y="80" text-anchor="middle">heartbeat or change</text>
+          <rect class="n-soft" x="640" y="36" width="110" height="62" rx="9"/><text class="t" x="695" y="62" text-anchor="middle">skip</text><text class="ts" x="695" y="80" text-anchor="middle">nothing saved</text>
+          <path class="edge" d="M140 67 L163 67" marker-end="url(#pl-a)"/><path class="edge" d="M295 67 L318 67" marker-end="url(#pl-a)"/><path class="edge" d="M450 67 L473 67" marker-end="url(#pl-a)"/>
+          <path class="edge-dash" d="M615 67 L638 67" marker-end="url(#pl-a)"/><text class="ts" x="626" y="58" text-anchor="middle">no</text>
+          <path class="edge" d="M545 98 L545 128 L80 128 L80 148" marker-end="url(#pl-a)"/><text class="ts" x="556" y="118">keep</text>
+
+          <text class="tz" x="20" y="142">kept frames only</text>
+          <rect class="n" x="20" y="150" width="120" height="62" rx="9"/><text class="t" x="80" y="176" text-anchor="middle">💾 Save</text><text class="ts" x="80" y="194" text-anchor="middle">JPEG (encrypted?)</text>
+          <rect class="n" x="165" y="150" width="130" height="62" rx="9"/><text class="t" x="230" y="176" text-anchor="middle">🔤 OCR</text><text class="ts" x="230" y="194" text-anchor="middle">Tesseract (or reuse)</text>
+          <rect class="n" x="320" y="150" width="130" height="62" rx="9"/><text class="t" x="385" y="176" text-anchor="middle">📝 Record</text><text class="ts" x="385" y="194" text-anchor="middle">captures row</text>
+          <rect class="n-accent" x="475" y="150" width="140" height="62" rx="9"/><text class="t" x="545" y="176" text-anchor="middle">🔀 Route</text><text class="ts" x="545" y="194" text-anchor="middle">cheapest option</text>
+          <path class="edge" d="M140 181 L163 181" marker-end="url(#pl-a)"/><path class="edge" d="M295 181 L318 181" marker-end="url(#pl-a)"/><path class="edge" d="M450 181 L473 181" marker-end="url(#pl-a)"/>
+
+          <rect class="n-ok" x="660" y="130" width="225" height="34" rx="7"/><text class="ts" x="772" y="152" text-anchor="middle">♻️ clone previous activity (no AI)</text>
+          <rect class="n-warn" x="660" y="170" width="225" height="34" rx="7"/><text class="ts" x="772" y="192" text-anchor="middle">🤖 AI classification (text)</text>
+          <rect class="n-warn" x="660" y="210" width="225" height="34" rx="7"/><text class="ts" x="772" y="232" text-anchor="middle">🤖 AI classification (app + title only)</text>
+          <rect class="n-soft" x="660" y="250" width="225" height="34" rx="7"/><text class="ts" x="772" y="272" text-anchor="middle">⬜ left unclassified</text>
+          <path class="edge" d="M615 175 L658 147" marker-end="url(#pl-a)"/><path class="edge" d="M615 184 L658 187" marker-end="url(#pl-a)"/><path class="edge" d="M615 192 L658 227" marker-end="url(#pl-a)"/><path class="edge" d="M615 200 L658 265" marker-end="url(#pl-a)"/>
+
+          <rect class="n-info" x="320" y="270" width="290" height="70" rx="10"/><text class="t" x="465" y="296" text-anchor="middle">🧠 Activity → vector store</text><text class="ts" x="465" y="316" text-anchor="middle">summary embedded into Chroma for chat</text><text class="ts" x="465" y="332" text-anchor="middle">+ capture_inferred event for plugins</text>
+          <path class="edge" d="M545 212 L545 268" marker-end="url(#pl-a)"/>
+          <text class="ts" x="535" y="245" text-anchor="end">result of clone or AI</text>
+        </svg>
+        <figcaption>Orchestrated by <code>_capture_loop</code> in <code>daemon/src/brn_daemon/main.py</code>: select → save → OCR → record.</figcaption>
+      </figure>
+    </section>
+
+    <section id="tick">
+      <span class="layer l2">How it works</span>
+      <h2>How often it looks</h2>
+      <p class="prose">The loop doesn't run at a fixed speed. When the screen is busy it looks every second. When nothing changes it backs off, doubling the wait up to 16 seconds. The moment something changes, it snaps back to 1 second. The sleep is also clamped so the next <strong>heartbeat</strong> (default every 60 s) is never late.</p>
+      <figure class="diagram narrow">
+        <svg viewBox="0 0 700 220" role="img" aria-labelledby="tk-t tk-d">
+          <title id="tk-t">Adaptive tick</title>
+          <desc id="tk-d">A step chart of seconds between looks over time: 1, 2, 4, 8, 16, 16, then a screen change snaps it back to 1, then it backs off again.</desc>
+          <line class="edge" x1="60" y1="180" x2="680" y2="180"/><line class="edge" x1="60" y1="20" x2="60" y2="180"/>
+          <text class="ts" x="50" y="184" text-anchor="end">0</text><text class="ts" x="50" y="170" text-anchor="end">1 s</text><text class="ts" x="50" y="150" text-anchor="end">2 s</text><text class="ts" x="50" y="110" text-anchor="end">4 s</text><text class="ts" x="50" y="40" text-anchor="end">16 s</text>
+          <path class="edge-accent" d="M60 170 L110 170 L110 160 L160 160 L160 130 L210 130 L210 90 L260 90 L260 30 L360 30 L360 170 L420 170 L420 160 L470 160 L470 130 L520 130 L520 90 L570 90 L570 30 L680 30"/>
+          <line class="edge-dash" x1="360" y1="20" x2="360" y2="180"/>
+          <text class="ta" x="366" y="64">screen changed → 1 s</text>
+          <text class="ts" x="210" y="205" text-anchor="middle">nothing changing: back off 1 → 2 → 4 → 8 → 16 s</text>
+          <text class="ts" x="625" y="205" text-anchor="middle">time →</text>
+          <text class="ts" x="22" y="100" transform="rotate(-90 22 100)" text-anchor="middle">wait</text>
+        </svg>
+        <figcaption><code>capture_policy.py</code>: <code>MIN_TICK_SECONDS = 1</code>, ceiling <code>max_idle_tick_seconds</code> (default 16).</figcaption>
+      </figure>
+      <div class="callout"><strong>Deliberate choice</strong><p>Capture does not pause when you stop typing or moving the mouse. Idle-input gating was considered and left out on purpose. Sessions and insights rely on captures never being more than one heartbeat apart.</p></div>
+    </section>
+
+    <section id="keep">
+      <span class="layer l2">How it works</span>
+      <h2>Which screenshots are kept</h2>
+      <p class="prose">Each monitor is judged on its own. A frame is <strong>kept</strong> for one of two reasons:</p>
+      <div class="grid two">
+        <div class="card"><h3>💓 Heartbeat</h3><p>Every <code>capture_interval_seconds</code> (default 60) all monitors are kept, changed or not. This gives a steady baseline for the timeline.</p></div>
+        <div class="card"><h3>✨ Change</h3><p>The screen looks different enough from that monitor's last <em>kept</em> frame, and the monitor isn't in its 5-second cooldown.</p></div>
+      </div>
+      <details class="deep">
+        <summary>Engineering detail: how "different enough" is measured</summary>
+        <div class="body">
+          <ul>
+            <li>The frame is shrunk to at most 256 px on its longest side and hashed with <strong>imagehash's wavelet hash</strong> (<code>whash</code>), a perceptual hash. The function is named <code>compute_phash</code>, but it deliberately uses <code>whash</code> rather than the DCT-based pHash (<code>dedup.py</code>).</li>
+            <li>Similarity = 1 − Hamming distance / bits. A frame counts as unchanged at similarity ≥ threshold (default <strong>0.95</strong>).</li>
+            <li>Skipped frames never become the comparison baseline, so slow drift (typing a paragraph) builds up until it crosses the threshold.</li>
+            <li>The change cooldown is <code>change_cooldown_seconds</code> (default 5). Tick pacing still reacts to the raw change signal even when the cooldown suppresses the keep.</li>
+            <li>The grab uses <code>mss</code> (one persistent instance) for every monitor. On macOS, one Quartz window snapshot per tick picks each monitor's dominant window to get the app name and window title. Windows (<code>pygetwindow</code>) and Linux (<code>xdotool</code>) fall back to the active window.</li>
+            <li>Excluded apps come from the <code>app_exclusions</code> table (cached 30 s). Their frames are dropped <em>before</em> hashing.</li>
+            <li>Kept frames are saved as JPEG (quality 80) to <code>~/.2brn/screenshots/YYYY/MM/DD/HHMMSS_ffffff_m&lt;monitor&gt;.jpg</code>, or <code>.jpg.enc</code> if encryption is on. Saving happens after the keep decision, so no orphan files are left behind.</li>
+          </ul>
+        </div>
+      </details>
+    </section>
+
+    <section id="route">
+      <span class="layer l2">How it works</span>
+      <h2>Avoiding unnecessary AI calls</h2>
+      <p class="prose">AI calls cost time and money. So after OCR, each capture takes the <strong>cheapest route</strong> that still gives a good answer:</p>
+      <figure class="diagram">
+        <svg viewBox="0 0 900 290" role="img" aria-labelledby="rd-t rd-d">
+          <title id="rd-t">Classification routing</title>
+          <desc id="rd-d">If it is an unchanged heartbeat, clone the previous activity. Else if OCR found at least 20 characters, run normal AI classification. Else if app and window title are known, run metadata-only classification, cloning while the same app and title persist. Otherwise leave it unclassified.</desc>
+          <defs><marker id="rd-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+          <rect class="n" x="20" y="115" width="130" height="56" rx="9"/><text class="t" x="85" y="140" text-anchor="middle">Kept capture</text><text class="ts" x="85" y="158" text-anchor="middle">with OCR text</text>
+          <path class="n-soft" d="M265 105 L345 143 L265 181 L185 143 Z"/><text class="t" x="265" y="139" text-anchor="middle">unchanged</text><text class="t" x="265" y="155" text-anchor="middle">heartbeat?</text>
+          <path class="n-soft" d="M465 105 L545 143 L465 181 L385 143 Z"/><text class="t" x="465" y="139" text-anchor="middle">≥ 20 chars</text><text class="t" x="465" y="155" text-anchor="middle">of text?</text>
+          <path class="n-soft" d="M665 105 L745 143 L665 181 L585 143 Z"/><text class="t" x="665" y="139" text-anchor="middle">app + title</text><text class="t" x="665" y="155" text-anchor="middle">known?</text>
+          <path class="edge" d="M150 143 L183 143" marker-end="url(#rd-a)"/>
+          <path class="edge" d="M345 143 L383 143" marker-end="url(#rd-a)"/><text class="ts" x="364" y="134" text-anchor="middle">no</text>
+          <path class="edge" d="M545 143 L583 143" marker-end="url(#rd-a)"/><text class="ts" x="564" y="134" text-anchor="middle">no</text>
+          <path class="edge" d="M745 143 L788 143" marker-end="url(#rd-a)"/><text class="ts" x="766" y="134" text-anchor="middle">no</text>
+          <rect class="n-soft" x="790" y="118" width="95" height="50" rx="8"/><text class="t" x="837" y="140" text-anchor="middle">⬜ save</text><text class="ts" x="837" y="157" text-anchor="middle">unclassified</text>
+          <rect class="n-ok" x="185" y="225" width="160" height="54" rx="8"/><text class="t" x="265" y="248" text-anchor="middle">♻️ Clone</text><text class="ts" x="265" y="266" text-anchor="middle">copy last activity · no AI</text>
+          <rect class="n-warn" x="385" y="225" width="160" height="54" rx="8"/><text class="t" x="465" y="248" text-anchor="middle">🤖 Full classify</text><text class="ts" x="465" y="266" text-anchor="middle">OCR text → AI</text>
+          <rect class="n-warn" x="585" y="225" width="160" height="54" rx="8"/><text class="t" x="665" y="248" text-anchor="middle">🤖 Metadata-only</text><text class="ts" x="665" y="266" text-anchor="middle">app + title → AI</text>
+          <path class="edge" d="M265 181 L265 223" marker-end="url(#rd-a)"/><text class="ts" x="275" y="206">yes</text>
+          <path class="edge" d="M465 181 L465 223" marker-end="url(#rd-a)"/><text class="ts" x="475" y="206">yes</text>
+          <path class="edge" d="M665 181 L665 223" marker-end="url(#rd-a)"/><text class="ts" x="675" y="206">yes</text>
+          <text class="ts" x="665" y="40" text-anchor="middle">While the same app + title stays on that monitor,</text>
+          <text class="ts" x="665" y="56" text-anchor="middle">later sparse frames are cloned from this result.</text>
+          <text class="ts" x="265" y="40" text-anchor="middle">Also reuses that monitor's OCR text,</text>
+          <text class="ts" x="265" y="56" text-anchor="middle">so Tesseract doesn't even run.</text>
+        </svg>
+        <figcaption><code>CaptureRecorder</code> in <code>capture_pipeline.py</code>. The 20-character threshold is <code>is_text_sparse(min_chars=20)</code> in <code>ocr.py</code>.</figcaption>
+      </figure>
+    </section>
+
+    <section id="infer">
+      <span class="layer l3">Engineering</span>
+      <h2>Classification</h2>
+      <div class="grid two">
+        <div class="card">
+          <h3>The queue</h3>
+          <ul>
+            <li><code>InferenceQueue</code> in <code>inference.py</code>: an asyncio queue holding up to <strong>500</strong> items, served by <strong>5</strong> concurrent workers.</li>
+            <li>If it overflows, captures are dropped and counted (visible in <code>/debug/status</code>). The startup backfill repairs them.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>The AI call</h3>
+          <ul>
+            <li><code>llm.py</code> calls <code>litellm.acompletion</code> with 3 retries and exponential backoff.</li>
+            <li>Provider types: openai_compatible, openai, anthropic, azure, ollama, groq, together, cohere.</li>
+          </ul>
+        </div>
+      </div>
+      <p class="prose" style="margin-top:1rem">The model gets <code>App | Window</code> plus OCR text (truncated to 2,000 characters), or the metadata-only variant for sparse screens. It must reply with JSON:</p>
+<pre><code>{
+  "summary": "…",                    // one line
+  "tags": ["…"],                     // up to 5
+  "task_category": "…",              "task_category_confidence": 0.0,
+  "productivity_state": "…",         "productivity_confidence": 0.0,
+  "app_name": "…"                    // only when a user rule overrides it
+}</code></pre>
+      <p class="muted">Enabled <a href="ai.html#instructions">Instructions</a> are appended to the system prompt as "User-defined rules" (cached 30 s). Code fences are stripped. Invalid values fall back to category <code>other</code> / state <code>idle</code>. The activity's time is the <strong>capture</strong> time, not when the AI answered.</p>
+    </section>
+
+    <section id="embed">
+      <span class="layer l3">Engineering</span>
+      <h2>Making it searchable</h2>
+      <p class="prose">After classification, the activity's <strong>summary</strong> (not the raw OCR text) is embedded and stored in the ChromaDB collection <code>activity_memories</code> (cosine distance), with id <code>activity-&lt;id&gt;</code> and metadata (timestamp, app, tags, local date, category, state). This is what <a href="ai.html#chat">chat</a> searches.</p>
+      <div class="callout"><strong>Which embedding model?</strong><p>Whatever you configure under Settings → Embed provider. There's no built-in default model: the default config leaves it empty, with type <code>custom</code>. Two client shapes are supported: OpenAI-compatible <code>/embeddings</code>, and a custom <code>{base}/v1/embeddings</code> format (<code>providers.py</code>).</p></div>
+    </section>
+
+    <section id="sessions">
+      <span class="layer l2">How it works</span>
+      <h2>From samples to sessions</h2>
+      <p class="prose">Activities are <em>point samples</em>: "at 10:04 you were in VS Code, working". The timeline and insights need <em>durations</em>, so <code>sessions.py</code> stitches samples into blocks when you view them. Blocks are never stored.</p>
+      <figure class="diagram narrow">
+        <svg viewBox="0 0 700 200" role="img" aria-labelledby="ss-t ss-d">
+          <title id="ss-t">Sessionizer</title>
+          <desc id="ss-d">Samples on a time line become blocks; a new block starts on app change, category change, or a long gap.</desc>
+          <text class="tz" x="20" y="28">samples (one monitor)</text>
+          <line class="edge" x1="20" y1="60" x2="680" y2="60"/>
+          <circle class="n-info" cx="60" cy="60" r="6"/><circle class="n-info" cx="110" cy="60" r="6"/><circle class="n-info" cx="160" cy="60" r="6"/><circle class="n-info" cx="210" cy="60" r="6"/>
+          <circle class="n-warn" cx="280" cy="60" r="6"/><circle class="n-warn" cx="330" cy="60" r="6"/>
+          <circle class="n-info" cx="560" cy="60" r="6"/><circle class="n-info" cx="610" cy="60" r="6"/>
+          <text class="ts" x="245" y="45" text-anchor="middle">app changed</text>
+          <text class="ts" x="450" y="45" text-anchor="middle">gap &gt; max(180 s, 3 × interval)</text>
+          <text class="tz" x="20" y="110">derived blocks</text>
+          <rect class="n-info" x="60" y="125" width="210" height="30" rx="5"/><text class="ts" x="165" y="145" text-anchor="middle">VS Code · work</text>
+          <rect class="n-warn" x="280" y="125" width="100" height="30" rx="5"/><text class="ts" x="330" y="145" text-anchor="middle">Slack · comms</text>
+          <rect class="n-info" x="560" y="125" width="100" height="30" rx="5"/><text class="ts" x="610" y="145" text-anchor="middle">VS Code</text>
+          <text class="ts" x="350" y="188" text-anchor="middle">Each block ends one interval after its last sample (clamped to the next block and to "now").</text>
+        </svg>
+      </figure>
+      <ul class="prose">
+        <li>Monitors are separate lanes. When totalling, overlapping time across monitors is counted <strong>once</strong> (interval union).</li>
+        <li>Captures with no activity count as <code>unclassified</code> samples, so gaps in AI coverage still show up as time.</li>
+      </ul>
+    </section>
+
+    <section id="heal">
+      <span class="layer l3">Engineering</span>
+      <h2>Self-healing</h2>
+      <div class="grid two">
+        <div class="card"><h3>Re-embed</h3><p><code>heal_unembedded()</code> runs at startup and re-embeds activities whose <code>chroma_id</code> is missing, in batches of 200.</p></div>
+        <div class="card"><h3>Re-classify</h3><p><code>backfill_unclassified()</code> runs at startup and re-queues captures from the last 7 days that have text but no activity, skipping anything newer than 15 minutes. It's also available as Settings → Maintenance (<code>POST /activities/backfill</code>), optionally including sparse captures.</p></div>
+      </div>
+    </section>
+    <nav class="pager" aria-label="Pages"><a class="prev" href="index.html"><span>← Previous</span>How 2brn desktop works</a><a class="next" href="screens.html"><span>Next →</span>The app, screen by screen</a></nav>
+  </main>
+  <footer class="site-footer">2brn desktop guide · written against <code>main</code> on 2026-11-29 · sources: <code>daemon/src/brn_daemon/</code>, <code>ui/</code> and <code>docs/</code>. If the code and this guide disagree, the code wins. Please update the page.</footer>
+</body>
+</html>

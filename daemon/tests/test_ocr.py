@@ -1,7 +1,8 @@
-import shutil
-import pytest
-from PIL import Image, ImageDraw
+from unittest.mock import patch
+
 import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
 from brn_daemon.ocr import extract_text, is_text_sparse
 
 
@@ -9,27 +10,30 @@ def _blank_image() -> Image.Image:
     return Image.fromarray(np.zeros((100, 100, 3), dtype=np.uint8))
 
 
-def _text_image(text: str) -> Image.Image:
-    img = Image.new("RGB", (400, 100), color=(255, 255, 255))
-    draw = ImageDraw.Draw(img)
-    draw.text((10, 10), text, fill=(0, 0, 0))
-    return img
+def _text_image(text: str, mode: str = "RGB") -> Image.Image:
+    img = Image.new("RGB", (640, 120), color=(255, 255, 255))
+    ImageDraw.Draw(img).text((20, 30), text, fill=(0, 0, 0), font=ImageFont.load_default(size=48))
+    return img.convert(mode)
 
 
 def test_extract_text_from_blank_returns_empty_string():
-    img = _blank_image()
-    result = extract_text(img)
-    assert isinstance(result, str)
-    assert result.strip() == "" or len(result.strip()) < 5
+    assert extract_text(_blank_image()) == ""
 
 
-@pytest.mark.skipif(
-    not shutil.which("tesseract"), reason="tesseract not installed"
-)
-def test_extract_text_from_text_image():
-    img = _text_image("Hello World")
-    result = extract_text(img)
-    assert "Hello" in result or "World" in result
+def test_extract_text_reads_text():
+    result = extract_text(_text_image("Hello World"))
+    assert "Hello" in result and "World" in result
+
+
+def test_extract_text_accepts_non_rgb_images():
+    # Screenshots can arrive as RGBA (or grayscale); OCR must not choke on them.
+    assert "Hello" in extract_text(_text_image("Hello World", mode="RGBA"))
+    assert "Hello" in extract_text(_text_image("Hello World", mode="L"))
+
+
+def test_extract_text_returns_empty_string_when_ocr_fails():
+    with patch("brn_daemon.ocr._engine", side_effect=RuntimeError("boom")):
+        assert extract_text(_text_image("Hello World")) == ""
 
 
 def test_is_text_sparse_true_for_empty():
@@ -40,9 +44,3 @@ def test_is_text_sparse_true_for_empty():
 
 def test_is_text_sparse_false_for_content():
     assert is_text_sparse("This is a normal sentence with enough text.") is False
-
-
-def test_extract_text_returns_string_type():
-    img = _blank_image()
-    result = extract_text(img)
-    assert isinstance(result, str)

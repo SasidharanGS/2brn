@@ -64,7 +64,7 @@
 
           <text class="tz" x="20" y="142">kept frames only</text>
           <rect class="n" x="20" y="150" width="120" height="62" rx="9"/><text class="t" x="80" y="176" text-anchor="middle">💾 Save</text><text class="ts" x="80" y="194" text-anchor="middle">JPEG (encrypted?)</text>
-          <rect class="n" x="165" y="150" width="130" height="62" rx="9"/><text class="t" x="230" y="176" text-anchor="middle">🔤 OCR</text><text class="ts" x="230" y="194" text-anchor="middle">Tesseract (or reuse)</text>
+          <rect class="n" x="165" y="150" width="130" height="62" rx="9"/><text class="t" x="230" y="176" text-anchor="middle">🔤 OCR</text><text class="ts" x="230" y="194" text-anchor="middle">RapidOCR (or reuse)</text>
           <rect class="n" x="320" y="150" width="130" height="62" rx="9"/><text class="t" x="385" y="176" text-anchor="middle">📝 Record</text><text class="ts" x="385" y="194" text-anchor="middle">captures row</text>
           <rect class="n-accent" x="475" y="150" width="140" height="62" rx="9"/><text class="t" x="545" y="176" text-anchor="middle">🔀 Route</text><text class="ts" x="545" y="194" text-anchor="middle">cheapest option</text>
           <path class="edge" d="M140 181 L163 181" marker-end="url(#pl-a)"/><path class="edge" d="M295 181 L318 181" marker-end="url(#pl-a)"/><path class="edge" d="M450 181 L473 181" marker-end="url(#pl-a)"/>
@@ -156,7 +156,7 @@
           <text class="ts" x="665" y="40" text-anchor="middle">While the same app + title stays on that monitor,</text>
           <text class="ts" x="665" y="56" text-anchor="middle">later sparse frames are cloned from this result.</text>
           <text class="ts" x="265" y="40" text-anchor="middle">Also reuses that monitor's OCR text,</text>
-          <text class="ts" x="265" y="56" text-anchor="middle">so Tesseract doesn't even run.</text>
+          <text class="ts" x="265" y="56" text-anchor="middle">so OCR doesn't even run.</text>
         </svg>
         <figcaption><code>CaptureRecorder</code> in <code>capture_pipeline.py</code>. The 20-character threshold is <code>is_text_sparse(min_chars=20)</code> in <code>ocr.py</code>.</figcaption>
       </figure>

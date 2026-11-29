@@ -19,11 +19,11 @@ you actually did. Your data stays on your machine.
   monitor so videos don't capture at tick rate), with active-app detection
   and per-app exclusions; sampling backs off automatically (1s → 16s) while
   the screen is still, without delaying heartbeats
-- 🔍 **OCR + AI inference** — Tesseract extracts text; your AI provider infers an
+- 🔍 **OCR + AI inference** — RapidOCR (a local OCR model, nothing to install) extracts text; your AI provider infers an
   activity summary, a task category (`work` / `research` / `play` / `learning` /
   `communication` / `creative` / `admin` / `other`) and a productivity state;
   heartbeat captures of an unchanged screen reuse the previous OCR text and
-  classification instead of paying Tesseract + LLM again; screens with no
+  classification instead of paying OCR + LLM again; screens with no
   readable text (videos, images, games) are classified from the app name and
   window title instead of being left unclassified
   (`productive` / `focused` / `chilling` / `procrastinating` / `distracted` /
@@ -73,7 +73,6 @@ you actually did. Your data stays on your machine.
 
 - **Python 3.12+** with [uv](https://docs.astral.sh/uv/) installed
 - **Node.js 20+** with [pnpm](https://pnpm.io/) installed
-- **Tesseract OCR** — `brew install tesseract` / `apt install tesseract-ocr`
 - **An AI provider** for chat and embeddings — any OpenAI-compatible endpoint works:
   - [OpenAI](https://platform.openai.com/) — `base_url: https://api.openai.com/v1`
   - [Ollama](https://ollama.com/) (local, no API key needed) — `base_url: http://localhost:11434/v1`
@@ -287,7 +286,7 @@ for the options under consideration.
 | UI | Electron 45, React 19, TypeScript, Tailwind CSS, React Router, TanStack Query, Recharts |
 | Daemon | Python 3.12, FastAPI, APScheduler, uvicorn |
 | Capture | mss (multi-monitor), imagehash (perceptual-hash dedup) |
-| OCR | Tesseract via pytesseract |
+| OCR | RapidOCR (PP-OCR models on ONNX Runtime) |
 | LLM chat | litellm (100+ providers), SSE streaming via sse-starlette |
 | Embeddings | Custom EmbedClient protocol (OpenAI-compatible + custom format) |
 | Vector store | ChromaDB |

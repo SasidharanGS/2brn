@@ -7,7 +7,13 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from brn_daemon.db import get_db_path, init_db
-from brn_daemon.sessions import Block, SessionPolicy, compute_totals, sessionize
+from brn_daemon.sessions import (
+    Block,
+    SessionPolicy,
+    compute_totals,
+    overlap_pieces,
+    sessionize,
+)
 from brn_daemon.timeutil import local_day_bounds_utc
 
 T0 = datetime(2026, 5, 28, 10, 0, 0)
@@ -165,6 +171,38 @@ def test_totals_empty():
         "by_category": {},
         "by_app": {},
     }
+
+
+# ── overlap pieces (wall-clock apportioning across monitors) ────────────────
+
+
+def _weighted(pieces) -> dict[str, float]:
+    out: dict[str, float] = {}
+    for b, start, end, weight in pieces:
+        out[b.app_name] = out.get(b.app_name, 0.0) + (end - start).total_seconds() * weight
+    return out
+
+
+def test_overlap_pieces_single_lane_keeps_full_weight():
+    blocks = [_block(0, 60), _block(60, 180, app="Slack")]
+    pieces = overlap_pieces(blocks)
+    assert all(weight == 1 for *_rest, weight in pieces)
+    assert _weighted(pieces) == {"Code": 60, "Slack": 120}
+
+
+def test_overlap_pieces_split_concurrent_time():
+    # Code 0–600 on one monitor, Slack 300–600 on the other.
+    blocks = [_block(0, 600), _block(300, 600, app="Slack")]
+    weighted = _weighted(overlap_pieces(blocks))
+    assert weighted == {"Code": 450, "Slack": 150}
+    assert sum(weighted.values()) == compute_totals(blocks)["observed_seconds"]
+
+
+def test_overlap_pieces_skip_gaps_and_empty_blocks():
+    blocks = [_block(0, 60), _block(100, 100, app="Slack"), _block(600, 660)]
+    pieces = overlap_pieces(blocks)
+    assert _weighted(pieces) == {"Code": 120}
+    assert overlap_pieces([]) == []
 
 
 # ── GET /sessions route ─────────────────────────────────────────────────────

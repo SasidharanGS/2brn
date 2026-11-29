@@ -44,10 +44,12 @@ def _seed_capture_and_activity(
     summary: str = "writing code",
     state: str = "productive",
     category: str = "work",
+    monitor_index: int | None = None,
 ) -> None:
     cur.execute(
-        "INSERT INTO captures (captured_at, app_name, trigger) VALUES (?, ?, 'heartbeat')",
-        (started_at, app_name),
+        "INSERT INTO captures (captured_at, app_name, trigger, monitor_index) "
+        "VALUES (?, ?, 'heartbeat', ?)",
+        (started_at, app_name, monitor_index),
     )
     capture_id = cur.lastrowid
     cur.execute(
@@ -220,6 +222,50 @@ def test_summary_pct_is_time_based_not_count_based(tmp_home):
     assert by_cat["work"]["seconds"] == 70  # 10s span + 60s tail
     assert by_cat["work"]["pct"] == round(70 / 130 * 100, 1)  # 53.8 — NOT 75.0
     assert by_cat["play"]["seconds"] == 60
+
+
+def test_summary_two_monitors_never_exceed_100_pct(tmp_home):
+    """Concurrent monitors split a moment between them (#166).
+
+    Monitor 0: focused Code 09:00–09:10 (600s). Monitor 1: distracted Twitter
+    09:05–09:10 (300s). Observed wall-clock time is 600s; the shared 300s
+    counts half for each, so focused = 300 + 150 = 450s (75%) and
+    distracted = 150s (25%). Before the fix: focused 100%, distracted 50%.
+    """
+    asyncio.run(init_db())
+    with sqlite3.connect(get_db_path()) as conn:
+        cur = conn.cursor()
+        for i in range(10):
+            _seed_capture_and_activity(
+                cur, started_at=_local(TODAY, 9, i * 60), app_name="Code",
+                summary="coding", state="focused", category="work", monitor_index=0,
+            )
+        for i in range(5, 10):
+            _seed_capture_and_activity(
+                cur, started_at=_local(TODAY, 9, i * 60), app_name="Twitter",
+                summary="scrolling", state="distracted", category="play", monitor_index=1,
+            )
+        conn.commit()
+
+    data = _client().get(f"/insights/summary?period=day&date={TODAY}").json()
+    assert data["observed_seconds"] == 600
+
+    states = {s["productivity_state"]: s for s in data["productivity_states"]}
+    assert states["focused"]["seconds"] == 450
+    assert states["focused"]["pct"] == 75.0
+    assert states["distracted"]["pct"] == 25.0
+    assert sum(s["pct"] for s in data["productivity_states"]) <= 100.0
+
+    cmp = data["comparison"]
+    assert cmp["active"]["current_pct"] == 100.0
+    assert cmp["productive"]["current_pct"] == 75.0
+    assert cmp["distracted"]["current_pct"] == 25.0
+
+    assert sum(c["pct"] for c in data["hourly_heatmap"]) == 100.0
+    # Categories and apps stay "that key's own on-screen time": each ≤ 100%.
+    by_cat = {c["task_category"]: c["pct"] for c in data["categories"]}
+    assert by_cat == {"work": 100.0, "play": 50.0}
+    assert all(a["pct"] <= 100.0 for a in data["top_apps"])
 
 
 def test_summary_includes_unclassified_screen_time(tmp_home):

@@ -276,9 +276,10 @@ async def _check_chat() -> ProviderCheck:
         return ProviderCheck(ok=False, error="No chat model is set up yet.")
     kwargs = make_chat_kwargs(cp.type, cp.base_url, get_chat_api_key() or "", cp.model,
                               cp.extra_headers)
+    kwargs["timeout"] = 60  # a quick connection check: shorter than a real call's limit
     try:
         await litellm.acompletion(
-            **kwargs, messages=[{"role": "user", "content": "Reply with the word OK."}], timeout=60,
+            **kwargs, messages=[{"role": "user", "content": "Reply with the word OK."}],
         )
     except Exception as exc:  # litellm's exception types vary by provider
         logger.warning("Chat provider test failed: %s", exc)

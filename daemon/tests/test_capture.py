@@ -72,14 +72,17 @@ def test_get_app_for_monitor_picks_largest_overlap():
     assert window_title == "Large Window"
 
 
-def test_get_app_for_monitor_skips_negative_layers():
+def test_get_app_for_monitor_skips_negative_layers(monkeypatch):
     """Windows with layer < 0 (desktop/Finder) must be skipped."""
-    from brn_daemon.capture import get_app_for_monitor
+    from brn_daemon import capture
+    # The fallback asks the OS for the frontmost app, which on a macOS CI runner
+    # really is Finder; stand it in so only the skipping is tested.
+    monkeypatch.setattr(capture, "get_active_app", lambda: ("Fallback", ""))
     monitor = {"left": 0, "top": 0, "width": 1920, "height": 1080}
     desktop_win = _make_window("Finder", "Desktop", 0, 0, 1920, 1080, layer=-2147483630)
     # Only the desktop window exists — should fall back, not return "Finder"
-    app_name, _ = get_app_for_monitor(monitor, [desktop_win])
-    assert app_name != "Finder"
+    app_name, _ = capture.get_app_for_monitor(monitor, [desktop_win])
+    assert app_name == "Fallback"
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="kCGWindow keys are macOS-only")

@@ -4,9 +4,15 @@ These pin TZ explicitly (via time.tzset) so they are deterministic regardless of
 the machine/CI timezone — that is exactly the class of bug being fixed.
 """
 import os
+import sys
 import time
 
 import pytest
+
+# time.tzset() (switching the process timezone) is Unix-only. These tests run on
+# Linux and macOS CI; on Windows they're skipped rather than silently using the
+# machine's own timezone.
+needs_tzset = pytest.mark.skipif(sys.platform == "win32", reason="time.tzset() is Unix-only")
 
 from brn_daemon.timeutil import (
     local_day_bounds_utc,
@@ -18,6 +24,8 @@ from brn_daemon.timeutil import (
 
 @pytest.fixture
 def tz_kolkata():
+    if sys.platform == "win32":
+        pytest.skip("time.tzset() is Unix-only")
     """Run under Asia/Kolkata (UTC+5:30) to exercise non-UTC bucketing."""
     prev = os.environ.get("TZ")
     os.environ["TZ"] = "Asia/Kolkata"
@@ -66,6 +74,7 @@ def test_utc_iso_to_local_date_handles_empty():
     assert utc_iso_to_local_date(None) == ""
 
 
+@needs_tzset
 def test_bounds_under_utc_match_plain_calendar_day():
     prev = os.environ.get("TZ")
     os.environ["TZ"] = "UTC"

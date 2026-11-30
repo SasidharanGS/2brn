@@ -199,6 +199,7 @@ async def test_delete_all_refuses_when_brn_home_is_the_home_folder(
 ):
     monkeypatch.setenv("BRN_HOME", str(tmp_path))
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # Path.home() on Windows
     app = await _app()
     async with await _client(app) as client:
         resp = await client.post("/data/delete-all", json={"confirm": "DELETE"}, headers=_AUTH)
@@ -209,6 +210,7 @@ async def test_delete_all_refuses_when_brn_home_is_the_home_folder(
 
 def test_is_safe_to_wipe(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "me"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "me"))  # Path.home() on Windows
     brn_home = tmp_path / "me" / ".2brn"
     brn_home.mkdir(parents=True)
     (brn_home / "2brn.db").write_text("")
@@ -220,6 +222,7 @@ def test_is_safe_to_wipe(tmp_path, monkeypatch):
 def test_is_safe_to_wipe_refuses_a_folder_without_a_2brn_database(tmp_path, monkeypatch):
     # e.g. BRN_HOME pointed at ~/Documents by mistake: never delete it.
     monkeypatch.setenv("HOME", str(tmp_path / "me"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "me"))  # Path.home() on Windows
     documents = tmp_path / "me" / "Documents"
     documents.mkdir(parents=True)
     (documents / "thesis.docx").write_text("precious")

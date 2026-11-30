@@ -7,6 +7,7 @@ import * as os from 'os'
 import { installSupport } from './support'
 import { installTray } from './tray'
 import { installSetup } from './setup'
+import { isAutostartEnabled, setAutostart } from './autostart'
 import { pipeline } from 'stream/promises'
 
 const DAEMON_PORT = 7842
@@ -309,15 +310,29 @@ ipcMain.handle('get-theme', () => nativeTheme.shouldUseDarkColors ? 'dark' : 'li
 
 ipcMain.handle('daemon-owned', () => daemon !== null)
 
-// Launch at login, stored by the OS (macOS login items), not in 2brn's config. Only
-// offered in the packaged app: in dev it would register the bare Electron binary.
-ipcMain.handle('get-launch-at-login', () =>
-  app.isPackaged ? app.getLoginItemSettings().openAtLogin : null)
+// Launch at login, stored by the OS, not in 2brn's config: a login item on macOS and
+// Windows, an autostart entry on Linux (autostart.ts). Only offered in the packaged
+// app: in dev it would register the bare Electron binary.
+const linux = process.platform === 'linux'
+const configDir = app.getPath('appData') // ~/.config on Linux
+// An AppImage runs from a temporary mount; $APPIMAGE is the file the user launched.
+const appCommand = process.env.APPIMAGE || process.execPath
+
+function launchAtLogin(): boolean {
+  return linux ? isAutostartEnabled(configDir) : app.getLoginItemSettings().openAtLogin
+}
+
+ipcMain.handle('get-launch-at-login', () => app.isPackaged ? launchAtLogin() : null)
 ipcMain.handle('set-launch-at-login', (_event, enabled: boolean) => {
   if (!app.isPackaged) return null
-  app.setLoginItemSettings({ openAtLogin: enabled })
-  return app.getLoginItemSettings().openAtLogin
+  if (linux) setAutostart(configDir, enabled, appCommand)
+  else app.setLoginItemSettings({ openAtLogin: enabled })
+  return launchAtLogin()
 })
+
+// An AppImage is often moved after the first run (e.g. out of Downloads): keep the
+// autostart entry pointing at the copy that's running.
+if (app.isPackaged && linux && isAutostartEnabled(configDir)) setAutostart(configDir, true, appCommand)
 
 /** Stop the daemon this app spawned (no-op if it runs externally) and wait for it to exit. */
 function stopDaemon(): Promise<void> {

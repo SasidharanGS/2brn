@@ -19,6 +19,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import aiosqlite
+from cryptography.exceptions import InvalidTag
 
 from brn_daemon.db import get_brn_home, get_conn
 from brn_daemon.encryption import ENCRYPTED_EXT, decrypt_bytes
@@ -64,7 +65,11 @@ def _write_screenshots(zf: zipfile.ZipFile, key: bytes | None) -> None:
             if key is None:
                 logger.warning("Export: skipping %s — encrypted and no screenshot password is loaded", rel)
                 continue
-            data = decrypt_bytes(data, key)
+            try:
+                data = decrypt_bytes(data, key)
+            except (InvalidTag, ValueError):
+                logger.warning("Export: skipping %s — it doesn't decrypt with the loaded key", rel)
+                continue
             rel = rel.removesuffix(".enc")
         # JPEGs are already compressed — store them as-is.
         zf.writestr(f"screenshots/{rel}", data, compress_type=zipfile.ZIP_STORED)

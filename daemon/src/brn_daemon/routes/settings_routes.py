@@ -25,13 +25,14 @@ from brn_daemon.config import (
 from brn_daemon.context import AppContext, get_context
 from brn_daemon.db import get_conn
 from brn_daemon.encryption import (
+    change_password,
     decrypt_all_screenshots,
     delete_encryption_state,
     encrypt_existing_screenshots,
     initialize_encryption,
     is_initialised,
     load_encryption_state,
-    re_encrypt_all_screenshots,
+    save_encryption_state,
     verify_password,
 )
 from brn_daemon.llm import make_chat_kwargs
@@ -452,7 +453,12 @@ async def set_screenshot_password_route(body: ScreenshotPasswordSet, ctx: AppCon
         raise HTTPException(400, "Password must be at least 8 characters")
 
     key = initialize_encryption(body.password)
-    set_screenshot_password(body.password)
+    try:
+        set_screenshot_password(body.password)
+    except RuntimeError as exc:
+        # Without the password in the keychain the key couldn't be loaded next start.
+        delete_encryption_state()
+        raise HTTPException(500, str(exc)) from exc
     ctx.screenshot_key = key
 
     if body.encrypt_existing:
@@ -473,8 +479,8 @@ async def set_screenshot_password_route(body: ScreenshotPasswordSet, ctx: AppCon
 
 @router.put("/settings/screenshot-password")
 async def change_screenshot_password_route(body: ScreenshotPasswordChange, ctx: AppContext = Depends(get_context)):
-    """Change the screenshot password. Verifies the old password against the stored verifier,
-    then re-encrypts every ``.jpg.enc`` file in the background with the new key.
+    """Change the screenshot password. Screenshots are encrypted with a data key that the
+    password only protects, so this re-wraps that key and rewrites no screenshot.
     """
     state = load_encryption_state()
     if state is None:
@@ -482,39 +488,18 @@ async def change_screenshot_password_route(body: ScreenshotPasswordChange, ctx: 
     if not body.new_password or len(body.new_password) < 8:
         raise HTTPException(400, "New password must be at least 8 characters")
 
-    old_key = verify_password(body.old_password, state)
-    if old_key is None:
+    new_state = change_password(state, body.old_password, body.new_password)
+    if new_state is None:
         raise HTTPException(401, "Current password is incorrect")
 
-    # Build a new state with a new salt + verifier under the new password.
-    import os as _os
-
-    from brn_daemon.encryption import (
-        SALT_LENGTH,
-        VERIFIER_PLAINTEXT,
-        EncryptionState,  # noqa: F401  (constants only)
-        derive_key,
-        encrypt_bytes,
-        save_encryption_state,
-    )
-    new_salt = _os.urandom(SALT_LENGTH)
-    new_key = derive_key(body.new_password, new_salt)
-    new_verifier = encrypt_bytes(VERIFIER_PLAINTEXT, new_key)
-    save_encryption_state(EncryptionState(salt=new_salt, verifier=new_verifier))
-    set_screenshot_password(body.new_password)
-
-    ctx.screenshot_key = new_key
-
-    async def _bulk_reencrypt():
-        try:
-            logger.info("Re-encrypting existing screenshots in background…")
-            ok, fail = await asyncio.get_event_loop().run_in_executor(
-                None, re_encrypt_all_screenshots, old_key, new_key
-            )
-            logger.info("Bulk re-encrypt complete: %d ok, %d failed", ok, fail)
-        except Exception:
-            logger.exception("Bulk re-encrypt failed")
-    _spawn(_bulk_reencrypt())
+    # The keychain must hold the password that unlocks encryption.json: if saving the
+    # new one fails, put the old state back.
+    save_encryption_state(new_state)
+    try:
+        set_screenshot_password(body.new_password)
+    except RuntimeError as exc:
+        save_encryption_state(state)
+        raise HTTPException(500, str(exc)) from exc
 
     return {"ok": True, "message": "Screenshot password changed"}
 
@@ -535,14 +520,16 @@ async def disable_screenshot_password_route(body: ScreenshotPasswordDisable, ctx
     if body.decrypt_existing:
         # Block this request until decryption completes — the user is intentionally winding down
         # encryption and may want to verify their files are readable before they leave the page.
-        try:
-            ok, fail = await asyncio.get_event_loop().run_in_executor(
-                None, decrypt_all_screenshots, key
+        ok, fail = await asyncio.get_event_loop().run_in_executor(None, decrypt_all_screenshots, key)
+        await mark_captures_decrypted()
+        logger.info("Bulk decrypt complete: %d ok, %d failed", ok, fail)
+        if fail:
+            # Removing the key now would make those screenshots unreadable for good.
+            raise HTTPException(
+                500,
+                f"{fail} screenshot(s) couldn't be decrypted, so encryption stays on and they "
+                "keep their key. The others are decrypted. Try again, or check the logs.",
             )
-            await mark_captures_decrypted()
-            logger.info("Bulk decrypt complete: %d ok, %d failed", ok, fail)
-        except Exception:
-            logger.exception("Bulk decrypt failed")
 
     delete_encryption_state()
     delete_screenshot_password()

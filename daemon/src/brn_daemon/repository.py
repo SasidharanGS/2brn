@@ -12,7 +12,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import secrets
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 from brn_daemon.db import get_conn
@@ -90,33 +92,38 @@ async def delete_device(device_id: int) -> bool:
 
 
 async def mark_captures_encrypted() -> int:
-    """Append ``.enc`` to every ``captures.file_path`` that ends in ``.jpg``.
+    """Point each capture whose screenshot is now encrypted at its ``.enc`` file.
 
-    Run after :func:`brn_daemon.encryption.encrypt_existing_screenshots`.
+    Run after :func:`brn_daemon.encryption.encrypt_existing_screenshots`. Follows what's
+    on disk, so a screenshot that couldn't be encrypted keeps its ``.jpg`` path.
     Returns the number of rows updated.
     """
-    async with get_conn() as conn:
-        cur = await conn.execute(
-            "UPDATE captures SET file_path = file_path || '.enc' "
-            "WHERE file_path LIKE '%.jpg'",
-        )
-        await conn.commit()
-        return cur.rowcount or 0
+    return await _repoint_captures(".jpg", lambda p: p + ".enc")
 
 
 async def mark_captures_decrypted() -> int:
-    """Strip trailing ``.enc`` from every ``captures.file_path``.
+    """Point each capture whose screenshot is now decrypted back at its ``.jpg`` file.
 
-    Run after :func:`brn_daemon.encryption.decrypt_all_screenshots`.
+    Run after :func:`brn_daemon.encryption.decrypt_all_screenshots`. Follows what's on
+    disk, so a screenshot that couldn't be decrypted keeps its ``.enc`` path.
     Returns the number of rows updated.
     """
+    return await _repoint_captures(".jpg.enc", lambda p: p.removesuffix(".enc"))
+
+
+async def _repoint_captures(suffix: str, converted: Callable[[str], str]) -> int:
     async with get_conn() as conn:
         cur = await conn.execute(
-            "UPDATE captures SET file_path = SUBSTR(file_path, 1, LENGTH(file_path) - 4) "
-            "WHERE file_path LIKE '%.jpg.enc'",
+            "SELECT id, file_path FROM captures WHERE file_path LIKE ?", (f"%{suffix}",),
         )
+        moved = [
+            (converted(path), row_id)
+            for row_id, path in await cur.fetchall()
+            if not os.path.exists(path) and os.path.exists(converted(path))
+        ]
+        await conn.executemany("UPDATE captures SET file_path = ? WHERE id = ?", moved)
         await conn.commit()
-        return cur.rowcount or 0
+        return len(moved)
 
 
 async def plugin_env_keys() -> list[tuple[str, str]]:

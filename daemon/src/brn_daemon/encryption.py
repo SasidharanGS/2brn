@@ -11,7 +11,12 @@ Design
   secret — its only job is to make rainbow tables useless.
 - Password verifier: a known plaintext encrypted with the derived key, stored in encryption.json.
   On startup, the daemon attempts to decrypt the verifier. If the GCM tag check fails the password
-  is wrong; otherwise the derived key is correct and cached in memory.
+  is wrong; otherwise the derived key is correct.
+- Envelope encryption (state version 2): screenshots are encrypted with a random *data key*, and
+  encryption.json stores that key wrapped (encrypted) with the password-derived key. Changing the
+  password re-wraps the data key and never touches a screenshot, so it can't leave files under a
+  key that's gone. Version 1 state has no wrapped key: there the password-derived key is the data
+  key, and the first password change turns it into a wrapped one (still no file is rewritten).
 
 File format
 -----------
@@ -40,6 +45,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
@@ -66,6 +72,7 @@ class EncryptionState:
     salt: bytes
     verifier: bytes      # nonce(12) + ciphertext + tag(16) of VERIFIER_PLAINTEXT
     version: int = 1
+    wrapped_key: bytes | None = None  # the data key, encrypted with the password key (version 2)
 
 
 def _state_path() -> Path:
@@ -78,10 +85,12 @@ def load_encryption_state() -> EncryptionState | None:
         return None
     try:
         data = json.loads(path.read_text())
+        wrapped = data.get("wrapped_key")
         return EncryptionState(
             salt=base64.b64decode(data["salt"]),
             verifier=base64.b64decode(data["verifier"]),
             version=data.get("version", 1),
+            wrapped_key=base64.b64decode(wrapped) if wrapped else None,
         )
     except (json.JSONDecodeError, KeyError, ValueError):
         logger.exception("Corrupt encryption.json — encryption disabled")
@@ -89,12 +98,18 @@ def load_encryption_state() -> EncryptionState | None:
 
 
 def save_encryption_state(state: EncryptionState) -> None:
+    """Write encryption.json atomically: a crash mid-write never leaves a half-written key."""
     get_brn_home().mkdir(parents=True, exist_ok=True)
-    _state_path().write_text(json.dumps({
+    data: dict[str, object] = {
         "version": state.version,
         "salt": base64.b64encode(state.salt).decode("ascii"),
         "verifier": base64.b64encode(state.verifier).decode("ascii"),
-    }, indent=2))
+    }
+    if state.wrapped_key is not None:
+        data["wrapped_key"] = base64.b64encode(state.wrapped_key).decode("ascii")
+    tmp = _state_path().with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(data, indent=2))
+    os.replace(tmp, _state_path())
 
 
 def delete_encryption_state() -> None:
@@ -137,37 +152,58 @@ def decrypt_bytes(blob: bytes, key: bytes) -> bytes:
 
 # ── High-level password lifecycle ────────────────────────────────────────────
 
+def _wrap(data_key: bytes, password: str) -> EncryptionState:
+    """Version-2 state protecting ``data_key`` with ``password``."""
+    salt = os.urandom(SALT_LENGTH)
+    password_key = derive_key(password, salt)
+    return EncryptionState(
+        salt=salt,
+        verifier=encrypt_bytes(VERIFIER_PLAINTEXT, password_key),
+        version=2,
+        wrapped_key=encrypt_bytes(data_key, password_key),
+    )
+
+
 def initialize_encryption(password: str) -> bytes:
     """Set up encryption for the first time.
 
-    Generates a fresh salt + verifier, persists them to ``encryption.json``,
-    returns the derived 32-byte key for the caller to cache in memory.
+    Generates a random data key, persists it wrapped with the password to
+    ``encryption.json``, and returns the data key for the caller to cache in memory.
     Raises ``RuntimeError`` if encryption is already initialised.
     """
     if load_encryption_state() is not None:
         raise RuntimeError("encryption already initialised; use change_password or disable first")
-    salt = os.urandom(SALT_LENGTH)
-    key = derive_key(password, salt)
-    verifier = encrypt_bytes(VERIFIER_PLAINTEXT, key)
-    save_encryption_state(EncryptionState(salt=salt, verifier=verifier))
-    return key
+    data_key = os.urandom(KEY_LENGTH)
+    save_encryption_state(_wrap(data_key, password))
+    return data_key
+
+
+def change_password(state: EncryptionState, old_password: str, new_password: str) -> EncryptionState | None:
+    """The state that protects the same data key with ``new_password`` instead (not yet
+    saved), or ``None`` if ``old_password`` is wrong. Screenshots stay as they are."""
+    data_key = verify_password(old_password, state)
+    if data_key is None:
+        return None
+    return _wrap(data_key, new_password)
 
 
 def verify_password(password: str, state: EncryptionState | None = None) -> bytes | None:
-    """Derive a key from the password and verify it against the stored verifier.
+    """Check the password against the stored verifier and return the data key.
 
-    Returns the key bytes on success, ``None`` if password is wrong or encryption isn't set up.
+    Returns ``None`` if the password is wrong or encryption isn't set up.
     """
     if state is None:
         state = load_encryption_state()
     if state is None:
         return None
     try:
-        key = derive_key(password, state.salt)
-        pt = decrypt_bytes(state.verifier, key)
+        password_key = derive_key(password, state.salt)
+        pt = decrypt_bytes(state.verifier, password_key)
         if pt != VERIFIER_PLAINTEXT:
             return None
-        return key
+        if state.wrapped_key is None:
+            return password_key  # version 1: the password key is the data key
+        return decrypt_bytes(state.wrapped_key, password_key)
     except Exception:
         # Keep broad: can be OSError (missing file), json.JSONDecodeError, or
         # unexpected crypto errors — all mean "no valid metadata, disable encryption"
@@ -204,7 +240,7 @@ def encrypt_existing_screenshots(key: bytes) -> tuple[int, int]:
             enc.write_bytes(blob)
             jpg.unlink()
             success += 1
-        except (OSError, ValueError):
+        except (OSError, ValueError, InvalidTag):
             logger.exception("Could not encrypt %s", jpg)
             if enc.exists():
                 enc.unlink()  # don't leave a half-written file
@@ -222,22 +258,9 @@ def decrypt_all_screenshots(key: bytes) -> tuple[int, int]:
             jpg.write_bytes(pt)
             enc.unlink()
             success += 1
-        except (OSError, ValueError):
+        except (OSError, ValueError, InvalidTag):
+            # InvalidTag: wrong key or a damaged file. Leave it as it is.
             logger.exception("Could not decrypt %s", enc)
-            failed += 1
-    return success, failed
-
-
-def re_encrypt_all_screenshots(old_key: bytes, new_key: bytes) -> tuple[int, int]:
-    """Decrypt with ``old_key`` and re-encrypt with ``new_key`` in place."""
-    success = failed = 0
-    for enc in _iter_screenshots(ENCRYPTED_EXT):
-        try:
-            pt = decrypt_bytes(enc.read_bytes(), old_key)
-            enc.write_bytes(encrypt_bytes(pt, new_key))
-            success += 1
-        except (OSError, ValueError):
-            logger.exception("Could not re-encrypt %s", enc)
             failed += 1
     return success, failed
 

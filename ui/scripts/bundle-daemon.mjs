@@ -5,7 +5,8 @@
 // user needs no Python, uv, or internet on first launch, and the daemon runs exactly
 // the same code as in development (no freezing, no hidden-import lists).
 //
-// Needs uv on the build machine. Builds for the machine's own OS and architecture.
+// Needs uv on the build machine. Builds for the machine's own OS and architecture
+// (macOS, Windows or Linux), so each platform's app is built on that platform.
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -34,7 +35,11 @@ try {
   const installed = fs.readdirSync(tmp).find(d => d.startsWith(`cpython-${PYTHON}.`))
   if (!installed) throw new Error(`uv didn't install Python ${PYTHON} into ${tmp}`)
   fs.cpSync(path.join(tmp, installed), target, { recursive: true, verbatimSymlinks: true })
-  const python = path.join(target, 'bin', `python${PYTHON}`)
+  // python-build-standalone layout: python.exe and Lib\ at the top on Windows;
+  // bin/python3.12 and lib/ elsewhere.
+  const windows = process.platform === 'win32'
+  const python = windows ? path.join(target, 'python.exe') : path.join(target, 'bin', `python${PYTHON}`)
+  const lib = path.join(target, windows ? 'Lib' : 'lib')
 
   // 2. The daemon's locked runtime dependencies (hash-checked), then the daemon itself.
   const requirements = path.join(tmp, 'requirements.txt')
@@ -50,7 +55,7 @@ try {
   // rewrites the standard library's own timestamp-checked .pyc files, which packaging
   // would otherwise make look stale (and which Python would then rewrite inside the
   // bundle if run without PYTHONDONTWRITEBYTECODE, breaking its signature).
-  run(python, ['-m', 'compileall', '-f', '-q', '-j', '0', '--invalidation-mode', 'unchecked-hash', path.join(target, 'lib')])
+  run(python, ['-m', 'compileall', '-f', '-q', '-j', '0', '--invalidation-mode', 'unchecked-hash', lib])
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true })
 }

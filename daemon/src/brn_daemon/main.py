@@ -48,7 +48,7 @@ from brn_daemon.plugins import EventBus, EventNames, PluginOrchestrator
 from brn_daemon.providers import make_embed_client
 from brn_daemon.purge import purge_old_captures, sweep_orphaned_screenshots
 from brn_daemon.repository import device_id_for_token, plugin_env_keys, touch_device
-from brn_daemon.user_data import wipe_brn_home
+from brn_daemon.user_data import finish_pending_wipe, wipe_brn_home
 
 
 class JsonFormatter(logging.Formatter):
@@ -112,6 +112,7 @@ def _load_screenshot_key() -> bytes | None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     ctx: AppContext = app.state.context
+    finish_pending_wipe()
     await init_db()
 
     # Migrate plugin secrets from legacy "2brn" keychain service to "2brn-plugins"

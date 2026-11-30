@@ -8,8 +8,14 @@ on:
 
 jobs:
   daemon:
-    name: Daemon — lint, typecheck, test
-    runs-on: ubuntu-latest
+    name: Daemon — lint, typecheck, test (${{ matrix.os }})
+    # Every OS 2brn ships (or will ship) on, so platform-specific breakage shows up
+    # here rather than in a release build (#186).
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
 
     steps:
       - uses: actions/checkout@v7
@@ -36,8 +42,12 @@ jobs:
         run: uv run --extra dev pytest tests/ -q --timeout=30 --cov=brn_daemon --cov-fail-under=60 --cov-report=term-missing
 
   ui:
-    name: UI — typecheck & build
-    runs-on: ubuntu-latest
+    name: UI — typecheck & build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
     env:
       # We only type-check and bundle here; no need to download the Electron binary.
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"

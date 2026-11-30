@@ -25,4 +25,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   relaunchApp: () => ipcRenderer.invoke('relaunch-app'),
   detectLocalAI: () => ipcRenderer.invoke('detect-local-ai'),
   ollamaPull: (model: string) => ipcRenderer.invoke('ollama-pull', model),
+  onOllamaPullProgress: (callback: (progress: { model: string; status: string; percent: number | null }) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, progress: { model: string; status: string; percent: number | null }) => callback(progress)
+    ipcRenderer.on('ollama-pull-progress', handler)
+    return () => ipcRenderer.removeListener('ollama-pull-progress', handler)
+  },
 })

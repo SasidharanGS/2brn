@@ -21,6 +21,7 @@ export default function LocalAiPanel({ saving, onSave }: {
 }) {
   const [detected, setDetected] = useState<Detected | null>(null)
   const [pulling, setPulling] = useState<string | null>(null)
+  const [percent, setPercent] = useState<number | null>(null)
   const [pullError, setPullError] = useState('')
 
   const detect = useCallback(() => {
@@ -33,8 +34,11 @@ export default function LocalAiPanel({ saving, onSave }: {
 
   const pull = async (model: string) => {
     setPulling(model)
+    setPercent(null)
     setPullError('')
+    const stop = window.electronAPI.onOllamaPullProgress(p => { if (p.model === model) setPercent(p.percent) })
     const result = await window.electronAPI.ollamaPull(model).catch(() => ({ ok: false, error: 'Download failed.' }))
+    stop()
     setPulling(null)
     if (!result.ok) setPullError(result.error ?? 'Download failed.')
     detect()
@@ -92,7 +96,7 @@ export default function LocalAiPanel({ saving, onSave }: {
                 ? <Badge tone="ok">Downloaded</Badge>
                 : (
                   <Button onClick={() => { void pull(model.name) }} disabled={pulling !== null}>
-                    {pulling === model.name ? 'Downloading…' : 'Download'}
+                    {pulling === model.name ? (percent === null ? 'Downloading…' : `Downloading… ${percent}%`) : 'Download'}
                   </Button>
                 )}
             </div>

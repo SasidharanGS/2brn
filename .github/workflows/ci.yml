@@ -8,7 +8,7 @@ on:
 
 jobs:
   daemon:
-    name: Daemon — lint, typecheck, test (${{ matrix.os }})
+    name: Daemon (${{ matrix.os }})
     # Every OS 2brn ships (or will ship) on, so platform-specific breakage shows up
     # here rather than in a release build (#186).
     strategy:
@@ -42,7 +42,7 @@ jobs:
         run: uv run --extra dev pytest tests/ -q --timeout=30 --cov=brn_daemon --cov-fail-under=60 --cov-report=term-missing
 
   ui:
-    name: UI — typecheck & build (${{ matrix.os }})
+    name: UI (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
@@ -86,3 +86,21 @@ jobs:
       - name: Build
         run: pnpm build
         working-directory: ui
+
+  # Branch protection requires these two check names. Each passes only if its job
+  # passed on every OS, so the required checks keep their names as the matrix grows.
+  daemon-all:
+    name: Daemon — lint, typecheck, test
+    needs: daemon
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.daemon.result }}" = success
+
+  ui-all:
+    name: UI — typecheck & build
+    needs: ui
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.ui.result }}" = success

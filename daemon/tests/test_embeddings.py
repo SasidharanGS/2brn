@@ -106,3 +106,22 @@ async def test_chroma_store_query_works_after_restart(tmp_home):
     results = await store2.query(embedding=[0.1] * 384, n_results=5)
     assert results["ids"][0], "query after restart must return persisted docs"
     assert results["ids"][0][0] == "act-1"
+
+
+async def test_embed_activity_reports_whether_it_embedded(tmp_home):
+    from unittest.mock import AsyncMock, MagicMock
+
+    from brn_daemon.db import init_db
+    from brn_daemon.embeddings import EmbeddingService
+
+    await init_db()
+    failing = MagicMock()
+    failing.embed = AsyncMock(side_effect=RuntimeError("401 Unauthorized"))
+    store = MagicMock()
+    store.add = AsyncMock()
+    assert await EmbeddingService(failing, store).embed_activity(1, "s", {}) is False
+    assert await EmbeddingService(failing, None).embed_activity(1, "s", {}) is False
+
+    working = MagicMock()
+    working.embed = AsyncMock(return_value=[0.1, 0.2])
+    assert await EmbeddingService(working, store).embed_activity(1, "s", {}) is True

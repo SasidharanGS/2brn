@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Section, SettingRow, Button } from '../../ui-kit'
+import UpdateCheck from './UpdateCheck'
 
 // Settings → "About & support": the app version plus the same two actions as the
 // Help menu. 2brn never sends diagnostics on its own — they go to the clipboard
@@ -24,6 +25,7 @@ export default function AboutSupport() {
           {version ?? '—'}
         </span>
       </SettingRow>
+      <UpdateCheck />
       <SettingRow
         label="Copy diagnostics"
         hint="Copies the app version, OS, daemon status and recent logs to the clipboard — with no screen content, window titles, keys or tokens. Nothing is sent."

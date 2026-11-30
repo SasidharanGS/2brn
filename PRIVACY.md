@@ -48,7 +48,10 @@ readable text (videos, images) are described from the app name and window title 
 - no telemetry, usage analytics or crash reporting
 - the libraries 2brn uses are configured not to phone home: ChromaDB's telemetry is
   off, and LiteLLM uses its built-in model list instead of downloading one
-- the app doesn't check for updates on its own
+- the app checks for updates only when you click **Check for updates** (Settings →
+  About & support, or the Help menu), or at launch if you turn that on (off by default).
+  That asks GitHub for the latest release, which shares your IP address with GitHub,
+  and sends nothing else
 
 ## Things you control
 

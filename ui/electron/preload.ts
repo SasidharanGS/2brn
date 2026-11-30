@@ -15,6 +15,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getAppVersion: () => ipcRenderer.invoke('get-app-version'),
   copyDiagnostics: () => ipcRenderer.invoke('copy-diagnostics'),
   reportBug: () => ipcRenderer.invoke('report-bug'),
+  checkForUpdates: () => ipcRenderer.invoke('check-for-updates'),
+  openRelease: (url: string) => ipcRenderer.invoke('open-release', url),
   getLaunchAtLogin: () => ipcRenderer.invoke('get-launch-at-login'),
   setLaunchAtLogin: (enabled: boolean) => ipcRenderer.invoke('set-launch-at-login', enabled),
   exportData: (includeScreenshots: boolean) => ipcRenderer.invoke('export-data', includeScreenshots),

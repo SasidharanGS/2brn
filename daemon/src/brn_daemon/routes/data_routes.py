@@ -13,10 +13,7 @@ daemon to shut down. The data directory itself is wiped in ``main.lifespan``
 once every service has stopped, and the supervisor (the Electron app or the
 launchd agent) restarts the daemon into a fresh, first-run state.
 """
-import asyncio
-import os
 import shutil
-import signal
 import tempfile
 from datetime import date
 from pathlib import Path
@@ -30,6 +27,7 @@ from brn_daemon import repository
 from brn_daemon.config import delete_all_keychain_entries
 from brn_daemon.context import AppContext, get_context
 from brn_daemon.db import get_brn_home
+from brn_daemon.shutdown import request_shutdown
 from brn_daemon.user_data import build_export_zip, is_safe_to_wipe, mark_wipe_pending
 
 router = APIRouter()
@@ -60,11 +58,6 @@ async def export_data(screenshots: bool = False, ctx: AppContext = Depends(get_c
     )
 
 
-def _request_shutdown() -> None:
-    """SIGTERM ourselves shortly after the response is sent (uvicorn shuts down gracefully)."""
-    asyncio.get_running_loop().call_later(0.5, os.kill, os.getpid(), signal.SIGTERM)
-
-
 @router.post("/data/delete-all")
 async def delete_all_data(body: DeleteAllRequest, ctx: AppContext = Depends(get_context)):
     """Remove every 2brn keychain entry and all data under ``~/.2brn``. Irreversible."""
@@ -83,5 +76,5 @@ async def delete_all_data(body: DeleteAllRequest, ctx: AppContext = Depends(get_
     # Recorded on disk first, so the wipe still happens if shutdown is interrupted.
     mark_wipe_pending()
     ctx.wipe_on_shutdown = True
-    _request_shutdown()
+    request_shutdown()
     return {"ok": True}

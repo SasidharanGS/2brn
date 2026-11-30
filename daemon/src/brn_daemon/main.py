@@ -5,7 +5,7 @@ import os as _os
 import secrets
 import time
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from datetime import date as dt_date
 from pathlib import Path
 
@@ -173,11 +173,7 @@ async def lifespan(app: FastAPI):
         id="blog_job",
         args=[blog_gen, event_bus],
     )
-    scheduler.add_job(
-        _purge_job,
-        "cron", hour=2, minute=0, id="purge_daily",
-        args=[ctx],
-    )
+    schedule_purge(scheduler, ctx)
     scheduler.add_job(
         _reset_capture_count_job,
         "cron", hour=0, minute=0, id="reset_capture_count",
@@ -315,6 +311,22 @@ async def _startup_backfill_blog(
             return
     logger.info("Startup backfill: blog missed for %s — running now", today)
     await _blog_job(blog_gen, event_bus, target_date=today)
+
+
+PURGE_STARTUP_DELAY = timedelta(minutes=1)
+
+
+def schedule_purge(scheduler: AsyncIOScheduler, ctx: AppContext) -> None:
+    """Delete captures past the retention period daily at 02:00, and shortly after
+    start-up. A laptop is often asleep at 02:00, so a missed run never expires: it
+    runs as soon as the machine wakes (PRIVACY.md promises old captures are deleted)."""
+    scheduler.add_job(
+        _purge_job,
+        "cron", hour=2, minute=0, id="purge_daily",
+        args=[ctx],
+        misfire_grace_time=None,
+        next_run_time=datetime.now().astimezone() + PURGE_STARTUP_DELAY,
+    )
 
 
 async def _purge_job(ctx: AppContext) -> None:

@@ -74,7 +74,10 @@ function getDaemonCwd(): string {
 
 /** The packaged app's self-contained Python (see scripts/bundle-daemon.mjs). */
 function bundledPython(): string | null {
-  return resolveReal(path.join(process.resourcesPath, 'python', 'bin', 'python3.12'))
+  const python = process.platform === 'win32'
+    ? path.join(process.resourcesPath, 'python', 'python.exe')
+    : path.join(process.resourcesPath, 'python', 'bin', 'python3.12')
+  return resolveReal(python)
 }
 
 function buildPythonPath(daemonCwd: string): string {

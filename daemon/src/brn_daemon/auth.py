@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import secrets
 
 from brn_daemon.db import get_brn_home
@@ -25,6 +26,44 @@ TOKEN_FILENAME = "api_token"
 # Paths reachable without a token: the liveness probe used by the Electron main
 # process (and the launchd auto-start check). It exposes only capture status.
 PUBLIC_PATHS = frozenset({"/status"})
+
+# What a paired phone may do with its device token: exactly the calls the 2brn phone
+# app makes (src/api/client.ts in 2brn-mobile). Everything else needs this computer
+# and the master token, so a new route stays desktop-only until it's added here.
+_DATE = r"[^/]+"
+_ID = r"\d+"
+DEVICE_ROUTES: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
+    (method, re.compile(path))
+    for method, path in (
+        ("GET", "/status"),
+        ("GET", "/connection-info"),
+        ("GET", "/activities"),
+        ("PATCH", rf"/activities/{_ID}/override"),
+        ("GET", "/captures"),
+        ("GET", rf"/journal/{_DATE}"),
+        ("PUT", rf"/journal/{_DATE}"),
+        ("POST", rf"/journal/{_DATE}/generate"),
+        ("GET", rf"/blog/{_DATE}"),
+        ("PUT", rf"/blog/{_DATE}"),
+        ("POST", rf"/blog/{_DATE}/generate"),
+        ("GET", "/insights/summary"),
+        ("GET", "/settings"),
+        ("POST", "/settings/paused"),
+        ("GET", "/instructions"),
+        ("POST", "/instructions"),
+        ("PUT", rf"/instructions/{_ID}"),
+        ("DELETE", rf"/instructions/{_ID}"),
+        ("POST", "/ingest/note"),
+        ("GET", "/ingest/notes"),
+        ("DELETE", rf"/ingest/notes/{_ID}"),
+        ("POST", "/chat"),
+    )
+)
+
+
+def device_may_call(method: str, path: str) -> bool:
+    """Whether a device (phone) token may make this request."""
+    return any(m == method and pattern.fullmatch(path) for m, pattern in DEVICE_ROUTES)
 
 
 def _token_path():

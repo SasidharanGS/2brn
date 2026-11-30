@@ -1,21 +1,39 @@
 import { useEffect } from 'react'
-import { Routes, Route, useLocation } from 'react-router-dom'
+import { Routes, Route, useLocation, useNavigate } from 'react-router-dom'
 import ErrorBoundary from './components/shared/ErrorBoundary'
 import { DateProvider } from './context/DateContext'
 import { useTheme } from './theme/ThemeContext'
 import { KitProvider } from './ui-kit'
 import { getScreen, getShell } from './theme/registry'
 import { ROUTES } from './theme/routes'
+import { useFirstRun } from './hooks/useFirstRun'
+import Setup from './screens/Setup'
 
 export default function App() {
   const location = useLocation()
+  const navigate = useNavigate()
   const { skin } = useTheme()
+  const firstRun = useFirstRun()
 
   useEffect(() => {
     window.electronAPI.getPlatform().then(platform => {
       document.documentElement.classList.toggle('macos', platform === 'darwin')
     })
   }, [])
+
+  // The wizard lives at /setup (full window, no app chrome) so it stays up
+  // until finished even once a provider is saved part-way through.
+  useEffect(() => {
+    if (firstRun.needed) navigate('/setup', { replace: true })
+  }, [firstRun.needed, navigate])
+
+  if (location.pathname === '/setup') {
+    return (
+      <KitProvider skin={skin}>
+        <Setup onDone={() => { firstRun.finish(); navigate('/', { replace: true }) }} />
+      </KitProvider>
+    )
+  }
 
   const calendarApplies =
     ROUTES.find(r => r.to === location.pathname || (r.end && location.pathname === '/'))?.hasCalendar ?? false

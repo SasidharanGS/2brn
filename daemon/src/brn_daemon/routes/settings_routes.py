@@ -3,6 +3,9 @@ import logging
 from typing import Annotated
 
 import aiosqlite
+import httpx
+import litellm
+import openai
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
@@ -31,6 +34,8 @@ from brn_daemon.encryption import (
     re_encrypt_all_screenshots,
     verify_password,
 )
+from brn_daemon.llm import make_chat_kwargs
+from brn_daemon.providers import make_embed_client
 from brn_daemon.repository import mark_captures_decrypted, mark_captures_encrypted
 from brn_daemon.services import rebuild_ai_clients
 
@@ -234,6 +239,74 @@ async def update_settings(body: SettingsUpdateRequest, ctx: AppContext = Depends
     if body.chat_provider is not None or body.embed_provider is not None:
         await rebuild_ai_clients(ctx)
     return {"ok": True}
+
+
+class ProviderCheck(BaseModel):
+    ok: bool
+    error: str | None = None
+
+
+class ProviderTestResponse(BaseModel):
+    chat: ProviderCheck
+    embed: ProviderCheck
+
+
+def _plain_error(exc: Exception, base_url: str, model: str) -> str:
+    """A provider failure as one sentence a non-technical user can act on."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        status = exc.response.status_code
+    else:
+        status = getattr(exc, "status_code", None)
+    if status in (401, 403):
+        return "The API key was rejected. Check that it is correct and still active."
+    if status == 404:
+        return (f'The model "{model}" was not found. Check its name '
+                "(and, for a local app, that the model is downloaded).")
+    if status == 429:
+        return "The provider turned the request away: too many requests, or no credit left."
+    if isinstance(exc, openai.APIConnectionError | httpx.TransportError):
+        return (f"Couldn't connect to {base_url or 'the provider'}. "
+                "Check the address, and that the app is running.")
+    return f"The provider returned an error: {exc}"[:300]
+
+
+async def _check_chat() -> ProviderCheck:
+    cp = load_config().chat_provider
+    if not cp.model:
+        return ProviderCheck(ok=False, error="No chat model is set up yet.")
+    kwargs = make_chat_kwargs(cp.type, cp.base_url, get_chat_api_key() or "", cp.model,
+                              cp.extra_headers)
+    try:
+        await litellm.acompletion(
+            **kwargs, messages=[{"role": "user", "content": "Reply with the word OK."}], timeout=60,
+        )
+    except Exception as exc:  # litellm's exception types vary by provider
+        logger.warning("Chat provider test failed: %s", exc)
+        return ProviderCheck(ok=False, error=_plain_error(exc, cp.base_url, cp.model))
+    return ProviderCheck(ok=True)
+
+
+async def _check_embed() -> ProviderCheck:
+    ep = load_config().embed_provider
+    if not ep.model:
+        return ProviderCheck(ok=False, error="No embedding model is set up yet.")
+    client = make_embed_client()
+    try:
+        await client.embed("2brn connection test")
+    except Exception as exc:  # httpx, openai, or a malformed-response error
+        logger.warning("Embed provider test failed: %s", exc)
+        return ProviderCheck(ok=False, error=_plain_error(exc, ep.base_url, ep.model))
+    finally:
+        await client.aclose()
+    return ProviderCheck(ok=True)
+
+
+@router.post("/settings/test-providers", response_model=ProviderTestResponse)
+async def test_providers():
+    """One tiny chat completion and one embedding with the saved providers (the
+    setup wizard's "Test connection"). Failures come back as plain sentences."""
+    chat, embed = await asyncio.gather(_check_chat(), _check_embed())
+    return ProviderTestResponse(chat=chat, embed=embed)
 
 
 @router.post("/settings/paused")

@@ -1,0 +1,290 @@
+import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest'
+import { act, render, renderHook, screen, fireEvent, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
+import { KitProvider } from '../../ui-kit'
+import type { Skin } from '../../theme/ThemeContext'
+import Setup from '../Setup'
+import { useFirstRun } from '../../hooks/useFirstRun'
+
+vi.mock('../../api/client', () => ({
+  api: {
+    getSettings: vi.fn(),
+    getExclusions: vi.fn().mockResolvedValue([]),
+    getConnectionInfo: vi.fn(),
+    updateSettings: vi.fn(),
+    testProviders: vi.fn(),
+  },
+}))
+
+import { api } from '../../api/client'
+
+const unconfigured = {
+  paused: false, purge_months: 3, has_chat_key: false, has_embed_key: false,
+  screenshot_encryption_enabled: false,
+  chat_provider: { type: 'openai_compatible', base_url: '', model: '' },
+  embed_provider: { type: 'custom', base_url: '', model: '' },
+  capture_interval_seconds: 60, change_cooldown_seconds: 5, max_idle_tick_seconds: 16, similarity_threshold: 0.95,
+  joplin_enabled: false, joplin_db_path: '', lan_access: false,
+}
+
+type Bridge = {
+  platform: string
+  screen: string | null
+  detected: { ollama: string[] | null; lmstudio: string[] | null }
+}
+
+function mockBridge({ platform, screen: screenAccess, detected }: Bridge) {
+  const bridge = {
+    getPlatform: vi.fn(() => Promise.resolve(platform)),
+    getScreenAccess: vi.fn(() => Promise.resolve(screenAccess)),
+    openScreenSettings: vi.fn(() => Promise.resolve()),
+    relaunchApp: vi.fn(() => Promise.resolve()),
+    detectLocalAI: vi.fn(() => Promise.resolve(detected)),
+    ollamaPull: vi.fn(() => Promise.resolve({ ok: true })),
+    getLaunchAtLogin: vi.fn(() => Promise.resolve(false)),
+    setLaunchAtLogin: vi.fn((v: boolean) => Promise.resolve(v)),
+    isDaemonOwned: vi.fn(() => Promise.resolve(true)),
+  }
+  ;(globalThis as unknown as { window: Window }).window.electronAPI = bridge as unknown as Window['electronAPI']
+  return bridge
+}
+
+function wrapper(skin: Skin = 'modern') {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  return ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={qc}><KitProvider skin={skin}>{children}</KitProvider></QueryClientProvider>
+  )
+}
+
+function renderSetup(skin: Skin = 'modern') {
+  const onDone = vi.fn()
+  render(<Setup onDone={onDone} />, { wrapper: wrapper(skin) })
+  return onDone
+}
+
+/** Click through to the AI step (macOS: welcome → screen → ai). */
+async function goToAiStep() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Get started' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Next' }))
+  await screen.findByText('Choose the AI 2brn uses')
+}
+
+const mac: Bridge = { platform: 'darwin', screen: 'denied', detected: { ollama: null, lmstudio: null } }
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  localStorage.clear()
+  ;(api.getSettings as Mock).mockResolvedValue(unconfigured)
+  ;(api.getConnectionInfo as Mock).mockResolvedValue({ hostname: 'h', port: 7842, lan_access: false, lan_configured: false, lan_urls: [] })
+  ;(api.updateSettings as Mock).mockResolvedValue({ ok: true })
+})
+
+describe('Setup wizard', () => {
+  it.each<Skin>(['modern', 'minimal'])('opens on the welcome step with the responsible-use note in %s skin', async skin => {
+    mockBridge(mac)
+    renderSetup(skin)
+    expect(await screen.findByText('Welcome to 2brn')).toBeInTheDocument()
+    expect(screen.getByText(/check your employer’s policy/)).toBeInTheDocument()
+    expect(await screen.findByText(/step 1 of 5/)).toBeInTheDocument()
+  })
+
+  it('walks forward and back through the steps', async () => {
+    mockBridge(mac)
+    renderSetup()
+    fireEvent.click(await screen.findByRole('button', { name: 'Get started' }))
+    expect(await screen.findByText('Let 2brn see your screen')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(await screen.findByText('Choose the AI 2brn uses')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    expect(await screen.findByText('Let 2brn see your screen')).toBeInTheDocument()
+  })
+
+  it('shows the live Screen Recording state and opens System Settings', async () => {
+    const bridge = mockBridge({ ...mac, screen: 'granted' })
+    renderSetup()
+    fireEvent.click(await screen.findByRole('button', { name: 'Get started' }))
+    expect(await screen.findByText('Allowed')).toBeInTheDocument()
+
+    bridge.getScreenAccess.mockResolvedValue('denied')
+    expect(await screen.findByText('Not allowed yet', {}, { timeout: 4000 })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Open System Settings' }))
+    expect(bridge.openScreenSettings).toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Relaunch 2brn' }))
+    expect(bridge.relaunchApp).toHaveBeenCalled()
+  })
+
+  it('skips the Screen Recording step off macOS', async () => {
+    mockBridge({ ...mac, platform: 'linux' })
+    renderSetup()
+    expect(await screen.findByText(/step 1 of 4/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Get started' }))
+    expect(await screen.findByText('Choose the AI 2brn uses')).toBeInTheDocument()
+  })
+
+  it('can be skipped from any step', async () => {
+    mockBridge(mac)
+    const onDone = renderSetup()
+    fireEvent.click(await screen.findByRole('button', { name: 'Skip setup' }))
+    expect(onDone).toHaveBeenCalledTimes(1)
+  })
+
+  it('the AI step can be left for later', async () => {
+    mockBridge(mac)
+    renderSetup()
+    await goToAiStep()
+    fireEvent.click(screen.getByRole('button', { name: 'Set this up later' }))
+    expect(await screen.findByText('Start 2brn when you log in')).toBeInTheDocument()
+    expect(api.updateSettings).not.toHaveBeenCalled()
+  })
+
+  it('Easiest: shows the data-flow notice before saving an OpenAI key', async () => {
+    mockBridge(mac)
+    renderSetup()
+    await goToAiStep()
+    fireEvent.click(screen.getByRole('button', { name: /Easiest/ }))
+    fireEvent.change(screen.getByPlaceholderText('sk-…'), { target: { value: ' sk-test ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+
+    expect(await screen.findByText(/what goes to OpenAI/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /privacy notice/ })).toHaveAttribute(
+      'href', 'https://github.com/SasidharanGS/2brn/blob/main/PRIVACY.md')
+    expect(api.updateSettings).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'I understand — save' }))
+    await waitFor(() => expect(api.updateSettings).toHaveBeenCalledTimes(1))
+    const body = (api.updateSettings as Mock).mock.calls[0][0]
+    expect(body).toEqual({
+      chat_provider: { type: 'openai', base_url: 'https://api.openai.com/v1', model: 'gpt-6-luna', api_key: 'sk-test' },
+      embed_provider: { type: 'openai', base_url: 'https://api.openai.com/v1', model: 'text-embedding-3-small', api_key: 'sk-test' },
+    })
+    // Saving moves on to the next step.
+    expect(await screen.findByText('Start 2brn when you log in')).toBeInTheDocument()
+  })
+
+  it('Easiest: going back from the notice saves nothing', async () => {
+    mockBridge(mac)
+    renderSetup()
+    await goToAiStep()
+    fireEvent.click(screen.getByRole('button', { name: /Easiest/ }))
+    fireEvent.change(screen.getByPlaceholderText('sk-…'), { target: { value: 'sk-test' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Go back' }))
+    expect(screen.queryByText(/what goes to OpenAI/)).not.toBeInTheDocument()
+    expect(api.updateSettings).not.toHaveBeenCalled()
+  })
+
+  it('Private & free: guides installing Ollama when nothing is running', async () => {
+    const bridge = mockBridge(mac)
+    renderSetup()
+    await goToAiStep()
+    fireEvent.click(screen.getByRole('button', { name: /Private & free/ }))
+    expect(await screen.findByRole('link', { name: 'ollama.com' })).toHaveAttribute('href', 'https://ollama.com/download')
+    expect(screen.getByText(/reasonably powerful/, { selector: '.k-notice' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
+    await waitFor(() => expect(bridge.detectLocalAI).toHaveBeenCalledTimes(2))
+  })
+
+  it('Private & free: downloads a missing model, then saves Ollama without a cloud notice', async () => {
+    const bridge = mockBridge({ ...mac, detected: { ollama: ['llama3.2:latest'], lmstudio: null } })
+    renderSetup()
+    await goToAiStep()
+    fireEvent.click(screen.getByRole('button', { name: /Private & free/ }))
+    expect(await screen.findByText('Ollama is running')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Use Ollama' })).toBeDisabled()
+
+    bridge.detectLocalAI.mockResolvedValue({ ollama: ['llama3.2:latest', 'nomic-embed-text:latest'], lmstudio: null })
+    fireEvent.click(screen.getByRole('button', { name: 'Download' }))
+    await waitFor(() => expect(bridge.ollamaPull).toHaveBeenCalledWith('nomic-embed-text'))
+    const use = await screen.findByRole('button', { name: 'Use Ollama' })
+    await waitFor(() => expect(use).toBeEnabled())
+
+    fireEvent.click(use)
+    await waitFor(() => expect(api.updateSettings).toHaveBeenCalledWith({
+      chat_provider: { type: 'openai_compatible', base_url: 'http://localhost:11434/v1', model: 'llama3.2' },
+      embed_provider: { type: 'openai', base_url: 'http://localhost:11434/v1', model: 'nomic-embed-text' },
+    }))
+    expect(screen.queryByText(/what goes to/)).not.toBeInTheDocument()
+  })
+
+  it('Private & free: offers the models a running LM Studio serves', async () => {
+    mockBridge({ ...mac, detected: { ollama: null, lmstudio: ['qwen-chat', 'text-embedding-nomic'] } })
+    renderSetup()
+    await goToAiStep()
+    fireEvent.click(screen.getByRole('button', { name: /Private & free/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Use LM Studio' }))
+    await waitFor(() => expect(api.updateSettings).toHaveBeenCalledWith({
+      chat_provider: { type: 'openai_compatible', base_url: 'http://localhost:1234/v1', model: 'qwen-chat' },
+      embed_provider: { type: 'openai', base_url: 'http://localhost:1234/v1', model: 'text-embedding-nomic' },
+    }))
+  })
+
+  it('Advanced: a cloud address needs the notice; a local one saves directly', async () => {
+    mockBridge(mac)
+    renderSetup()
+    await goToAiStep()
+    fireEvent.click(screen.getByRole('button', { name: /Advanced/ }))
+    await screen.findByText('Chat Provider')
+    const chatUrl = document.getElementById('chat-url') as HTMLInputElement
+    const embedUrl = document.getElementById('embed-url') as HTMLInputElement
+    fireEvent.change(chatUrl, { target: { value: 'https://api.groq.com/openai/v1' } })
+    fireEvent.change(embedUrl, { target: { value: 'http://localhost:11434/v1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText(/what goes to api\.groq\.com/)).toBeInTheDocument()
+    expect(api.updateSettings).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go back' }))
+    fireEvent.change(chatUrl, { target: { value: 'http://127.0.0.1:8080/v1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(api.updateSettings).toHaveBeenCalledTimes(1))
+    expect((api.updateSettings as Mock).mock.calls[0][0].chat_provider.base_url).toBe('http://127.0.0.1:8080/v1')
+  })
+
+  it('tests the connection on the last step and finishes', async () => {
+    mockBridge({ ...mac, platform: 'linux' })
+    ;(api.testProviders as Mock).mockResolvedValue({
+      chat: { ok: true, error: null },
+      embed: { ok: false, error: 'The API key was rejected. Check that it is correct and still active.' },
+    })
+    const onDone = renderSetup()
+    fireEvent.click(await screen.findByRole('button', { name: 'Get started' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Set this up later' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Next' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Test connection' }))
+    expect(await screen.findByText(/API key was rejected/)).toBeInTheDocument()
+    expect(screen.getByText('Working')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Skip setup' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Finish' }))
+    expect(onDone).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('useFirstRun', () => {
+  it('is needed on a fresh install: no chat provider and setup not done', async () => {
+    const { result } = renderHook(() => useFirstRun(), { wrapper: wrapper() })
+    await waitFor(() => expect(result.current.needed).toBe(true))
+  })
+
+  it('is not needed once a chat provider is configured', async () => {
+    ;(api.getSettings as Mock).mockResolvedValue({ ...unconfigured, chat_provider: { type: 'ollama', base_url: '', model: 'llama3.2' } })
+    const { result } = renderHook(() => useFirstRun(), { wrapper: wrapper() })
+    await waitFor(() => expect(api.getSettings).toHaveBeenCalled())
+    await waitFor(() => expect(result.current.needed).toBe(false))
+  })
+
+  it('stays away after finishing or skipping, until localStorage is cleared', async () => {
+    const { result, unmount } = renderHook(() => useFirstRun(), { wrapper: wrapper() })
+    await waitFor(() => expect(result.current.needed).toBe(true))
+    act(() => result.current.finish())
+    await waitFor(() => expect(result.current.needed).toBe(false))
+    unmount()
+
+    const again = renderHook(() => useFirstRun(), { wrapper: wrapper() })
+    expect(again.result.current.needed).toBe(false)
+    again.unmount()
+
+    localStorage.clear() // what "Delete all my data" does
+    const fresh = renderHook(() => useFirstRun(), { wrapper: wrapper() })
+    await waitFor(() => expect(fresh.result.current.needed).toBe(true))
+  })
+})

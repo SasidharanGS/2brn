@@ -1,7 +1,7 @@
 import type {
   DaemonStatus, CaptureRecord, ActivityRecord, JournalEntry, BlogPost,
   InsightsSummary, InsightsPeriod, SessionsResponse,
-  AppSettings, SettingsUpdateRequest, AppExclusion, BackfillResponse, UserInstruction, LogLine, DebugStatus,
+  AppSettings, SettingsUpdateRequest, ProviderTestResult, AppExclusion, BackfillResponse, UserInstruction, LogLine, DebugStatus,
   Plugin, PluginRule, PluginTool, RuleExecution, PluginCreate, PluginUpdate, RuleCreate, RuleUpdate,
   DeviceRecord, CreatedDevice, ConnectionInfo,
 } from './types'
@@ -127,6 +127,7 @@ export const api = {
   getSettings: () => get<AppSettings>('/settings'),
   updateSettings: (body: SettingsUpdateRequest) => put('/settings', body),
   setPaused: (paused: boolean) => post(`/settings/paused?paused=${paused}`),
+  testProviders: () => post<ProviderTestResult>('/settings/test-providers'),
   backfillActivities: (include_sparse: boolean) =>
     post<BackfillResponse>('/activities/backfill', { include_sparse }),
   resyncChroma: () => post<{ ok: boolean; message: string }>('/settings/resync-chroma'),

@@ -20,4 +20,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getLaunchAtLogin: () => ipcRenderer.invoke('get-launch-at-login'),
   setLaunchAtLogin: (enabled: boolean) => ipcRenderer.invoke('set-launch-at-login', enabled),
   exportData: (includeScreenshots: boolean) => ipcRenderer.invoke('export-data', includeScreenshots),
+  getScreenAccess: () => ipcRenderer.invoke('get-screen-access'),
+  openScreenSettings: () => ipcRenderer.invoke('open-screen-settings'),
+  relaunchApp: () => ipcRenderer.invoke('relaunch-app'),
+  detectLocalAI: () => ipcRenderer.invoke('detect-local-ai'),
+  ollamaPull: (model: string) => ipcRenderer.invoke('ollama-pull', model),
 })

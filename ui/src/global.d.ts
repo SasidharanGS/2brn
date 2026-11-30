@@ -27,6 +27,15 @@ declare global {
       getLaunchAtLogin: () => Promise<boolean | null>
       setLaunchAtLogin: (enabled: boolean) => Promise<boolean | null>
       exportData: (includeScreenshots: boolean) => Promise<{ ok: boolean; canceled?: boolean; path?: string; error?: string }>
+      /** macOS Screen Recording status ('granted', 'denied', …); null off macOS. */
+      getScreenAccess: () => Promise<string | null>
+      openScreenSettings: () => Promise<void>
+      /** Stops the daemon this app started, then relaunches 2brn. */
+      relaunchApp: () => Promise<void>
+      /** Models served by a running Ollama / LM Studio; null when not running. */
+      detectLocalAI: () => Promise<{ ollama: string[] | null; lmstudio: string[] | null }>
+      /** Asks the local Ollama to download a model; resolves when done. */
+      ollamaPull: (model: string) => Promise<{ ok: boolean; error?: string }>
     }
   }
 }

@@ -6,6 +6,7 @@ import * as http from 'http'
 import * as os from 'os'
 import { installSupport } from './support'
 import { installTray } from './tray'
+import { installSetup } from './setup'
 import { pipeline } from 'stream/promises'
 
 const DAEMON_PORT = 7842
@@ -318,6 +319,18 @@ ipcMain.handle('set-launch-at-login', (_event, enabled: boolean) => {
   return app.getLoginItemSettings().openAtLogin
 })
 
+/** Stop the daemon this app spawned (no-op if it runs externally) and wait for it to exit. */
+function stopDaemon(): Promise<void> {
+  const owned = daemon
+  if (!owned) return Promise.resolve()
+  daemon = null
+  owned.removeAllListeners('exit')
+  return new Promise((resolve) => {
+    owned.once('exit', () => resolve())
+    owned.kill('SIGTERM')
+  })
+}
+
 ipcMain.handle('restart-daemon', () => {
   if (!daemon) return { ok: false, reason: 'not-owned' }
   daemon.removeAllListeners('exit')
@@ -383,6 +396,7 @@ app.whenReady().then(async () => {
   if (!isFirstInstance) return
   applyContentSecurityPolicy()
   installSupport({ host: DAEMON_HOST, port: DAEMON_PORT, readApiToken })
+  installSetup(stopDaemon)
   const alreadyRunning = await probeDaemon()
   if (alreadyRunning) {
     log('info', 'already running on port 7842 (launchd) — skipping spawn')

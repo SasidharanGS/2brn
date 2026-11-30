@@ -5,6 +5,7 @@ import * as path from 'path'
 import * as http from 'http'
 import * as os from 'os'
 import { installSupport } from './support'
+import { installTray } from './tray'
 import { pipeline } from 'stream/promises'
 
 const DAEMON_PORT = 7842
@@ -209,8 +210,8 @@ function pollDaemonHealth(): void {
   // only thing the main process needs from health is to refresh the auto-restart
   // budget so a daemon that's been healthy for a while gets a fresh 3 attempts if
   // it later crashes (see daemon.on('exit')).
+  // Runs whether or not the window is open: the app keeps capturing in the background.
   healthPollTimer = setInterval(() => {
-    if (!mainWindow || mainWindow.isDestroyed()) return
     const req = http.get(
       { hostname: DAEMON_HOST, port: DAEMON_PORT, path: '/status', timeout: 3000 },
       (res) => {
@@ -375,15 +376,7 @@ const isFirstInstance = app.requestSingleInstanceLock()
 if (!isFirstInstance) {
   app.quit()
 } else {
-  app.on('second-instance', () => {
-    if (!mainWindow || mainWindow.isDestroyed()) {
-      createWindow()
-      return
-    }
-    if (mainWindow.isMinimized()) mainWindow.restore()
-    mainWindow.show()
-    mainWindow.focus()
-  })
+  app.on('second-instance', () => showWindow())
 }
 
 app.whenReady().then(async () => {
@@ -397,6 +390,7 @@ app.whenReady().then(async () => {
     startDaemon()
   }
   createWindow()
+  installTray({ host: DAEMON_HOST, port: DAEMON_PORT, readApiToken, openWindow: showWindow })
   pollDaemonHealth()
 
   app.on('activate', () => {
@@ -404,10 +398,21 @@ app.whenReady().then(async () => {
   })
 })
 
-app.on('window-all-closed', () => {
-  if (healthPollTimer) clearInterval(healthPollTimer)
-  if (process.platform !== 'darwin') app.quit()
-})
+/** Bring the window forward, or reopen it if it was closed. */
+function showWindow(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow()
+    return
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.show()
+  mainWindow.focus()
+}
+
+// Closing the window doesn't quit: 2brn keeps capturing in the background, and the
+// menu-bar icon shows that and has Quit. (On every OS, not just macOS.) Handling the
+// event at all is what stops Electron's default quit on Windows/Linux.
+app.on('window-all-closed', () => { /* keep running */ })
 
 app.on('quit', () => {
   if (healthPollTimer) clearInterval(healthPollTimer)

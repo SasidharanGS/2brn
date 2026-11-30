@@ -14,6 +14,8 @@ you actually did. Your data stays on your machine.
 
 ## Features
 
+- ⏺️ **Always visible**: a menu-bar icon shows whether 2brn is recording and pauses it
+  (or for an hour) in one click; closing the window keeps 2brn running there
 - 📸 **Screen capture** — multi-monitor screenshots, on a heartbeat *and* on
   visual change (perceptual-hash dedup, change captures rate-limited per
   monitor so videos don't capture at tick rate), with active-app detection

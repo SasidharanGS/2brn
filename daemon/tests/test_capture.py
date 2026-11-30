@@ -72,6 +72,7 @@ def test_get_app_for_monitor_picks_largest_overlap():
     assert window_title == "Large Window"
 
 
+@pytest.mark.skipif(sys.platform != "darwin", reason="kCGWindow keys are macOS-only")
 def test_get_app_for_monitor_skips_negative_layers():
     """Windows with layer < 0 (desktop/Finder) must be skipped."""
     from brn_daemon.capture import get_app_for_monitor

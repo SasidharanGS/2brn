@@ -31,6 +31,7 @@ from brn_daemon.encryption import (
     encrypt_existing_screenshots,
     initialize_encryption,
     is_initialised,
+    is_locked,
     load_encryption_state,
     save_encryption_state,
     verify_password,
@@ -88,6 +89,7 @@ class SettingsResponse(BaseModel):
     paused: bool
     lan_access: bool
     screenshot_encryption_enabled: bool
+    screenshot_encryption_locked: bool  # on, but the key isn't loaded: capture is stopped
     joplin_enabled: bool
     joplin_db_path: str
     journal_schedule: ScheduleConfigIn
@@ -131,7 +133,7 @@ class ExclusionRequest(BaseModel):
 
 
 @router.get("/settings", response_model=SettingsResponse)
-async def get_settings(request: Request):
+async def get_settings(request: Request, ctx: AppContext = Depends(get_context)):
     cfg = await asyncio.get_event_loop().run_in_executor(None, load_config)
     cp = cfg.chat_provider
     ep = cfg.embed_provider
@@ -152,6 +154,7 @@ async def get_settings(request: Request):
         paused=cfg.paused,
         lan_access=cfg.lan_access,
         screenshot_encryption_enabled=is_initialised(),
+        screenshot_encryption_locked=is_locked(ctx.screenshot_key),
         joplin_enabled=cfg.joplin_enabled,
         joplin_db_path=cfg.joplin_db_path,
         journal_schedule=ScheduleConfigIn(hour=cfg.journal_schedule.hour, minute=cfg.journal_schedule.minute),
@@ -445,6 +448,10 @@ class ScreenshotPasswordDisable(BaseModel):
     decrypt_existing: bool = True
 
 
+class ScreenshotPasswordUnlock(BaseModel):
+    password: str
+
+
 @router.post("/settings/screenshot-password")
 async def set_screenshot_password_route(body: ScreenshotPasswordSet, ctx: AppContext = Depends(get_context)):
     """Initialise screenshot encryption. Generates a salt, derives the key, persists the
@@ -540,3 +547,19 @@ async def disable_screenshot_password_route(body: ScreenshotPasswordDisable, ctx
     ctx.screenshot_key = None
 
     return {"ok": True, "message": "Screenshot encryption disabled"}
+
+
+@router.post("/settings/screenshot-password/unlock")
+async def unlock_screenshot_password_route(body: ScreenshotPasswordUnlock, ctx: AppContext = Depends(get_context)):
+    """Load the key when the keychain had no (or the wrong) password, so capture resumes.
+    Saves the password to the keychain again so the next start unlocks by itself."""
+    key = verify_password(body.password)
+    if key is None:
+        raise HTTPException(401, "That isn't the screenshot password")
+    ctx.screenshot_key = key
+    try:
+        set_screenshot_password(body.password)
+    except RuntimeError:
+        logger.exception("Unlocked, but could not save the screenshot password to the keychain")
+        return {"ok": True, "message": "Unlocked. The password couldn't be saved to the keychain, so you'll be asked again after a restart."}
+    return {"ok": True, "message": "Unlocked. Capture has resumed."}

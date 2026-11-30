@@ -62,8 +62,11 @@ readable text (videos, images) are described from the app name and window title 
 - **Private browser windows** are skipped when the browser marks them in the window
   title. Firefox and Edge do this for every private window; Chrome, Brave and Safari
   only for a new, empty private tab. To be sure, add the browser to Excluded Apps.
-- **Screenshot encryption**: encrypt screenshots at rest with a password kept in the
-  Keychain (Settings → Screenshot Encryption).
+- **Screenshot encryption**: encrypt the screenshot images at rest with a password kept
+  in the Keychain (Settings → Screenshot Encryption). It covers the images only: the text
+  read from your screen, the AI's summaries and the search index are not encrypted. If
+  encryption is on but 2brn can't load the password, it captures nothing until you enter
+  it; it never falls back to unencrypted screenshots.
 - **Export my data**: a zip of your journals, blog posts and activities (Settings → Data).
 - **Delete all my data**: removes your captures, screenshots, everything the AI wrote,
   your settings and 2brn's Keychain entries (Settings → Data). See the README's *Uninstall* section to remove the app too.

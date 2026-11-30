@@ -1,14 +1,17 @@
+import { useNavigate } from 'react-router-dom'
 import { useTheme, type Skin } from '../theme/ThemeContext'
-import { useSettingsForm, CHAT_PROVIDER_OPTIONS, EMBED_PROVIDER_OPTIONS } from '../hooks/useSettingsForm'
+import { useSettingsForm } from '../hooks/useSettingsForm'
 import { Page, PageHeader, Section, Field, SettingRow, Input, Select, Switch, Button, QuietButton } from '../ui-kit'
 import AboutSupport from '../components/shared/AboutSupport'
 import LaunchAtLogin from '../components/shared/LaunchAtLogin'
 import DataSection from '../components/shared/DataSection'
+import ProviderFields from '../components/shared/ProviderFields'
 
 // Unified Settings — one component for both skins. All form state, mutations
 // and password validation live in useSettingsForm; the view is token-driven.
 export default function Settings() {
   const { skin, setSkin } = useTheme()
+  const navigate = useNavigate()
   const s = useSettingsForm()
   const { settings, exclusions, form, setField, tuning, setTuningField, saveMessage } = s
 
@@ -60,40 +63,19 @@ export default function Settings() {
           </div>
         </Section>
 
-        <Section title="Chat Provider">
-          <Field label="Provider">
-            <Select id="chat-type" options={CHAT_PROVIDER_OPTIONS} value={form.chatType} onChange={e => setField('chatType', e.target.value)} />
-          </Field>
-          <Field label="Base URL">
-            <Input id="chat-url" value={form.chatUrl} onChange={e => setField('chatUrl', e.target.value)} placeholder="e.g. http://localhost:11434/v1 (Ollama)" />
-          </Field>
-          <Field label="Model">
-            <Input id="chat-model" value={form.chatModel} onChange={e => setField('chatModel', e.target.value)} placeholder="e.g. gpt-4o / claude-sonnet-4-6" />
-          </Field>
-          <Field label="API Key" hint={settings.has_chat_key ? 'Stored in the OS keychain — never written to disk.' : 'Not set.'}>
-            <Input type="password" value={form.chatKey} onChange={e => setField('chatKey', e.target.value)} placeholder="Enter new key to update…" />
-          </Field>
+        <Section title="Setup">
+          <SettingRow label="Run setup again" hint="Walk through the screen-recording permission and choosing an AI provider again.">
+            <Button onClick={() => navigate('/setup')}>Run setup again</Button>
+          </SettingRow>
         </Section>
 
-        <Section title="Embed Provider">
-          <Field label="Format" hint="OpenAI covers most providers; custom is for gateways with a non-standard response shape.">
-            <Select id="embed-type" options={EMBED_PROVIDER_OPTIONS} value={form.embedType} onChange={e => setField('embedType', e.target.value)} />
-          </Field>
-          <Field label="Base URL">
-            <Input id="embed-url" value={form.embedUrl} onChange={e => setField('embedUrl', e.target.value)} placeholder="e.g. http://localhost:11434 (Ollama)" />
-          </Field>
-          <Field label="Model">
-            <Input id="embed-model" value={form.embedModel} onChange={e => setField('embedModel', e.target.value)} placeholder="e.g. text-embedding-3-large" />
-          </Field>
-          <Field label="API Key" hint={settings.has_embed_key ? 'Stored in the OS keychain.' : 'Not set.'}>
-            <Input type="password" value={form.embedKey} onChange={e => setField('embedKey', e.target.value)} placeholder="Enter new key to update…" />
-          </Field>
+        <ProviderFields form={form} setField={setField} hasChatKey={settings.has_chat_key} hasEmbedKey={settings.has_embed_key}>
           <div>
             <Button variant="primary" onClick={() => s.saveProviders.mutate()} disabled={s.saveProviders.isPending}>
               {s.saveProviders.isPending ? 'Saving…' : 'Save provider settings'}
             </Button>
           </div>
-        </Section>
+        </ProviderFields>
 
         <Section title="Excluded Apps">
           <p className="k-field-hint" style={{ marginTop: 0 }}>Apps listed here will never be captured — add password managers, banking apps, etc.</p>

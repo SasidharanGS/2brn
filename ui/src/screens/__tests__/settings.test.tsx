@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
 import { KitProvider } from '../../ui-kit'
 import { ThemeProvider } from '../../theme/ThemeContext'
 import type { Skin } from '../../theme/ThemeContext'
@@ -47,11 +48,13 @@ function renderSettings(skin: Skin) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
-      <ThemeProvider>
-        <KitProvider skin={skin}>
-          <Settings />
-        </KitProvider>
-      </ThemeProvider>
+      <MemoryRouter>
+        <ThemeProvider>
+          <KitProvider skin={skin}>
+            <Settings />
+          </KitProvider>
+        </ThemeProvider>
+      </MemoryRouter>
     </QueryClientProvider>,
   )
 }

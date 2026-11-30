@@ -192,6 +192,17 @@ export interface SettingsUpdateRequest {
   lan_access?: boolean
 }
 
+/** One provider's result from "Test connection"; `error` is a plain sentence. */
+export interface ProviderCheck {
+  ok: boolean
+  error: string | null
+}
+
+export interface ProviderTestResult {
+  chat: ProviderCheck
+  embed: ProviderCheck
+}
+
 export interface BackfillResponse {
   ok: boolean
   queued: number

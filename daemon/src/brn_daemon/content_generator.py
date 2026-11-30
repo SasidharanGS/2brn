@@ -44,7 +44,29 @@ async def fetch_day_summaries(date_str: str) -> list[str]:
             (lo, hi),
         )
         rows = await cur.fetchall()
-    return [r[0] for r in rows]
+    return condense_summaries([r[0] for r in rows])
+
+
+# A summary repeated within this many of the last kept ones is dropped. An unchanged
+# heartbeat capture clones its activity, summary and all, so a document left open
+# repeats every heartbeat, and with several monitors the repeats interleave.
+_REPEAT_WINDOW = 4
+# Most lines a journal or blog prompt gets, so a busy day still fits a small local
+# model's context window.
+MAX_SUMMARIES = 200
+
+
+def condense_summaries(summaries: list[str]) -> list[str]:
+    """The day's summaries without heartbeat repeats, sampled evenly across the day
+    (in order) if there are still more than ``MAX_SUMMARIES``."""
+    kept: list[str] = []
+    for summary in summaries:
+        if summary not in kept[-_REPEAT_WINDOW:]:
+            kept.append(summary)
+    if len(kept) <= MAX_SUMMARIES:
+        return kept
+    step = len(kept) / MAX_SUMMARIES
+    return [kept[int(i * step)] for i in range(MAX_SUMMARIES)]
 
 
 async def upsert_generated_content(

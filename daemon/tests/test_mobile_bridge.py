@@ -15,7 +15,10 @@ from brn_daemon.routes import connection_info
 
 
 @pytest.fixture
-async def client(tmp_home):
+async def client(tmp_home, monkeypatch):
+    # No real network lookups: resolving the machine's own hostname can block for
+    # half a minute where it doesn't resolve (as on macOS CI runners).
+    monkeypatch.setattr(connection_info, "_lan_ipv4_addresses", lambda: ["192.168.1.20"])
     await init_db()
     from brn_daemon.main import create_app
 

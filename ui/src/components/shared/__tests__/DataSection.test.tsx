@@ -71,7 +71,7 @@ describe('DataSection (Settings → Data)', () => {
     renderSection()
     fireEvent.change(screen.getByLabelText(/type DELETE to confirm/i), { target: { value: 'DELETE' } })
     fireEvent.click(screen.getByRole('button', { name: /delete all my data/i }))
-    expect(await screen.findByText(/2brn is restarting/i)).toBeInTheDocument()
+    expect(await screen.findByText(/Deleting your data/i)).toBeInTheDocument()
     expect(api.deleteAllData).toHaveBeenCalledWith('DELETE')
   })
 

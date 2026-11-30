@@ -1,12 +1,39 @@
 # 2brn — Second Brain
 
-A local-first personal productivity companion. It periodically captures your
-screen (and whenever the screen changes), runs OCR, uses an AI provider of your
-choice to infer what you were doing, and gives you a chat interface, an
-auto-written journal and blog, and productivity insights — all grounded in what
-you actually did. Your data stays on your machine.
+2brn quietly keeps track of what you work on, so you don't have to. It takes
+screenshots as you work, reads the text on them, and uses an AI of your choice to
+write you a **daily journal**, show **where your time went**, and answer questions
+like *"what was that article I read on Tuesday?"* Everything stays on your Mac.
+[What it stores, and what it sends](PRIVACY.md).
 
 ![2brn home](docs/screenshots/home--default--modern-dark.png)
+
+**[⬇ Download 2brn for Mac](https://github.com/SasidharanGS/2brn/releases/latest)**:
+Apple Silicon (M1 or newer). Windows and Linux are next (#186).
+
+## Download & install
+
+1. Download `2brn-<version>-arm64.dmg` from the
+   [latest release](https://github.com/SasidharanGS/2brn/releases/latest).
+2. Open it and drag **2brn** into **Applications**.
+3. Open 2brn. The first time, macOS says it can't verify the developer, because 2brn
+   isn't notarized by Apple yet. Go to **System Settings → Privacy & Security**,
+   scroll down, click **Open Anyway** next to the 2brn message, and confirm.
+4. A short setup guides you through the rest: allowing **Screen Recording**, and
+   picking an AI. Either a free one that runs on your Mac
+   ([Ollama](https://ollama.com/download)) or an API key (OpenAI and others).
+
+That's it. Nothing else to install, and no terminal. 2brn lives in your menu bar,
+where you can see that it's recording and pause it at any time.
+
+- **Updating:** Settings → About & support → **Check for updates** (2brn never checks
+  on its own unless you turn that on). Download the new DMG and replace the app in
+  Applications; your data is kept.
+- **Something wrong?** Help → **Copy diagnostics**, then **Report a bug**. Nothing is
+  sent automatically.
+- **Leaving?** Settings → Data → **Delete all my data**, then see [Uninstall](#uninstall).
+- **Using 2brn at work?** Check your employer's policy first. Your screen can include
+  other people's information.
 
 > **New here?** Open [`docs/guide/index.html`](docs/guide/index.html) in a browser for a
 > visual, layered tour of how 2brn works: capture pipeline, screens, AI features,
@@ -45,7 +72,7 @@ you actually did. Your data stays on your machine.
   journal, blog, and chat replies
 - 🔌 **Plugins (MCP)** — wire up outbound integrations (Joplin, Slack, Notion, …)
   as local MCP servers driven by plain-English rules — no code, no hardcoding
-- 📱 **Mobile companion** — opt-in LAN bridge: what you capture on a paired phone
+- 📱 **Mobile companion** *(coming soon: no public download yet)* — opt-in LAN bridge: what you capture on a paired phone
   flows into your second brain (retried if the desktop was asleep, never
   duplicated), and the phone can read your journal & insights on the go
 - 📓 **Joplin note embedding** *(optional)* — embeds your Joplin notes into the
@@ -58,7 +85,8 @@ you actually did. Your data stays on your machine.
   and system mode — see [`docs/theming.md`](docs/theming.md); the minimal skin's
   design handoff (tokens + prototype) is in
   [`docs/design-handoff/minimal-theme-v2/`](docs/design-handoff/minimal-theme-v2/)
-- 🖥️ **Cross-platform** — macOS, Windows, Linux via Electron + Python
+- 🖥️ **macOS (Apple Silicon)** today; the app is Electron + Python, and Windows and
+  Linux builds are the next focus (#186)
 
 ## Screenshots
 
@@ -71,7 +99,11 @@ you actually did. Your data stays on your machine.
 > [`docs/screenshots/`](docs/screenshots/) — open `index.html` for the gallery.
 > Regenerate it with `pnpm screenshots` from `ui/`.
 
-## Prerequisites
+## Building from source
+
+Only needed to develop 2brn. To just use it, [download the app](#download--install).
+
+### Prerequisites
 
 - **Python 3.12+** with [uv](https://docs.astral.sh/uv/) installed
 - **Node.js 20+** with [pnpm](https://pnpm.io/) installed
@@ -81,8 +113,6 @@ you actually did. Your data stays on your machine.
   - [LM Studio](https://lmstudio.ai/) (local) — `base_url: http://localhost:1234/v1`
   - [Groq](https://groq.com/), [Together AI](https://www.together.ai/), [Anthropic](https://anthropic.com/), or any other litellm-supported provider
   - Any OpenAI-compatible proxy or corporate gateway
-
-## Quick Start
 
 ### 1. Start the daemon
 
@@ -111,7 +141,7 @@ Provider** details. Your API key is stored in the OS keychain (never written to
 disk). Until a provider is configured, capture and OCR still run — inference,
 chat, journal and blog wait for a reachable provider and heal once one is set.
 
-### 4. Build and install the app (macOS, optional)
+### 4. Build the app (macOS)
 
 To run 2brn as a normal app instead of `pnpm electron:dev`:
 
@@ -215,6 +245,9 @@ dispatched directly at runtime. Plugin secrets live in the OS keychain, never in
 SQLite. See [`docs/integrations.md`](docs/integrations.md) for the full reference.
 
 ## Mobile companion
+
+> **Coming soon.** The Android companion app isn't published yet; this section
+> describes how pairing works once it is.
 
 The daemon binds loopback by default. Turning on **Settings → Network** (it saves
 `lan_access: true`) makes it listen on `0.0.0.0:7842` once the daemon restarts, so a

@@ -1,4 +1,6 @@
 """Tests for loopback API authentication (review finding F-SEC-1)."""
+import sys
+
 import pytest
 from httpx import ASGITransport, AsyncClient
 
@@ -12,7 +14,10 @@ def test_token_is_created_stable_and_0600(tmp_home):
     path = tmp_home / "api_token"
     assert path.exists()
     assert load_or_create_token() == token, "token must be stable across calls"
-    assert (path.stat().st_mode & 0o777) == 0o600
+    # Unix permission bits don't exist on Windows, where the file is protected by
+    # the user profile folder's own access rules instead.
+    if sys.platform != "win32":
+        assert (path.stat().st_mode & 0o777) == 0o600
 
 
 def test_env_token_overrides_file(tmp_home, monkeypatch):

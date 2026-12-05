@@ -203,6 +203,39 @@ class PwStreamEvents(ctypes.Structure):
                 ("trigger_done", ctypes.c_void_p)]
 
 
+# pw_core_get_registry / pw_registry_add_listener are inline: they call through the
+# method table of the object's `struct spa_interface`, so we do the same.
+class SpaInterface(ctypes.Structure):
+    _fields_ = [("type", ctypes.c_char_p), ("version", ctypes.c_uint32),
+                ("funcs", ctypes.c_void_p), ("data", ctypes.c_void_p)]
+
+
+GET_REGISTRY = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_size_t)
+ADD_LISTENER = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+                                ctypes.c_void_p)
+
+
+class PwCoreMethods(ctypes.Structure):
+    _fields_ = [("version", ctypes.c_uint32), ("add_listener", ctypes.c_void_p),
+                ("hello", ctypes.c_void_p), ("sync", ctypes.c_void_p), ("pong", ctypes.c_void_p),
+                ("error", ctypes.c_void_p), ("get_registry", GET_REGISTRY)]
+
+
+class PwRegistryMethods(ctypes.Structure):
+    _fields_ = [("version", ctypes.c_uint32), ("add_listener", ADD_LISTENER)]
+
+
+GLOBAL_CB = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32,
+                             ctypes.c_char_p, ctypes.c_uint32, ctypes.c_void_p)
+GLOBAL_REMOVE_CB = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_uint32)
+
+
+class PwRegistryEvents(ctypes.Structure):
+    _fields_ = [("version", ctypes.c_uint32), ("global_", GLOBAL_CB),
+                ("global_remove", GLOBAL_REMOVE_CB)]
+
+
+PW_VERSION_REGISTRY = 3
 STATE_NAMES = {-1: "error", 0: "unconnected", 1: "connecting", 2: "paused", 3: "streaming"}
 DIRECTION_INPUT = 0
 FLAG_AUTOCONNECT, FLAG_MAP_BUFFERS, FLAG_DONT_RECONNECT = 1 << 0, 1 << 2, 1 << 7
@@ -234,6 +267,7 @@ def _load_libpipewire() -> ctypes.CDLL:
         "pw_stream_queue_buffer": ([p, ctypes.POINTER(PwBuffer)], ctypes.c_int),
         "pw_stream_disconnect": ([p], ctypes.c_int),
         "pw_stream_destroy": ([p], None),
+        "pw_proxy_destroy": ([p], None),
     }
     for name, (args, res) in sigs.items():
         fn = getattr(lib, name)
@@ -269,6 +303,11 @@ class PipeWireReader:
         if new in (-1, 0):  # error, or the server removed our node (the source went away)
             name = f"ended: {name}" + (f" ({error.decode()})" if error else "")
         self._set_state(name)
+
+    def _on_global_remove(self, _data, global_id) -> None:
+        # A stream whose source vanished just sits "paused", so watch the node itself.
+        if global_id == self.node_id:
+            self._set_state("ended: source removed")
 
     def _on_param(self, _data, param_id, pod_ptr) -> None:
         if param_id != PARAM_FORMAT or not pod_ptr:
@@ -357,6 +396,7 @@ class PipeWireReader:
             hook = SpaHook()
             self._keep += [events, hook]
             pw.pw_stream_add_listener(self.stream, ctypes.byref(hook), ctypes.byref(events), None)
+            self._watch_registry()
             arr, bufs = _pod_array([enum_format_pod()])
             self._keep += [arr, bufs]
             flags = FLAG_AUTOCONNECT | FLAG_MAP_BUFFERS | FLAG_DONT_RECONNECT
@@ -366,9 +406,22 @@ class PipeWireReader:
         finally:
             pw.pw_thread_loop_unlock(self.loop)
 
+    def _watch_registry(self) -> None:
+        core = SpaInterface.from_address(self.core)
+        self.registry = PwCoreMethods.from_address(core.funcs).get_registry(
+            core.data, PW_VERSION_REGISTRY, 0)
+        reg = SpaInterface.from_address(self.registry)
+        events = PwRegistryEvents(version=0, global_=GLOBAL_CB(),
+                                  global_remove=GLOBAL_REMOVE_CB(self._on_global_remove))
+        hook = SpaHook()
+        self._keep += [events, hook]
+        PwRegistryMethods.from_address(reg.funcs).add_listener(
+            reg.data, ctypes.addressof(hook), ctypes.addressof(events), None)
+
     def stop(self) -> None:
         pw = self.pw
         pw.pw_thread_loop_lock(self.loop)
+        pw.pw_proxy_destroy(self.registry)
         pw.pw_stream_disconnect(self.stream)
         pw.pw_stream_destroy(self.stream)
         pw.pw_thread_loop_unlock(self.loop)
@@ -424,6 +477,8 @@ def helper_main(argv: list[str] | None = None) -> int:
                 if args.crash_after_frames and frames >= args.crash_after_frames:
                     ctypes.string_at(0)  # deliberate segfault
                 time.sleep(args.interval)
+        if stopping.is_set():
+            _send(out, b"STAT", 0, 0, b"ended: stopped")
     except BrokenPipeError:
         pass
     finally:
@@ -467,7 +522,7 @@ class PipeWireCapture:
         code = self.proc.wait()
         with self.cond:
             if not self.state.startswith("ended"):
-                self.state = f"crashed: helper exit code {code}"
+                self.state = f"crashed: helper exit code {code}" if code else "ended: helper exited"
             self.cond.notify_all()
 
     @property

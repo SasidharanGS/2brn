@@ -114,12 +114,14 @@ def _find_node(name: str, timeout: float = 15.0) -> int:
 class Producer:
     """GStreamer videotestsrc -> pipewiresink (mode=provide): a Video/Source node."""
 
-    def __init__(self, w, h, fmt="BGRx", framerate="10/1", pattern="smpte"):
+    def __init__(self, w, h, fmt="BGRx", framerate="10/1", crop=None):
         self.name = f"brn-test-{w}x{h}-{fmt}-{os.getpid()}-{time.monotonic_ns()}"
         caps = f"video/x-raw,format={fmt},width={w},height={h},framerate={framerate}"
+        # videocrop either copies or passes a crop region downstream (a padded stride).
+        cropper = ["videocrop", *[f"{k}={v}" for k, v in crop.items()], "!"] if crop else []
         self.proc = subprocess.Popen([
-            "gst-launch-1.0", "-q", "videotestsrc", f"pattern={pattern}", "is-live=true", "!",
-            caps, "!", "pipewiresink", "mode=provide",
+            "gst-launch-1.0", "-q", "videotestsrc", "pattern=smpte", "is-live=true", "!",
+            caps, "!", *cropper, "pipewiresink", "mode=provide",
             f"stream-properties=props,node.name={self.name},media.class=Video/Source",
         ])
         self.node_id = _find_node(self.name)
@@ -171,11 +173,15 @@ def _expect(color):
     return r, g, b
 
 
-def assert_smpte(w, h, rgb):
+def assert_smpte(w, h, rgb, source=None, left=0, top=0):
+    """Bars where videotestsrc drew them; `source`/`left`/`top` describe a crop of it."""
     assert len(rgb) == w * h * 3
-    for y in (int(h * 0.05), int(h * 0.33), int(h * 0.6)):
+    sw, sh = source or (w, h)
+    for sy in (int(sh * 0.05), int(sh * 0.33), int(sh * 0.6)):
         for i, color in enumerate(SMPTE):
-            x = int((i + 0.5) * w / 7)
+            x, y = int((i + 0.5) * sw / 7) - left, sy - top
+            if not (0 <= x < w and 0 <= y < h):
+                continue
             px = rgb[(y * w + x) * 3:(y * w + x) * 3 + 3]
             for value, on in zip(px, _expect(color)):
                 assert (value > HIGH) if on else (value < LOW), \
@@ -198,6 +204,21 @@ def test_frames_arrive_with_the_right_size_and_pixels(producers, captures, w, h,
     fw, fh, rgb = cap.frame
     assert (fw, fh) == (w, h)
     assert_smpte(fw, fh, rgb)
+    cap.close()  # SIGTERM: the helper shuts PipeWire down and says so
+    assert cap.state == "ended: stopped"
+    assert cap.proc.returncode == 0
+
+
+@needs_pipewire
+@pytest.mark.timeout(60)
+def test_cropped_source(producers, captures):
+    src = producers(1920, 1080, crop={"left": 101, "right": 60, "top": 21, "bottom": 30})
+    cap = captures(src.node_id, interval=0.2)
+    assert cap.wait_for(lambda: cap.frame is not None or cap.stopped, 30), cap.state
+    assert cap.frame is not None, cap.state
+    fw, fh, rgb = cap.frame
+    assert (fw, fh) == (1920 - 161, 1080 - 51)
+    assert_smpte(fw, fh, rgb, source=(1920, 1080), left=101, top=21)
 
 
 @needs_pipewire
@@ -232,7 +253,7 @@ def test_killing_the_producer_ends_the_stream_cleanly(producers, captures):
     assert cap.wait_for(lambda: cap.frame is not None, 30), cap.state
     src.kill()
     assert cap.wait_for(lambda: cap.stopped, 20), f"still {cap.state!r}"
-    assert cap.state.startswith("ended"), cap.state
+    assert cap.state == "ended: source removed", cap.state
     assert cap.proc.wait(10) == 0  # the helper shut PipeWire down and exited normally
 
 

@@ -425,25 +425,28 @@ async def _capture_loop(ctx: AppContext, cfg, inference_queue: InferenceQueue):
             if not kept:
                 continue
 
-            # ── Phase 1b: screenshot save — only for frames we keep ───────────
-            file_paths = await asyncio.gather(*[
-                save_screenshot_off_loop(
-                    loop, item.frame.image,
-                    key=ctx.screenshot_key,
-                    monitor_index=item.frame.monitor_index,
-                )
-                for item in kept
-            ])
-
-            # ── Phase 2: OCR — reused for unchanged heartbeats, else off-loop ─
-            ocr_results = await recorder.ocr_kept_frames(loop, kept)
-
-            # ── Phase 3: DB insert + classification routing per kept frame ────
-            async with get_conn() as conn:
-                for item, file_path, (ocr_text, reused) in zip(kept, file_paths, ocr_results):
-                    await recorder.record(
-                        conn, inference_queue, item, file_path, ocr_text, reused,
+            # Save + OCR + record under the capture lock: turning encryption on waits
+            # for it, so a screenshot saved without the key is never missed.
+            async with ctx.capture_lock:
+                # ── Phase 1b: screenshot save — only for frames we keep ───────────
+                file_paths = await asyncio.gather(*[
+                    save_screenshot_off_loop(
+                        loop, item.frame.image,
+                        key=ctx.screenshot_key,
+                        monitor_index=item.frame.monitor_index,
                     )
+                    for item in kept
+                ])
+
+                # ── Phase 2: OCR — reused for unchanged heartbeats, else off-loop ─
+                ocr_results = await recorder.ocr_kept_frames(loop, kept)
+
+                # ── Phase 3: DB insert + classification routing per kept frame ────
+                async with get_conn() as conn:
+                    for item, file_path, (ocr_text, reused) in zip(kept, file_paths, ocr_results):
+                        await recorder.record(
+                            conn, inference_queue, item, file_path, ocr_text, reused,
+                        )
 
             ctx.last_captured_at = datetime.now(UTC).isoformat()
             ctx.capture_count_today += 1

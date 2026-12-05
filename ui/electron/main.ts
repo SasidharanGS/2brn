@@ -153,16 +153,61 @@ function resolvePython(daemonCwd: string): { cmd: string; args: string[]; extraE
   return { cmd: 'python3', args: DAEMON_ENTRY_ARGS, extraEnv: {} }
 }
 
-function probeDaemon(): Promise<boolean> {
+interface RunningDaemon { daemon_version?: string; managed_by_app?: boolean }
+
+/** The daemon answering on the port, or null if none is. */
+function probeDaemon(): Promise<RunningDaemon | null> {
   return new Promise((resolve) => {
     const req = http.get(
       { hostname: DAEMON_HOST, port: DAEMON_PORT, path: '/status', timeout: 2000 },
-      (res) => { resolve(res.statusCode === 200); res.resume() }
+      (res) => {
+        let body = ''
+        res.setEncoding('utf-8')
+        res.on('data', (chunk: string) => { body += chunk })
+        res.on('end', () => {
+          if (res.statusCode !== 200) return resolve(null)
+          try { resolve(JSON.parse(body) as RunningDaemon) } catch { resolve({}) }
+        })
+      }
     )
-    req.on('error', () => resolve(false))
-    req.on('timeout', () => { req.destroy(); resolve(false) })
+    req.on('error', () => resolve(null))
+    req.on('timeout', () => { req.destroy(); resolve(null) })
     req.end()
   })
+}
+
+/** Ask the daemon on the port to stop, and wait (up to 15 s) until it has. */
+async function shutdownRunningDaemon(): Promise<void> {
+  await new Promise<void>((resolve) => {
+    const req = http.request(
+      { hostname: DAEMON_HOST, port: DAEMON_PORT, path: '/shutdown', method: 'POST', timeout: 3000,
+        headers: { Authorization: `Bearer ${readApiToken()}` } },
+      (res) => { res.resume(); res.on('end', () => resolve()) },
+    )
+    req.on('error', () => resolve())
+    req.on('timeout', () => { req.destroy(); resolve() })
+    req.end()
+  })
+  for (let i = 0; i < 30 && await probeDaemon(); i++) await new Promise(r => setTimeout(r, 500))
+}
+
+/** Start a daemon unless one is running, replacing one that an earlier launch of the
+ *  app started and left behind (after a crash or force-quit). That way this launch
+ *  always owns the daemon, so quitting stops capture, and a newer app never uses an
+ *  older daemon. A daemon started outside the app (e.g. the developer launchd setup)
+ *  is used as it is. */
+async function ensureDaemon(): Promise<void> {
+  const running = await probeDaemon()
+  if (!running) return startDaemon()
+  if (running.managed_by_app) {
+    log('info', `replacing daemon ${running.daemon_version} left running by an earlier launch`)
+    await shutdownRunningDaemon()
+    return startDaemon()
+  }
+  log('info', `using the daemon already running on port ${DAEMON_PORT} (started outside the app, e.g. launchd)`)
+  if (running.daemon_version !== app.getVersion()) {
+    log('warn', `that daemon is version ${running.daemon_version}; this app is ${app.getVersion()}`)
+  }
 }
 
 function startDaemon(): void {
@@ -182,7 +227,8 @@ function startDaemon(): void {
 
   daemon = spawn(cmd, daemonArgs, {
     cwd: daemonCwd,
-    env: { ...process.env, ...extraEnv },
+    // BRN_MANAGED_BY_APP marks it as this app's (see ensureDaemon).
+    env: { ...process.env, ...extraEnv, BRN_MANAGED_BY_APP: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
 
@@ -415,15 +461,12 @@ app.whenReady().then(async () => {
   applyContentSecurityPolicy()
   installSupport({ host: DAEMON_HOST, port: DAEMON_PORT, readApiToken })
   installSetup(stopDaemon)
-  const alreadyRunning = await probeDaemon()
-  if (alreadyRunning) {
-    log('info', 'already running on port 7842 (launchd) — skipping spawn')
-  } else {
-    startDaemon()
-  }
   createWindow()
   installTray({ host: DAEMON_HOST, port: DAEMON_PORT, readApiToken, openWindow: showWindow })
   pollDaemonHealth()
+  // The window and tray show "offline" until the daemon answers, so they needn't wait
+  // (replacing a daemon left by an earlier launch can take a few seconds).
+  await ensureDaemon()
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

@@ -120,3 +120,11 @@ async def test_chat_stream_raises_on_exception():
         with pytest.raises(RuntimeError, match="provider down"):
             async for _ in gen:
                 pass
+
+
+def test_chat_calls_have_a_time_limit():
+    """LiteLLM's default is 6000 s: a stalled provider would hold a worker for over
+    an hour (review D15)."""
+    from brn_daemon.llm import CHAT_TIMEOUT_SECONDS, make_chat_kwargs
+    kwargs = make_chat_kwargs("openai", "", "key", "m", {})
+    assert kwargs["timeout"] == CHAT_TIMEOUT_SECONDS <= 600

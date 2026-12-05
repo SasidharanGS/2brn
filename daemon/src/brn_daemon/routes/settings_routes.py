@@ -505,6 +505,11 @@ async def set_screenshot_password_route(body: ScreenshotPasswordSet, ctx: AppCon
     if body.encrypt_existing:
         async def _bulk_encrypt():
             try:
+                # Let a capture already saving without the key finish first, so its
+                # screenshot is on disk and in the DB when we encrypt what exists.
+                # Every capture after this one saves with the key.
+                async with ctx.capture_lock:
+                    pass
                 logger.info("Encrypting existing screenshots in background…")
                 ok, fail = await asyncio.get_event_loop().run_in_executor(
                     None, encrypt_existing_screenshots, key

@@ -13,6 +13,7 @@ and every field is typed instead of an ``Any`` from ``dict.get``.
 """
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -42,6 +43,10 @@ class AppContext:
     # the next tick (instead of waiting out the 30s TTL).
     exclusions_dirty: bool = True
     screenshot_key: bytes | None = None
+    # Held by the capture loop while it saves and records screenshots. Turning
+    # encryption on waits for it, so a screenshot saved just before the key was
+    # set is on disk (and in the DB) before the encrypt-existing pass runs.
+    capture_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     # Why capture is held back on this system ("wayland" or "no_window_list", see
     # capture.CaptureUnavailable), or None. Set by the capture loop on every tick.
     capture_unavailable: str | None = None

@@ -14,6 +14,7 @@ vi.mock('../../api/client', () => ({
     getConnectionInfo: vi.fn(),
     updateSettings: vi.fn(),
     testProviders: vi.fn(),
+    setScreenshotPassword: vi.fn(),
   },
 }))
 
@@ -64,10 +65,17 @@ function renderSetup(skin: Skin = 'modern') {
   return onDone
 }
 
-/** Click through to the AI step (macOS: welcome → screen → ai). */
-async function goToAiStep() {
+/** Click through to the password step (macOS: welcome → screen → password). */
+async function goToPasswordStep() {
   fireEvent.click(await screen.findByRole('button', { name: 'Get started' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Next' }))
+  await screen.findByText('Protect your screenshots with a password')
+}
+
+/** Click through to the AI step, skipping the password (macOS: welcome → screen → password → ai). */
+async function goToAiStep() {
+  await goToPasswordStep()
+  fireEvent.click(screen.getByRole('button', { name: 'Not now' }))
   await screen.findByText('Choose the AI 2brn uses')
 }
 
@@ -87,7 +95,7 @@ describe('Setup wizard', () => {
     renderSetup(skin)
     expect(await screen.findByText('Welcome to 2brn')).toBeInTheDocument()
     expect(screen.getByText(/check your employer’s policy/)).toBeInTheDocument()
-    expect(await screen.findByText(/step 1 of 5/)).toBeInTheDocument()
+    expect(await screen.findByText(/step 1 of 6/)).toBeInTheDocument()
   })
 
   it('walks forward and back through the steps', async () => {
@@ -96,7 +104,11 @@ describe('Setup wizard', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Get started' }))
     expect(await screen.findByText('Let 2brn see your screen')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(await screen.findByText('Protect your screenshots with a password')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }))
     expect(await screen.findByText('Choose the AI 2brn uses')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    expect(await screen.findByText('Protect your screenshots with a password')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Back' }))
     expect(await screen.findByText('Let 2brn see your screen')).toBeInTheDocument()
   })
@@ -118,9 +130,9 @@ describe('Setup wizard', () => {
   it('skips the Screen Recording step off macOS', async () => {
     mockBridge({ ...mac, platform: 'linux' })
     renderSetup()
-    expect(await screen.findByText(/step 1 of 4/)).toBeInTheDocument()
+    expect(await screen.findByText(/step 1 of 5/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Get started' }))
-    expect(await screen.findByText('Choose the AI 2brn uses')).toBeInTheDocument()
+    expect(await screen.findByText('Protect your screenshots with a password')).toBeInTheDocument()
   })
 
   it('can be skipped from any step', async () => {
@@ -180,6 +192,7 @@ describe('Setup wizard', () => {
     mockBridge({ ...mac, platform: 'linux' })
     renderSetup()
     fireEvent.click(await screen.findByRole('button', { name: 'Get started' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Not now' }))
     fireEvent.click(await screen.findByRole('button', { name: /Easiest/ }))
     expect(await screen.findByText(/No secret store is running/)).toBeInTheDocument()
     expect(screen.getByText('gnome-keyring')).toBeInTheDocument()
@@ -261,6 +274,7 @@ describe('Setup wizard', () => {
     })
     const onDone = renderSetup()
     fireEvent.click(await screen.findByRole('button', { name: 'Get started' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Not now' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Set this up later' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Next' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Test connection' }))
@@ -269,6 +283,109 @@ describe('Setup wizard', () => {
     expect(screen.queryByRole('button', { name: 'Skip setup' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Finish' }))
     expect(onDone).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Setup wizard: screenshot password', () => {
+  it.each<Skin>(['modern', 'minimal'])('says plainly what it protects and that a lost password is lost, in %s skin', async skin => {
+    mockBridge(mac)
+    renderSetup(skin)
+    await goToPasswordStep()
+    expect(screen.getByText(/This is optional/)).toBeInTheDocument()
+    expect(screen.getByText(/can’t be recovered/)).toBeInTheDocument()
+    expect(screen.getByText(/password manager/)).toBeInTheDocument()
+    expect(screen.getByText(/Only the screenshots are encrypted/)).toBeInTheDocument()
+    expect(screen.getByText(/text 2brn reads from your screen and the summaries/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Turn on password' })).toBeDisabled()
+  })
+
+  it('turns it on with the same route as Settings, encrypting what was already captured, then moves on', async () => {
+    mockBridge(mac)
+    ;(api.setScreenshotPassword as Mock).mockResolvedValue({ ok: true, message: 'Screenshot encryption enabled' })
+    renderSetup()
+    await goToPasswordStep()
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'correct horse' } })
+    fireEvent.change(screen.getByLabelText('Type it again'), { target: { value: 'correct horse' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on password' }))
+
+    await waitFor(() => expect(api.setScreenshotPassword).toHaveBeenCalledWith('correct horse', true))
+    expect(await screen.findByText('Choose the AI 2brn uses')).toBeInTheDocument()
+    // Coming back shows it's on, with no form to submit again.
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    expect(await screen.findByText('Protect your screenshots with a password')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Next' })).toBeInTheDocument()
+  })
+
+  it('can be skipped, and the wizard still finishes', async () => {
+    mockBridge({ ...mac, platform: 'linux' })
+    const onDone = renderSetup()
+    fireEvent.click(await screen.findByRole('button', { name: 'Get started' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Not now' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Set this up later' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Next' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Finish' }))
+    expect(onDone).toHaveBeenCalledTimes(1)
+    expect(api.setScreenshotPassword).not.toHaveBeenCalled()
+  })
+
+  it('shows a mismatch clearly and won’t turn it on', async () => {
+    mockBridge(mac)
+    renderSetup()
+    await goToPasswordStep()
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'correct horse' } })
+    fireEvent.change(screen.getByLabelText('Type it again'), { target: { value: 'correct hose' } })
+    expect(screen.getByRole('alert')).toHaveTextContent('The passwords don’t match.')
+    expect(screen.getByLabelText('Type it again')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByRole('button', { name: 'Turn on password' })).toBeDisabled()
+
+    fireEvent.change(screen.getByLabelText('Type it again'), { target: { value: 'correct horse' } })
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Turn on password' })).toBeEnabled()
+  })
+
+  it('needs at least 8 characters', async () => {
+    mockBridge(mac)
+    renderSetup()
+    await goToPasswordStep()
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'short' } })
+    fireEvent.change(screen.getByLabelText('Type it again'), { target: { value: 'short' } })
+    expect(screen.getByText('Use at least 8 characters.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Turn on password' })).toBeDisabled()
+  })
+
+  it('says why it can’t be turned on when there is no secret store, and lets you skip', async () => {
+    ;(api.getSettings as Mock).mockResolvedValue({ ...unconfigured, secret_store_available: false })
+    mockBridge({ ...mac, platform: 'linux' })
+    renderSetup()
+    fireEvent.click(await screen.findByRole('button', { name: 'Get started' }))
+    expect(await screen.findByText(/No secret store is running/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Password')).toBeDisabled()
+    expect(screen.getByLabelText('Type it again')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Turn on password' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }))
+    expect(await screen.findByText('Choose the AI 2brn uses')).toBeInTheDocument()
+    expect(api.setScreenshotPassword).not.toHaveBeenCalled()
+  })
+
+  it('says when it couldn’t be turned on, and stays on the step', async () => {
+    mockBridge(mac)
+    ;(api.setScreenshotPassword as Mock).mockRejectedValue(new Error('POST failed: 500'))
+    renderSetup()
+    await goToPasswordStep()
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'correct horse' } })
+    fireEvent.change(screen.getByLabelText('Type it again'), { target: { value: 'correct horse' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on password' }))
+    expect(await screen.findByText(/Couldn’t turn it on/)).toBeInTheDocument()
+    expect(screen.getByText('Protect your screenshots with a password')).toBeInTheDocument()
+  })
+
+  it('says it’s already on when setup is run again', async () => {
+    ;(api.getSettings as Mock).mockResolvedValue({ ...unconfigured, screenshot_encryption_enabled: true })
+    mockBridge(mac)
+    renderSetup()
+    await goToPasswordStep()
+    expect(await screen.findByText(/already protected with a password/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Password')).not.toBeInTheDocument()
   })
 })
 

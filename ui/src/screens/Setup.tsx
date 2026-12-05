@@ -2,10 +2,11 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { Button, Caption, Heading, Notice, QuietButton } from '../ui-kit'
 import LaunchAtLogin from '../components/shared/LaunchAtLogin'
 import ScreenRecordingStep from '../components/setup/ScreenRecordingStep'
+import ScreenshotPasswordStep from '../components/setup/ScreenshotPasswordStep'
 import AiProviderStep from '../components/setup/AiProviderStep'
 import TestConnectionStep from '../components/setup/TestConnectionStep'
 
-type Step = 'welcome' | 'screen' | 'ai' | 'login' | 'test'
+type Step = 'welcome' | 'screen' | 'password' | 'ai' | 'login' | 'test'
 
 // First-run setup wizard, full window (no app chrome). Shown on first launch
 // (see useFirstRun) and from Settings → "Run setup again". Every step can be
@@ -14,18 +15,20 @@ export default function Setup({ onDone }: { onDone: () => void }) {
   const [platform, setPlatform] = useState<string | null>(null)
   const [index, setIndex] = useState(0)
   const [aiSaved, setAiSaved] = useState(false)
+  const [passwordOn, setPasswordOn] = useState(false)
 
   useEffect(() => {
     window.electronAPI.getPlatform().then(setPlatform).catch(() => setPlatform(''))
   }, [])
 
   // Screen Recording is a macOS permission; other platforms skip that step.
-  const steps: Step[] = ['welcome', ...(platform === 'darwin' ? ['screen' as const] : []), 'ai', 'login', 'test']
+  const steps: Step[] = ['welcome', ...(platform === 'darwin' ? ['screen' as const] : []), 'password', 'ai', 'login', 'test']
   const step = steps[index]
   const last = index === steps.length - 1
   const next = () => setIndex(i => Math.min(i + 1, steps.length - 1))
 
   const primaryLabel = step === 'welcome' ? 'Get started'
+    : step === 'password' && !passwordOn ? 'Not now'
     : step === 'ai' && !aiSaved ? 'Set this up later'
     : last ? 'Finish' : 'Next'
 
@@ -39,6 +42,7 @@ export default function Setup({ onDone }: { onDone: () => void }) {
 
           {step === 'welcome' && <Welcome />}
           {step === 'screen' && <ScreenRecordingStep />}
+          {step === 'password' && <ScreenshotPasswordStep onSaved={() => { setPasswordOn(true); next() }} />}
           {step === 'ai' && <AiProviderStep onSaved={() => { setAiSaved(true); next() }} />}
           {step === 'login' && <LaunchStep />}
           {step === 'test' && <TestConnectionStep />}

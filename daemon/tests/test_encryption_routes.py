@@ -2,22 +2,27 @@
 
 The promise under test: no step leaves a screenshot that nothing can decrypt.
 """
+import asyncio
 import os
 from pathlib import Path
 
+import aiosqlite
 import keyring
 import pytest
 from httpx import ASGITransport, AsyncClient
 from keyring.errors import KeyringError
+from PIL import Image
 
 from brn_daemon import main as main_mod
-from brn_daemon.db import get_brn_home, init_db
+from brn_daemon.capture import save_screenshot
+from brn_daemon.db import get_brn_home, get_db_path, init_db
 from brn_daemon.encryption import (
     decrypt_bytes,
     encrypt_bytes,
     is_initialised,
     verify_password,
 )
+from brn_daemon.routes import settings_routes
 
 URL = "/settings/screenshot-password"
 
@@ -173,3 +178,64 @@ async def test_change_password_without_a_secret_store_says_why(app, kr):
     assert resp.status_code == 503
     assert resp.json()["detail"] == NO_SECRET_STORE_MESSAGE
     assert (get_brn_home() / "encryption.json").read_bytes() == before
+
+
+# ── Turned on with encrypt_existing (what setup and Settings send) ───────────
+# The daemon captures while the setup wizard runs, so screenshots can exist before
+# the password is set. The promise: once it's set, no screenshot stays plaintext.
+
+async def _saved_capture(key: bytes | None) -> Path:
+    """Save a screenshot the way the capture loop does, with its captures row."""
+    path = save_screenshot(Image.new("RGB", (8, 8), "white"), key=key)
+    async with aiosqlite.connect(get_db_path()) as conn:
+        await conn.execute(
+            "INSERT INTO captures (captured_at, trigger, file_path) VALUES ('2026-12-05', 'heartbeat', ?)",
+            (str(path),),
+        )
+        await conn.commit()
+    return path
+
+
+async def _capture_paths() -> list[str]:
+    async with aiosqlite.connect(get_db_path()) as conn:
+        cur = await conn.execute("SELECT file_path FROM captures ORDER BY id")
+        return [r[0] for r in await cur.fetchall()]
+
+
+async def _background_jobs_done() -> None:
+    await asyncio.gather(*list(settings_routes._background_tasks))
+
+
+def _plaintext_screenshots() -> list[Path]:
+    return list((get_brn_home() / "screenshots").rglob("*.jpg"))
+
+
+async def test_turning_on_encrypts_screenshots_saved_before_it(app, kr):
+    before = await _saved_capture(key=None)
+
+    resp = await _call(app, "POST", {"password": "password-the-first", "encrypt_existing": True})
+    assert resp.status_code == 200
+    await _background_jobs_done()
+
+    key = app.state.context.screenshot_key
+    after = await _saved_capture(key=key)
+    assert _plaintext_screenshots() == []
+    assert await _capture_paths() == [str(before) + ".enc", str(after)]
+    assert after.name.endswith(".jpg.enc")
+    for path in await _capture_paths():
+        assert decrypt_bytes(Path(path).read_bytes(), key)[:2] == b"\xff\xd8"  # a JPEG
+
+
+async def test_a_screenshot_being_saved_while_turning_on_is_encrypted_too(app, kr):
+    ctx = app.state.context
+    async with ctx.capture_lock:  # a capture tick is saving, without the key
+        resp = await _call(app, "POST", {"password": "password-the-first", "encrypt_existing": True})
+        assert resp.status_code == 200
+        for _ in range(5):
+            await asyncio.sleep(0)
+        assert settings_routes._background_tasks and not any(t.done() for t in settings_routes._background_tasks)  # it waits
+        in_flight = await _saved_capture(key=None)
+    await _background_jobs_done()
+
+    assert _plaintext_screenshots() == []
+    assert await _capture_paths() == [str(in_flight) + ".enc"]

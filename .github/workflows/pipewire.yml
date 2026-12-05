@@ -10,14 +10,12 @@ on:
       - daemon/src/brn_daemon/capture_wayland/**
       - daemon/tests/test_pipewire_*.py
       - daemon/tests/fake_pipewire_helper.py
-      - daemon/tests/pipewire_producer.py
       - .github/workflows/pipewire.yml
   pull_request:
     paths:
       - daemon/src/brn_daemon/capture_wayland/**
       - daemon/tests/test_pipewire_*.py
       - daemon/tests/fake_pipewire_helper.py
-      - daemon/tests/pipewire_producer.py
       - .github/workflows/pipewire.yml
   workflow_dispatch:
 

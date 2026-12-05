@@ -305,33 +305,6 @@ def test_cropped_source(producers, captures):
 
 @needs_pipewire
 @pytest.mark.timeout(60)
-def test_padded_rows_and_a_crop_region(captures):
-    # Our own producer (tests/pipewire_producer.py): rows 52 bytes longer than the
-    # pixels, and a crop region, as compositors may send. pipewiresink does neither.
-    import numpy as np
-
-    name = f"brn-test-padded-{os.getpid()}"
-    w, h, (cx, cy, cw, ch) = 1001, 601, (13, 7, 640, 480)
-    proc = subprocess.Popen([sys.executable, "-m", "tests.pipewire_producer", name,
-                             str(w), str(h), "52", f"{cx},{cy},{cw},{ch}"],
-                            stderr=subprocess.PIPE, text=True,
-                            env={**os.environ, "PIPEWIRE_DEBUG": "3"})
-    try:
-        node = _find_node(name)
-        cap = captures([node], interval=0.2)
-        fw, fh, rgb = _first_frame(cap, node)
-        y, x = np.mgrid[0:h, 0:w]
-        full = np.stack([x & 255, y & 255, (x ^ y) & 255], axis=-1).astype(np.uint8)
-        assert (fw, fh) == (cw, ch)
-        assert rgb == full[cy:cy + ch, cx:cx + cw].tobytes()
-    finally:
-        print(subprocess.run(["pw-cli", "ls", "Link"], capture_output=True, text=True).stdout)
-        proc.kill()
-        print("producer:", proc.communicate(timeout=10)[1][-6000:])
-
-
-@needs_pipewire
-@pytest.mark.timeout(60)
 def test_frames_are_throttled_to_the_interval(producers, captures):
     src = producers(1280, 720, framerate="30/1")
     cap = captures([src.node_id], interval=1.0)

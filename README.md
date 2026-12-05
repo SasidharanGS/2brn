@@ -315,8 +315,10 @@ and exactly what it sends to your AI provider. The short version:
   only the window in front. Where 2brn can't read the list of open windows, it
   doesn't capture, and the tray says why. On GNOME with Wayland the list comes
   from 2brn's own GNOME extension (`ui/gnome-extension`), which the setup wizard
-  installs; capture runs only while it answers. (Grabbing the screen on Wayland
-  is still to come, so nothing is captured there yet.)
+  installs; capture runs only while it answers. On KDE Plasma it comes from a
+  short KWin script 2brn loads over D-Bus, and on Sway and Hyprland from their IPC
+  sockets. Other Wayland desktops aren't supported. (Grabbing the screen on
+  Wayland is still to come, so nothing is captured there yet.)
 - **Settings → Data → Export my data** saves a zip you can read without 2brn:
   journals and blog posts as Markdown, activities as JSON, and (optionally)
   screenshots as plain JPEGs.

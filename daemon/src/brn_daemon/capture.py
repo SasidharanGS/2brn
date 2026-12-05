@@ -4,8 +4,12 @@ import json
 import logging
 import os
 import platform
+import secrets
+import socket
 import struct
+import tempfile
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -82,9 +86,10 @@ def get_active_app() -> tuple[str, str]:
 # a screenshot that may show an excluded app must not be saved.
 #
 # On Wayland the list comes from the desktop itself: on GNOME, from 2brn's GNOME
-# Shell extension (ui/gnome-extension) over D-Bus.
+# Shell extension (ui/gnome-extension) over D-Bus; on KDE Plasma, from a KWin script
+# loaded over D-Bus; on Sway and Hyprland, from their IPC sockets.
 
-WAYLAND = "wayland"  # a Wayland desktop whose window list 2brn can't read
+WAYLAND = "wayland"  # a Wayland desktop whose window list 2brn can't read (not one of those)
 GNOME_EXTENSION = "gnome_extension"  # GNOME on Wayland, and 2brn's extension isn't answering
 WAYLAND_CAPTURE = "wayland_capture"  # Wayland: mss can't grab frames there (see _get_mss)
 NO_WINDOW_LIST = "no_window_list"  # the window list can't be read on this system
@@ -489,11 +494,11 @@ _session_bus_lock = threading.Lock()  # one call at a time on the shared connect
 _session_bus: Any = None  # a jeepney blocking DBusConnection, opened on first use
 
 
-def _dbus_call(bus_name: str, path: str, interface: str, method: str) -> tuple:
-    """Call a method that takes no arguments on the session bus and return the reply's
-    body. Raises jeepney's DBusErrorResponse when the method replies with an error (no
-    such object, say). On any other failure the connection is dropped, so the next call
-    opens a new one."""
+def _with_session_bus[T](use: Callable[[Any], T]) -> T:
+    """Run ``use`` with the shared session-bus connection (a jeepney blocking
+    DBusConnection), opened on first use. If it fails other than by a method replying
+    with an error (jeepney's DBusErrorResponse: no such object, say), the connection is
+    dropped, so the next call opens a new one, and the error is let through."""
     global _session_bus
     import jeepney  # pyright: ignore[reportMissingImports]  (a Linux-only dependency)
     import jeepney.io.blocking  # pyright: ignore[reportMissingImports]
@@ -502,9 +507,7 @@ def _dbus_call(bus_name: str, path: str, interface: str, method: str) -> tuple:
         try:
             if _session_bus is None:
                 _session_bus = jeepney.io.blocking.open_dbus_connection(bus="SESSION")
-            message = jeepney.new_method_call(jeepney.DBusAddress(path, bus_name, interface), method)
-            reply = _session_bus.send_and_get_reply(message, timeout=_DBUS_TIMEOUT_SECONDS)
-            return jeepney.wrappers.unwrap_msg(reply)
+            return use(_session_bus)
         except jeepney.DBusErrorResponse:
             raise
         except Exception:
@@ -517,11 +520,227 @@ def _dbus_call(bus_name: str, path: str, interface: str, method: str) -> tuple:
             raise
 
 
+def _dbus_method(
+    conn: Any, bus_name: str, path: str, interface: str, method: str,
+    signature: str | None = None, body: tuple = (),
+) -> Any:
+    """Call a method over ``conn`` and return the reply (a jeepney Message). Raises
+    DBusErrorResponse when the method replies with an error."""
+    import jeepney  # pyright: ignore[reportMissingImports]
+
+    message = jeepney.new_method_call(jeepney.DBusAddress(path, bus_name, interface), method, signature, body)
+    reply = conn.send_and_get_reply(message, timeout=_DBUS_TIMEOUT_SECONDS)
+    jeepney.wrappers.unwrap_msg(reply)
+    return reply
+
+
+def _dbus_call(bus_name: str, path: str, interface: str, method: str) -> tuple:
+    """Call a method that takes no arguments on the session bus; return the reply's body."""
+    return _with_session_bus(lambda conn: _dbus_method(conn, bus_name, path, interface, method).body)
+
+
 def _visible_windows_wayland() -> list[WindowInfo]:
-    """The windows showing on a Wayland desktop, front to back, from the desktop itself."""
-    if "gnome" in _desktops():
+    """The windows showing on a Wayland desktop, from the desktop itself. Where it can't
+    be asked, capture is held back (WAYLAND); where asking fails, too (NO_WINDOW_LIST)."""
+    desktops = _desktops()
+    if "gnome" in desktops:
         return _visible_windows_gnome()
-    raise CaptureUnavailable(WAYLAND)
+    if "kde" in desktops:
+        read, source = _visible_windows_kde, "KWin"
+    elif os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        read, source = _visible_windows_hyprland, "Hyprland"
+    elif os.environ.get("SWAYSOCK"):
+        read, source = _visible_windows_sway, "Sway"
+    else:
+        if _first_time("unsupported-wayland"):
+            logger.warning(
+                "2brn can't read the open windows on this Wayland desktop (%s): capture is held back",
+                os.environ.get("XDG_CURRENT_DESKTOP") or "unknown",
+            )
+        raise CaptureUnavailable(WAYLAND)
+    try:
+        return read()
+    except Exception as exc:
+        if _first_time(f"window-list-{source}"):
+            logger.warning(
+                "Can't read the open windows from %s (%s: %s); capture is held back",
+                source, type(exc).__name__, exc,
+            )
+        raise CaptureUnavailable(NO_WINDOW_LIST) from exc
+
+
+def _window_rect(x: float, y: float, width: float, height: float) -> tuple[int, int, int, int]:
+    """(left, top, right, bottom) from a position and size, in whole pixels."""
+    return round(x), round(y), round(x + width), round(y + height)
+
+
+# KDE Plasma 6: KWin can't be asked for its windows directly, but it runs scripts
+# loaded over D-Bus (org.kde.kwin.Scripting), and a script can call D-Bus methods. So
+# each tick loads this one-shot script, which sends the visible windows back to this
+# daemon's own connection, then unloads it. Plasma 6 scripting API:
+# https://develop.kde.org/docs/plasma/kwin/api/
+_KWIN = "org.kde.KWin"
+_KWIN_SCRIPTING = (_KWIN, "/Scripting", "org.kde.kwin.Scripting")
+_KWIN_SCRIPT_NAME = "2brn-window-list"
+# REPLY_TO and TOKEN are filled in per call. Reports windows that aren't minimised or
+# hidden, on a virtual desktop some screen is showing (or on all of them: an empty
+# desktops list means that too) and in the current activity (or all of them), front
+# to back.
+_KWIN_SCRIPT = """(function () {
+    const shown = typeof workspace.currentDesktopForScreen === "function"
+        ? workspace.screens.map(screen => workspace.currentDesktopForScreen(screen).id)
+        : [workspace.currentDesktop.id];
+    const active = workspace.activeWindow;
+    const windows = workspace.stackingOrder
+        .filter(w => !w.deleted && !w.minimized && !w.hidden
+            && (w.onAllDesktops || w.desktops.length === 0 || w.desktops.some(d => shown.includes(d.id)))
+            && (w.activities.length === 0 || w.activities.includes(workspace.currentActivity)))
+        .reverse()
+        .map(w => ({
+            app: w.resourceClass,
+            title: w.caption,
+            x: w.frameGeometry.x,
+            y: w.frameGeometry.y,
+            width: w.frameGeometry.width,
+            height: w.frameGeometry.height,
+            focused: active !== null && String(w.internalId) === String(active.internalId),
+        }));
+    callDBus(REPLY_TO, "/", "", "Windows", TOKEN, JSON.stringify(windows));
+})();
+"""
+
+
+def _visible_windows_kde() -> list[WindowInfo]:
+    """KDE Plasma (Wayland): the windows KWin reports, front to back. The app name is
+    the window's resource class: its Wayland app id, or its WM_CLASS class under
+    XWayland."""
+    return [
+        WindowInfo(w["app"], w["title"], _window_rect(w["x"], w["y"], w["width"], w["height"]), bool(w["focused"]))
+        for w in _with_session_bus(_kwin_windows)
+    ]
+
+
+def _kwin_windows(conn: Any) -> list[dict]:
+    """Load the window-list script into KWin, run it, and wait for its answer. Only an
+    answer from KWin itself, carrying this call's token, is taken."""
+    import jeepney  # pyright: ignore[reportMissingImports]
+
+    token = secrets.token_hex(8)
+    script = _KWIN_SCRIPT.replace("REPLY_TO", json.dumps(conn.unique_name)).replace("TOKEN", json.dumps(token))
+    answers = jeepney.MatchRule(type="method_call", member="Windows")
+    # KWin reads the file in run(), possibly after replying to it: keep it until the answer.
+    with tempfile.NamedTemporaryFile("w", prefix="2brn-kwin-", suffix=".js") as file, \
+            conn.filter(answers, bufsize=8) as inbox:
+        file.write(script)
+        file.flush()
+        _dbus_method(conn, *_KWIN_SCRIPTING, "unloadScript", "s", (_KWIN_SCRIPT_NAME,))  # left by a failed tick
+        loaded = _dbus_method(conn, *_KWIN_SCRIPTING, "loadScript", "ss", (file.name, _KWIN_SCRIPT_NAME))
+        (script_id,) = loaded.body
+        if script_id < 0:
+            raise RuntimeError("KWin didn't load the window-list script")
+        kwin = loaded.header.fields[jeepney.HeaderFields.sender]
+        try:
+            _dbus_method(conn, _KWIN, f"/Scripting/Script{script_id}", "org.kde.kwin.Script", "run")
+            deadline = time.monotonic() + _DBUS_TIMEOUT_SECONDS
+            while True:
+                answer = conn.recv_until_filtered(inbox, timeout=max(0.0, deadline - time.monotonic()))
+                conn.send(jeepney.new_method_return(answer))
+                if answer.header.fields.get(jeepney.HeaderFields.sender) == kwin and answer.body[:1] == (token,):
+                    return json.loads(answer.body[1])
+        finally:
+            _dbus_method(conn, *_KWIN_SCRIPTING, "unloadScript", "s", (_KWIN_SCRIPT_NAME,))
+
+
+_IPC_TIMEOUT_SECONDS = 2.0
+
+
+def _unix_socket(path: str) -> socket.socket:
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)  # pyright: ignore[reportAttributeAccessIssue]  (not on Windows)
+    sock.settimeout(_IPC_TIMEOUT_SECONDS)
+    try:
+        sock.connect(path)
+    except BaseException:
+        sock.close()
+        raise
+    return sock
+
+
+def _recv_exactly(sock: socket.socket, size: int) -> bytes:
+    data = b""
+    while len(data) < size:
+        chunk = sock.recv(size - len(data))
+        if not chunk:
+            raise ConnectionError("the socket closed mid-reply")
+        data += chunk
+    return data
+
+
+# Sway: its i3-compatible IPC on $SWAYSOCK. A message is "i3-ipc", the payload length
+# and the message type (native-endian 32-bit ints), then the payload; replies have the
+# same header. https://man.archlinux.org/man/sway-ipc.7
+_I3_IPC_MAGIC = b"i3-ipc"
+_I3_IPC_HEADER = struct.Struct("=6sII")
+_SWAY_GET_TREE = 4
+
+
+def _sway_ipc(message_type: int) -> Any:
+    with _unix_socket(os.environ["SWAYSOCK"]) as sock:
+        sock.sendall(_I3_IPC_HEADER.pack(_I3_IPC_MAGIC, 0, message_type))
+        magic, length, _ = _I3_IPC_HEADER.unpack(_recv_exactly(sock, _I3_IPC_HEADER.size))
+        if magic != _I3_IPC_MAGIC:
+            raise ValueError("not a Sway IPC reply")
+        return json.loads(_recv_exactly(sock, length))
+
+
+def _visible_windows_sway() -> list[WindowInfo]:
+    """Sway: every window Sway reports as visible (on a workspace that's showing, and
+    not a hidden tab or stack member), from GET_TREE. The app name is the Wayland app
+    id, or the WM_CLASS class for an XWayland window."""
+    windows = []
+    nodes = [_sway_ipc(_SWAY_GET_TREE)]
+    while nodes:
+        node = nodes.pop()
+        nodes += node.get("nodes", []) + node.get("floating_nodes", [])
+        if node.get("visible"):  # only windows ("views") have "visible"
+            app = node.get("app_id") or (node.get("window_properties") or {}).get("class") or ""
+            rect = node["rect"]
+            windows.append(WindowInfo(
+                app, node.get("name") or "",
+                _window_rect(rect["x"], rect["y"], rect["width"], rect["height"]),
+                bool(node.get("focused")),
+            ))
+    return windows
+
+
+# Hyprland: its request socket answers one request per connection, then closes.
+# "j/" asks for JSON. https://wiki.hypr.land/IPC/
+def _hyprland_ipc(request: str) -> Any:
+    path = Path(os.environ["XDG_RUNTIME_DIR"], "hypr", os.environ["HYPRLAND_INSTANCE_SIGNATURE"], ".socket.sock")
+    with _unix_socket(str(path)) as sock:
+        sock.sendall(request.encode())
+        data = b""
+        while chunk := sock.recv(65536):
+            data += chunk
+    return json.loads(data)
+
+
+def _visible_windows_hyprland() -> list[WindowInfo]:
+    """Hyprland: mapped windows that aren't hidden (a background tab of a group), on a
+    workspace some monitor is showing (a special workspace too), or pinned. The app name
+    is the window's class: its Wayland app id, or WM_CLASS under XWayland."""
+    shown = set()
+    for monitor in _hyprland_ipc("j/monitors"):
+        for key in ("activeWorkspace", "specialWorkspace"):
+            name = (monitor.get(key) or {}).get("name")
+            if name:
+                shown.add(name)
+    return [
+        WindowInfo(
+            c["class"], c["title"], _window_rect(*c["at"], *c["size"]), c.get("focusHistoryID") == 0,
+        )
+        for c in _hyprland_ipc("j/clients")
+        if c["mapped"] and not c["hidden"] and (c["workspace"]["name"] in shown or c.get("pinned"))
+    ]
 
 
 def _visible_windows_gnome() -> list[WindowInfo]:

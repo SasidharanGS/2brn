@@ -68,8 +68,9 @@ readable text (videos, images) are described from the app name and window title 
   the start; add any app in Settings → Excluded Apps. Where 2brn can't see which
   windows are open, it doesn't capture at all. On GNOME with Wayland, 2brn sees them
   through its own small GNOME extension, which the setup wizard installs; it reports
-  each open window's app, title and position to 2brn and nothing else. (Capture on
-  Wayland itself is still to come.)
+  each open window's app, title and position to 2brn and nothing else. On KDE Plasma,
+  Sway and Hyprland, 2brn asks the desktop itself. Other Wayland desktops aren't
+  supported. (Capture on Wayland itself is still to come.)
 - **Private browser windows** are skipped when the browser marks them in the window
   title. Firefox and Edge do this for every private window; Chrome, Brave and Safari
   only for a new, empty private tab. To be sure, add the browser to Excluded Apps.

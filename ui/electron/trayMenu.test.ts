@@ -28,7 +28,7 @@ describe('trayItems', () => {
 
   it('says capture is stopped, with no controls, on Wayland', () => {
     expect(labels(trayItems({ paused: false, resumeAt: null, unavailable: 'wayland' })))
-      .toEqual(["Stopped: Wayland isn't supported yet, log in with an X11 session", '—', 'Open 2brn', 'Quit 2brn'])
+      .toEqual(["Stopped: can't see open windows on this Wayland desktop", '—', 'Open 2brn', 'Quit 2brn'])
   })
 
   it('says capture is stopped, with no controls, when open windows cannot be read', () => {
@@ -67,7 +67,7 @@ describe('trayTooltip', () => {
     [{ paused: false, resumeAt: null }, '2brn: recording your screen'],
     [{ paused: true, resumeAt: null }, '2brn: paused'],
     [{ paused: false, resumeAt: null, locked: true }, '2brn: stopped, screenshot password needed'],
-    [{ paused: false, resumeAt: null, unavailable: 'wayland' }, "2brn: stopped, Wayland isn't supported yet, log in with an X11 session"],
+    [{ paused: false, resumeAt: null, unavailable: 'wayland' }, "2brn: stopped, can't see open windows on this Wayland desktop"],
     [{ paused: false, resumeAt: null, unavailable: 'no_window_list' }, "2brn: stopped, can't see open windows to skip excluded apps"],
     [null, '2brn: background service not running'],
   ])('%o → %s', (state, expected) => {

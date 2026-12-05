@@ -3,9 +3,9 @@ import io
 import logging
 import os
 import platform
-import re
 import struct
-import subprocess
+import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path, PureWindowsPath
@@ -88,7 +88,7 @@ class CaptureUnavailable(Exception):
 
 
 def is_wayland_session() -> bool:
-    # XWayland sets DISPLAY as well, but X11 tools see only the XWayland windows there.
+    # XWayland sets DISPLAY as well, but X11 clients see only the XWayland windows there.
     return os.environ.get("XDG_SESSION_TYPE") == "wayland" or bool(os.environ.get("WAYLAND_DISPLAY"))
 
 
@@ -296,8 +296,50 @@ def _exe_app_name(exe_path: str) -> str:
     return PureWindowsPath(exe_path).stem
 
 
+class _X11(NamedTuple):
+    display: Any  # an Xlib.display.Display
+    XError: type[Exception]  # Xlib.error.XError: the server refused one request (e.g. BadWindow)
+
+
+_x11_lock = threading.Lock()  # one request at a time on the shared connection
+_x11_conn: _X11 | None = None
+
+
+def _x11() -> _X11:
+    """The shared connection to the X server in $DISPLAY, opened on first use."""
+    global _x11_conn
+    if _x11_conn is None:
+        from Xlib import display, error  # pyright: ignore[reportMissingModuleSource]  (Linux only)
+
+        _x11_conn = _X11(display.Display(), error.XError)
+    return _x11_conn
+
+
+def _with_x11[T](read: Callable[[_X11], T]) -> T:
+    """Run ``read`` on the shared connection. If it fails other than by the server
+    refusing a request (the connection broke, say), drop the connection so the next
+    call opens a new one, and let the error through."""
+    global _x11_conn
+    with _x11_lock:
+        try:
+            return read(_x11())
+        except Exception as exc:
+            conn = _x11_conn
+            if conn is not None and not isinstance(exc, conn.XError):
+                _x11_conn = None
+                try:
+                    conn.display.close()
+                except Exception:
+                    pass
+            raise
+
+
+_X11_ANY_PROPERTY_TYPE = 0  # Xlib.X.AnyPropertyType
+_X11_IS_VIEWABLE = 2  # Xlib.X.IsViewable: mapped, and so are all its ancestors
+
+
 def _active_window_x11() -> WindowInfo | None:
-    """The active window on an X11 desktop, via the xprop and xwininfo tools.
+    """The active window on an X11 desktop.
 
     Wayland has no API for reading another app's window, so there is no app info there.
     """
@@ -305,15 +347,17 @@ def _active_window_x11() -> WindowInfo | None:
         if _first_time("no-x11"):
             logger.info("No X11 display (Wayland or none): captures will have no app name or window title")
         return None
-    try:
-        window_id = _x11_active_window_id(_run_x11_tool("xprop", "-root", "_NET_ACTIVE_WINDOW"))
-        if window_id is None:
+
+    def read(x: _X11) -> WindowInfo | None:
+        window_id = _x11_root_windows(x.display, "_NET_ACTIVE_WINDOW")
+        if not window_id or not window_id[0]:
             return None
-        return _x11_window(window_id, active=True)[0]
-    except FileNotFoundError:
-        if _first_time("no-x11-tools"):
-            logger.info("xprop or xwininfo not found (install x11-utils): captures will have no app name or window title")
-        return None
+        try:
+            return _x11_window(x.display, window_id[0], active=True)[0]
+        except x.XError:
+            return None  # closed meanwhile
+
+    return _with_x11(read)
 
 
 def _visible_windows_x11() -> list[WindowInfo]:
@@ -324,87 +368,55 @@ def _visible_windows_x11() -> list[WindowInfo]:
         raise CaptureUnavailable(WAYLAND)
     if not os.environ.get("DISPLAY"):
         raise CaptureUnavailable(NO_WINDOW_LIST)
-    root = _run_x11_tool("xprop", "-root", "_NET_ACTIVE_WINDOW", "_NET_CLIENT_LIST_STACKING")
-    stacking = re.search(r"^_NET_CLIENT_LIST_STACKING\(WINDOW\): window id #(.*)$", root, re.MULTILINE)
-    if not stacking:  # no EWMH window manager to ask
-        raise CaptureUnavailable(NO_WINDOW_LIST)
-    active = _x11_active_window_id(root)
-    windows = []
-    for window_id in reversed(re.findall(r"0x[0-9a-fA-F]+", stacking.group(1))):  # listed bottom first
-        try:
-            win, showing = _x11_window(window_id, active=window_id == active)
-        except subprocess.CalledProcessError:
-            continue  # closed since the list was read
-        if win and showing:
-            windows.append(win)
-    return windows
+
+    def read(x: _X11) -> list[WindowInfo]:
+        stacking = _x11_root_windows(x.display, "_NET_CLIENT_LIST_STACKING")
+        if stacking is None:  # no EWMH window manager to ask
+            raise CaptureUnavailable(NO_WINDOW_LIST)
+        active = (_x11_root_windows(x.display, "_NET_ACTIVE_WINDOW") or [0])[0]
+        windows = []
+        for window_id in reversed(stacking):  # listed bottom first
+            try:
+                win, showing = _x11_window(x.display, window_id, active=window_id == active)
+            except x.XError:
+                continue  # closed since the list was read
+            if showing:
+                windows.append(win)
+        return windows
+
+    return _with_x11(read)
 
 
-def _x11_active_window_id(xprop_root: str) -> str | None:
-    match = re.search(r"^_NET_ACTIVE_WINDOW\(WINDOW\): window id # (0x[0-9a-fA-F]+)", xprop_root, re.MULTILINE)
-    return match.group(1) if match and int(match.group(1), 16) else None
+def _x11_root_windows(display: Any, name: str) -> list[int] | None:
+    """A window-list property of the root window, or None if it isn't set."""
+    prop = display.screen().root.get_full_property(display.intern_atom(name), _X11_ANY_PROPERTY_TYPE)
+    return None if prop is None else [int(w) for w in prop.value]
 
 
-def _x11_window(window_id: str, *, active: bool) -> tuple[WindowInfo | None, bool]:
-    """(the window, whether it is showing). The window is None if it has no geometry."""
-    xprop = _run_x11_tool("xprop", "-id", window_id, "_NET_WM_NAME", "WM_NAME", "WM_CLASS", "_NET_WM_STATE")
-    xwininfo = _run_x11_tool("xwininfo", "-id", window_id)
-    rect = _parse_xwininfo(xwininfo)
-    if rect is None:
-        return None, False
-    props = _parse_xprop(xprop)
-    title = (props.get("_NET_WM_NAME") or props.get("WM_NAME") or [""])[0]
-    wm_class = props.get("WM_CLASS", [])  # [instance name, class name]
-    app_name = wm_class[1] if len(wm_class) >= 2 else ""
-    showing = (
-        re.search(r"^\s*Map State:\s+IsViewable", xwininfo, re.MULTILINE) is not None
-        and re.search(r"^_NET_WM_STATE\(ATOM\) = .*\b_NET_WM_STATE_HIDDEN\b", xprop, re.MULTILINE) is None
+def _x11_window(display: Any, window_id: int, *, active: bool) -> tuple[WindowInfo, bool]:
+    """(the window, whether it is showing). Raises XError if the window is gone."""
+    root = display.screen().root
+    win = display.create_resource_object("window", window_id)
+    geometry = win.get_geometry()
+    origin = root.translate_coords(win, 0, 0)  # the window's top-left, in screen pixels
+    title = (
+        _x11_text(win.get_full_text_property(display.intern_atom("_NET_WM_NAME")))
+        or _x11_text(win.get_full_text_property(display.intern_atom("WM_NAME")))
     )
-    return WindowInfo(app_name, title, rect, active), showing
+    wm_class = win.get_wm_class()  # (instance name, class name), or None
+    state = win.get_full_property(display.intern_atom("_NET_WM_STATE"), _X11_ANY_PROPERTY_TYPE)
+    hidden = state is not None and display.intern_atom("_NET_WM_STATE_HIDDEN") in state.value
+    showing = win.get_attributes().map_state == _X11_IS_VIEWABLE and not hidden
+    rect = (origin.x, origin.y, origin.x + geometry.width, origin.y + geometry.height)
+    return WindowInfo(wm_class[1] if wm_class else "", title, rect, active), showing
 
 
-def _run_x11_tool(*args: str) -> str:
-    return subprocess.run(
-        args, capture_output=True, encoding="utf-8", errors="replace", timeout=2, check=True,
-    ).stdout
-
-
-_XPROP_LINE = re.compile(r"^(\w+)(?:\([^)]*\))? = (.*)$")
-_XPROP_STRING = re.compile(r'"((?:[^"\\]|\\.)*)"')
-_XPROP_ESCAPE = re.compile(rb"\\([0-7]{3}|.)", re.DOTALL)
-
-
-def _parse_xprop(output: str) -> dict[str, list[str]]:
-    """Map each property in xprop output to its list of string values.
-
-    xprop prints ``NAME(TYPE) = "a", "b"``, escaping quotes and backslashes and,
-    outside a UTF-8 locale, non-ASCII bytes as octal (``\\342\\200\\224``).
-    Properties the window lacks print ``NAME:  not found.`` and are left out.
-    """
-    props: dict[str, list[str]] = {}
-    for line in output.splitlines():
-        match = _XPROP_LINE.match(line)
-        if match:
-            props[match.group(1)] = [_xprop_unescape(s) for s in _XPROP_STRING.findall(match.group(2))]
-    return props
-
-
-def _xprop_unescape(value: str) -> str:
-    def unescape(match: re.Match[bytes]) -> bytes:
-        escaped = match.group(1)
-        return bytes([int(escaped, 8)]) if len(escaped) == 3 else escaped
-
-    return _XPROP_ESCAPE.sub(unescape, value.encode("utf-8")).decode("utf-8", errors="replace")
-
-
-def _parse_xwininfo(output: str) -> tuple[int, int, int, int] | None:
-    """(left, top, right, bottom) of the window in root-window coordinates."""
-    fields = dict(re.findall(r"^\s*(Absolute upper-left [XY]|Width|Height):\s+(-?\d+)", output, re.MULTILINE))
-    try:
-        left, top = int(fields["Absolute upper-left X"]), int(fields["Absolute upper-left Y"])
-        return left, top, left + int(fields["Width"]), top + int(fields["Height"])
-    except KeyError:
-        return None
+def _x11_text(value: str | bytes | None) -> str:
+    """A text property as str. python-xlib decodes STRING and UTF8_STRING; anything
+    else (COMPOUND_TEXT) comes back as bytes."""
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return value or ""
 
 
 def _foreground_app_for_monitor(monitor_rect: dict, windows: list[WindowInfo]) -> tuple[str, str]:

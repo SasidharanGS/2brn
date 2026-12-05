@@ -1,5 +1,5 @@
 """Window lists and active-window detection on Windows (Win32 via ctypes) and Linux
-(X11 via xprop and xwininfo), and the app exclusion that relies on them.
+(X11 via python-xlib), and the app exclusion that relies on them.
 
 The OS calls are faked so these run on every CI platform; the platform-guarded
 tests at the bottom exercise the real APIs where they exist.
@@ -9,7 +9,6 @@ import ctypes
 import logging
 import os
 import struct
-import subprocess
 import sys
 from dataclasses import dataclass
 from types import SimpleNamespace
@@ -69,6 +68,7 @@ class FakeUser32:
         self.windows = {0x1234: FakeWindow()}
         self.foreground = 0x1234
         self.enum_ok = True
+
 
     def EnumWindows(self, callback, lparam):
         for hwnd in list(self.windows):
@@ -269,82 +269,123 @@ def test_windows_excluded_app_behind_another_window_drops_the_frame(windows, mon
 
 # ── Linux (X11) ──────────────────────────────────────────────────────────────
 
-XPROP_ACTIVE = "_NET_ACTIVE_WINDOW(WINDOW): window id # 0x3a00003\n"
-XPROP_ROOT = XPROP_ACTIVE + (
-    # Bottom first: KeePassXC, minimised Thunderbird, Files on another workspace, Firefox on top.
-    "_NET_CLIENT_LIST_STACKING(WINDOW): window id # 0x1c00004, 0x2200007, 0x2400001, 0x3a00003\n"
-)
-XPROP_WINDOW = (
-    '_NET_WM_NAME(UTF8_STRING) = "Caf\\303\\251 \\"menu\\" \\\\ notes — Mozilla Firefox"\n'
-    'WM_NAME(STRING) = "Cafe menu"\n'
-    'WM_CLASS(STRING) = "Navigator", "firefox"\n'
-    "_NET_WM_STATE(ATOM) = _NET_WM_STATE_MAXIMIZED_VERT, _NET_WM_STATE_MAXIMIZED_HORZ\n"
-)
+class FakeXError(Exception):
+    """Xlib.error.XError: the server refused a request, e.g. BadWindow."""
 
 
-def _xwininfo(x, y, width, height, map_state="IsViewable"):
-    return f"""
-xwininfo: Window id: 0x0 "window"
-
-  Absolute upper-left X:  {x}
-  Absolute upper-left Y:  {y}
-  Relative upper-left X:  0
-  Relative upper-left Y:  0
-  Width: {width}
-  Height: {height}
-  Depth: 24
-  Map State: {map_state}
-"""
+@dataclass
+class FakeXWindow:
+    wm_class: tuple | None = ("Navigator", "firefox")
+    net_wm_name: str | bytes | None = 'Café "menu" — Mozilla Firefox'
+    wm_name: str | None = "Cafe menu"
+    state: tuple = ("_NET_WM_STATE_MAXIMIZED_VERT", "_NET_WM_STATE_MAXIMIZED_HORZ")
+    map_state: int = 2  # IsViewable
+    rect: tuple = (1920, 27, 4480, 1440)
+    gone: bool = False  # closed after the stacking list was read
 
 
-def _props(window_id):
-    return ("xprop", "-id", window_id, "_NET_WM_NAME", "WM_NAME", "WM_CLASS", "_NET_WM_STATE")
+class FakeXDisplay:
+    """An Xlib display over a dict of client windows, listed bottom first."""
+
+    def __init__(self):
+        self.atoms: dict[str, int] = {}
+        self.windows = {
+            0x1C00004: FakeXWindow(("keepassxc", "KeePassXC"), "Passwords.kdbx - KeePassXC", None, (), 2,
+                                   (100, 100, 900, 700)),
+            0x2200007: FakeXWindow(("Mail", "thunderbird"), "Inbox - Mozilla Thunderbird", None,
+                                   ("_NET_WM_STATE_HIDDEN",), 2, (0, 0, 1920, 1080)),  # minimised, kept mapped
+            0x2400001: FakeXWindow(("org.gnome.Nautilus", "Org.gnome.Nautilus"), "Home", None, (), 1,
+                                   (0, 0, 1200, 800)),  # on another workspace: IsUnviewable
+            0x3A00003: FakeXWindow(),
+        }
+        self.active: int | None = 0x3A00003
+        self.has_wm = True
+        self.closed = False
+        self.root = FakeXRoot(self)
+
+    def intern_atom(self, name):
+        return self.atoms.setdefault(name, 100 + len(self.atoms))
+
+    def screen(self):
+        return SimpleNamespace(root=self.root)
+
+    def create_resource_object(self, kind, window_id):
+        assert kind == "window"
+        return FakeXClient(self, window_id)
+
+    def close(self):
+        self.closed = True
+
+
+def _prop(value):
+    return SimpleNamespace(value=value)
+
+
+class FakeXRoot:
+    def __init__(self, display):
+        self.display = display
+
+    def get_full_property(self, atom, property_type):
+        d = self.display
+        if atom == d.intern_atom("_NET_CLIENT_LIST_STACKING"):
+            return _prop(list(d.windows)) if d.has_wm else None
+        if atom == d.intern_atom("_NET_ACTIVE_WINDOW"):
+            return _prop([d.active or 0]) if d.has_wm else None
+        return None
+
+    def translate_coords(self, client, x, y):
+        left, top, _, _ = client.window().rect
+        return SimpleNamespace(x=left + x, y=top + y)
+
+
+class FakeXClient:
+    def __init__(self, display, window_id):
+        self.display, self.id = display, window_id
+
+    def window(self):
+        win = self.display.windows.get(self.id)
+        if win is None or win.gone:
+            raise FakeXError("BadWindow")
+        return win
+
+    def get_geometry(self):
+        left, top, right, bottom = self.window().rect
+        return SimpleNamespace(width=right - left, height=bottom - top)
+
+    def get_attributes(self):
+        return SimpleNamespace(map_state=self.window().map_state)
+
+    def get_wm_class(self):
+        return self.window().wm_class
+
+    def get_full_text_property(self, atom, property_type=0):
+        win = self.window()
+        if atom == self.display.intern_atom("_NET_WM_NAME"):
+            return win.net_wm_name
+        if atom == self.display.intern_atom("WM_NAME"):
+            return win.wm_name
+        return None
+
+    def get_full_property(self, atom, property_type):
+        win = self.window()
+        if atom == self.display.intern_atom("_NET_WM_STATE") and win.state:
+            return _prop([self.display.intern_atom(name) for name in win.state])
+        return None
 
 
 @pytest.fixture
 def x11(monkeypatch):
-    """Pretend to be on an X11 desktop; returns the faked tool outputs and the calls made."""
-    outputs = {
-        ("xprop", "-root", "_NET_ACTIVE_WINDOW"): XPROP_ACTIVE,
-        ("xprop", "-root", "_NET_ACTIVE_WINDOW", "_NET_CLIENT_LIST_STACKING"): XPROP_ROOT,
-        _props("0x3a00003"): XPROP_WINDOW,
-        ("xwininfo", "-id", "0x3a00003"): _xwininfo(1920, 27, 2560, 1413),
-        _props("0x1c00004"): (
-            '_NET_WM_NAME(UTF8_STRING) = "Passwords.kdbx - KeePassXC"\n'
-            'WM_CLASS(STRING) = "keepassxc", "KeePassXC"\n'
-            "_NET_WM_STATE:  not found.\n"
-        ),
-        ("xwininfo", "-id", "0x1c00004"): _xwininfo(100, 100, 800, 600),
-        _props("0x2200007"): (
-            '_NET_WM_NAME(UTF8_STRING) = "Inbox - Mozilla Thunderbird"\n'
-            'WM_CLASS(STRING) = "Mail", "thunderbird"\n'
-            "_NET_WM_STATE(ATOM) = _NET_WM_STATE_HIDDEN\n"
-        ),
-        ("xwininfo", "-id", "0x2200007"): _xwininfo(0, 0, 1920, 1080),  # mapped, for thumbnails
-        _props("0x2400001"): (
-            '_NET_WM_NAME(UTF8_STRING) = "Home"\n'
-            'WM_CLASS(STRING) = "org.gnome.Nautilus", "Org.gnome.Nautilus"\n'
-        ),
-        ("xwininfo", "-id", "0x2400001"): _xwininfo(0, 0, 1200, 800, map_state="IsUnviewable"),
-    }
-    calls = []
-
-    def run(*args):
-        calls.append(args)
-        result = outputs[args]
-        if isinstance(result, Exception):
-            raise result
-        return result
-
+    """Pretend to be on an X11 desktop; returns the fake display."""
+    display = FakeXDisplay()
     monkeypatch.setattr(capture.platform, "system", lambda: "Linux")
-    monkeypatch.setattr(capture, "_run_x11_tool", run)
+    monkeypatch.setattr(capture, "_x11_conn", capture._X11(display, FakeXError))
     monkeypatch.setenv("DISPLAY", ":0")
     monkeypatch.setenv("XDG_SESSION_TYPE", "x11")
     monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
-    return outputs, calls
+    return display
 
 
-FIREFOX = WindowInfo("firefox", 'Café "menu" \\ notes — Mozilla Firefox', (1920, 27, 4480, 1440), active=True)
+FIREFOX = WindowInfo("firefox", 'Café "menu" — Mozilla Firefox', (1920, 27, 4480, 1440), active=True)
 KEEPASSXC = WindowInfo("KeePassXC", "Passwords.kdbx - KeePassXC", (100, 100, 900, 700))
 
 
@@ -358,48 +399,39 @@ def test_x11_get_active_app(x11):
 
 
 def test_x11_title_falls_back_to_wm_name(x11):
-    outputs, _ = x11
-    outputs[_props("0x3a00003")] = (
-        "_NET_WM_NAME:  not found.\n"
-        'WM_NAME(STRING) = "xterm"\n'
-        'WM_CLASS(STRING) = "xterm", "XTerm"\n'
-    )
+    x11.windows[0x3A00003] = FakeXWindow(("xterm", "XTerm"), None, "xterm")
     assert get_active_app() == ("XTerm", "xterm")
 
 
+def test_x11_compound_text_title_is_decoded(x11):
+    x11.windows[0x3A00003].net_wm_name = "Notes — Editor".encode()
+    assert get_active_app()[1] == "Notes — Editor"
+
+
 def test_x11_window_without_class_has_no_app_name(x11):
-    outputs, _ = x11
-    outputs[_props("0x3a00003")] = (
-        '_NET_WM_NAME(UTF8_STRING) = "Untitled"\nWM_NAME:  not found.\nWM_CLASS:  not found.\n'
-    )
+    x11.windows[0x3A00003] = FakeXWindow(None, "Untitled", None)
     assert get_active_app() == ("", "Untitled")
 
 
 def test_x11_no_active_window(x11):
-    outputs, calls = x11
-    outputs[("xprop", "-root", "_NET_ACTIVE_WINDOW")] = "_NET_ACTIVE_WINDOW(WINDOW): window id # 0x0\n"
+    x11.active = None
     assert get_active_app() == ("", "")
-    assert len(calls) == 1
+    assert [w.active for w in get_windows_snapshot()] == [False, False]
 
 
-def test_x11_window_closed_mid_query_is_left_out(x11):
-    outputs, _ = x11
-    outputs[("xwininfo", "-id", "0x1c00004")] = subprocess.CalledProcessError(1, "xwininfo")
+def test_x11_window_closed_mid_read_is_left_out(x11):
+    x11.windows[0x1C00004].gone = True
     assert get_windows_snapshot() == [FIREFOX]
+    assert not x11.closed  # a refused request leaves the connection in use
 
 
-def test_x11_window_gone_mid_query_gives_no_active_app(x11):
-    outputs, _ = x11
-    outputs[("xwininfo", "-id", "0x3a00003")] = subprocess.CalledProcessError(1, "xwininfo")
+def test_x11_window_gone_gives_no_active_app(x11):
+    x11.windows[0x3A00003].gone = True
     assert get_active_app() == ("", "")
 
 
 def test_x11_private_firefox_window_is_private(x11):
-    outputs, _ = x11
-    outputs[_props("0x3a00003")] = (
-        '_NET_WM_NAME(UTF8_STRING) = "Mozilla Firefox Private Browsing"\n'
-        'WM_CLASS(STRING) = "Navigator", "firefox"\n'
-    )
+    x11.windows[0x3A00003].net_wm_name = "Mozilla Firefox Private Browsing"
     assert is_private_browser_window(*get_active_app())
 
 
@@ -415,21 +447,37 @@ def test_x11_excluded_app_behind_another_window_drops_the_frame(x11):
 
 
 def test_x11_without_a_window_manager_holds_capture(x11):
-    outputs, _ = x11
-    outputs[("xprop", "-root", "_NET_ACTIVE_WINDOW", "_NET_CLIENT_LIST_STACKING")] = (
-        "_NET_ACTIVE_WINDOW:  not found.\n_NET_CLIENT_LIST_STACKING:  not found.\n"
-    )
+    x11.has_wm = False
     with pytest.raises(CaptureUnavailable) as exc:
         get_windows_snapshot()
     assert exc.value.reason == NO_WINDOW_LIST
 
 
 def test_x11_with_no_windows_is_an_empty_list(x11):
-    outputs, _ = x11
-    outputs[("xprop", "-root", "_NET_ACTIVE_WINDOW", "_NET_CLIENT_LIST_STACKING")] = (
-        "_NET_ACTIVE_WINDOW(WINDOW): window id # 0x0\n_NET_CLIENT_LIST_STACKING(WINDOW): window id # \n"
-    )
+    x11.windows, x11.active = {}, None
     assert get_windows_snapshot() == []
+
+
+def test_x11_broken_connection_holds_capture_and_reconnects_next_time(x11, monkeypatch):
+    def broken(*args):
+        raise ConnectionResetError("X server went away")
+
+    monkeypatch.setattr(x11.root, "get_full_property", broken)
+    with pytest.raises(CaptureUnavailable) as exc:
+        get_windows_snapshot()
+    assert exc.value.reason == NO_WINDOW_LIST
+    assert x11.closed and capture._x11_conn is None  # the next call opens a new connection
+
+
+def test_x11_unreachable_display_holds_capture(x11, monkeypatch):
+    def cannot_connect():
+        raise ConnectionRefusedError("can't open display")
+
+    monkeypatch.setattr(capture, "_x11_conn", None)
+    monkeypatch.setattr(capture, "_x11", cannot_connect)
+    with pytest.raises(CaptureUnavailable) as exc:
+        get_windows_snapshot()
+    assert exc.value.reason == NO_WINDOW_LIST
 
 
 @pytest.mark.parametrize("env", [
@@ -437,13 +485,12 @@ def test_x11_with_no_windows_is_an_empty_list(x11):
     {"WAYLAND_DISPLAY": "wayland-0"},  # XWayland: DISPLAY is set too, but shows only X11 apps
 ])
 def test_wayland_holds_capture(x11, monkeypatch, env):
-    _, calls = x11
+    monkeypatch.setattr(capture, "_x11", lambda: pytest.fail("must not talk to X"))
     for name, value in env.items():
         monkeypatch.setenv(name, value)
     with pytest.raises(CaptureUnavailable) as exc:
         get_windows_snapshot()
     assert exc.value.reason == WAYLAND
-    assert calls == []
 
 
 def test_no_x11_display_holds_capture(x11, monkeypatch):
@@ -455,7 +502,7 @@ def test_no_x11_display_holds_capture(x11, monkeypatch):
 
 @pytest.mark.parametrize("display,session", [(":0", "wayland"), (None, "x11"), (None, None)])
 def test_no_x11_display_gives_no_active_app_and_logs_once(x11, monkeypatch, caplog, display, session):
-    _, calls = x11
+    monkeypatch.setattr(capture, "_x11", lambda: pytest.fail("must not talk to X"))
     for name, value in (("DISPLAY", display), ("XDG_SESSION_TYPE", session)):
         if value is None:
             monkeypatch.delenv(name, raising=False)
@@ -464,50 +511,7 @@ def test_no_x11_display_gives_no_active_app_and_logs_once(x11, monkeypatch, capl
     with caplog.at_level(logging.INFO, logger="brn_daemon.capture"):
         assert get_active_app() == ("", "")
         assert get_active_app() == ("", "")
-    assert calls == []
     assert [r.levelno for r in caplog.records] == [logging.INFO]
-
-
-def test_missing_xprop_holds_capture_and_logs_once(x11, caplog):
-    outputs, _ = x11
-    outputs[("xprop", "-root", "_NET_ACTIVE_WINDOW", "_NET_CLIENT_LIST_STACKING")] = (
-        FileNotFoundError(2, "No such file", "xprop")
-    )
-    with caplog.at_level(logging.INFO, logger="brn_daemon.capture"):
-        for _ in range(2):
-            with pytest.raises(CaptureUnavailable) as exc:
-                get_windows_snapshot()
-            assert exc.value.reason == NO_WINDOW_LIST
-    assert len(caplog.records) == 1
-    assert "xprop" in caplog.records[0].getMessage()
-
-
-def test_missing_xprop_gives_no_active_app_and_logs_once(x11, caplog):
-    outputs, _ = x11
-    outputs[("xprop", "-root", "_NET_ACTIVE_WINDOW")] = FileNotFoundError(2, "No such file", "xprop")
-    with caplog.at_level(logging.INFO, logger="brn_daemon.capture"):
-        assert get_active_app() == ("", "")
-        assert get_active_app() == ("", "")
-    assert len(caplog.records) == 1
-    assert "xprop or xwininfo not found" in caplog.records[0].getMessage()
-
-
-def test_run_x11_tool_returns_stdout_and_raises_on_failure(monkeypatch):
-    seen = {}
-
-    def run(args, **kwargs):
-        seen.update(kwargs, args=args)
-        return subprocess.CompletedProcess(args, 0, stdout="out", stderr="")
-
-    monkeypatch.setattr(capture.subprocess, "run", run)
-    assert capture._run_x11_tool("xprop", "-root") == "out"
-    assert seen["args"] == ("xprop", "-root")
-    assert seen["check"] is True
-    assert seen["timeout"] == 2
-
-
-def test_parse_xwininfo_missing_fields():
-    assert capture._parse_xwininfo("xwininfo: error: No such window") is None
 
 
 # ── Monitor attribution and window lists (Windows and Linux) ─────────────────
@@ -580,6 +584,11 @@ def test_real_exe_description_is_read():
     kernel32_dll = os.path.join(os.environ["SystemRoot"], "System32", "kernel32.dll")
     name = capture._exe_app_name(kernel32_dll)
     assert name and name.lower() != "kernel32"  # the description, not the stem fallback
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux")
+def test_real_python_xlib_is_installed():
+    from Xlib import display, error  # noqa: F401  (declared for Linux in pyproject.toml)
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux")

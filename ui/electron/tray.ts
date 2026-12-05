@@ -65,11 +65,16 @@ function clearResumeTimer(): void {
 async function refresh(d: TrayDeps): Promise<void> {
   const body = await call(d, 'GET', '/status')
   let status: string | null = null
-  try { status = body ? (JSON.parse(body) as { status?: string }).status ?? null : null } catch { /* unreachable */ }
+  let unavailable: string | null = null
+  try {
+    const parsed = body ? (JSON.parse(body) as { status?: string; unavailable_reason?: string | null }) : null
+    status = parsed?.status ?? null
+    unavailable = parsed?.unavailable_reason ?? null
+  } catch { /* unreachable */ }
   const paused = status === 'paused'
   // Resumed elsewhere (e.g. Settings): a pending "resume in an hour" no longer applies.
   if (status !== null && !paused) clearResumeTimer()
-  state = status === null ? null : { paused, resumeAt, locked: status === 'locked' }
+  state = status === null ? null : { paused, resumeAt, locked: status === 'locked', unavailable }
   render(d)
 }
 
@@ -101,7 +106,7 @@ async function run(d: TrayDeps, action: TrayAction): Promise<void> {
 function render(d: TrayDeps): void {
   if (!tray) return
   // Show the pause glyph whenever nothing is being captured.
-  tray.setImage(icon(Boolean(state?.paused || state?.locked)))
+  tray.setImage(icon(Boolean(state?.paused || state?.locked || state?.unavailable)))
   tray.setToolTip(trayTooltip(state))
   const template: MenuItemConstructorOptions[] = trayItems(state).map(item =>
     item.kind === 'separator' ? { type: 'separator' }

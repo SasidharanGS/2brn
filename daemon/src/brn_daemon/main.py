@@ -22,6 +22,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from brn_daemon.auth import PUBLIC_PATHS, device_may_call, load_or_create_token
 from brn_daemon.blog import BlogGenerator
 from brn_daemon.capture import (
+    CaptureUnavailable,
     capture_all_monitors_with_rects,
     get_app_for_monitor,
     get_windows_snapshot,
@@ -359,6 +360,24 @@ async def _start_vault_watcher(vault_watcher, loop) -> None:
     vault_watcher.start(loop)
 
 
+async def _windows_or_hold(ctx: AppContext) -> list | None:
+    """This tick's window snapshot, or None when capture must be held back because the
+    windows on screen can't be read (so excluded apps can't be kept out). The reason
+    goes on ``ctx.capture_unavailable`` for /status. Read off the event loop: on Linux
+    it runs a few small X11 tools per window."""
+    try:
+        windows = await asyncio.get_running_loop().run_in_executor(None, get_windows_snapshot)
+    except CaptureUnavailable as exc:
+        if ctx.capture_unavailable != exc.reason:
+            logger.warning("Capture is held back: %s", exc.reason)
+        ctx.capture_unavailable = exc.reason
+        return None
+    if ctx.capture_unavailable is not None:
+        logger.info("Capture resumed: the window list can be read again")
+    ctx.capture_unavailable = None
+    return windows
+
+
 async def _capture_loop(ctx: AppContext, cfg, inference_queue: InferenceQueue):
     policy = CapturePolicy(
         heartbeat_seconds=cfg.capture_interval_seconds,
@@ -389,7 +408,9 @@ async def _capture_loop(ctx: AppContext, cfg, inference_queue: InferenceQueue):
                 exclusion_cache_time = now
                 ctx.exclusions_dirty = False
 
-            windows = get_windows_snapshot()
+            windows = await _windows_or_hold(ctx)
+            if windows is None:
+                continue
             monitors = capture_all_monitors_with_rects()
 
             loop = asyncio.get_running_loop()
@@ -597,4 +618,9 @@ if __name__ == "__main__":
     from brn_daemon.routes import connection_info as _connection_info
 
     _connection_info.BOUND_HOST = host
-    uvicorn.run("brn_daemon.main:app", host=host, port=7842, reload=False)
+    # Run through shutdown.serve so POST /shutdown and "Delete all my data" can stop the
+    # server cleanly on every OS. Open requests get 5 s to finish on shutdown, leaving
+    # the lifespan shutdown time to run before the desktop app gives up waiting (10 s).
+    from brn_daemon.shutdown import serve
+
+    serve(uvicorn.Config("brn_daemon.main:app", host=host, port=7842, timeout_graceful_shutdown=5))

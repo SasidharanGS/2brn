@@ -47,6 +47,9 @@ class AppContext:
     # encryption on waits for it, so a screenshot saved just before the key was
     # set is on disk (and in the DB) before the encrypt-existing pass runs.
     capture_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    # Why capture is held back on this system ("wayland" or "no_window_list", see
+    # capture.CaptureUnavailable), or None. Set by the capture loop on every tick.
+    capture_unavailable: str | None = None
     api_token: str | None = None
     # Dates with an in-flight journal/blog generation — guards against
     # concurrent duplicate generation for the same day.

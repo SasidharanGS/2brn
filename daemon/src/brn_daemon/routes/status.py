@@ -19,7 +19,10 @@ MANAGED_BY_APP = os.environ.get("BRN_MANAGED_BY_APP") == "1"
 
 
 class StatusResponse(BaseModel):
-    status: str  # "capturing" | "paused" | "locked" (screenshot password needed) | "error"
+    # "capturing" | "paused" | "locked" (screenshot password needed) | "error"
+    # | "unavailable" (excluded apps can't be checked on this system: see unavailable_reason)
+    status: str
+    unavailable_reason: str | None  # "wayland" | "no_window_list" while status is "unavailable"
     capture_count_today: int
     last_captured_at: str | None
     daemon_version: str
@@ -28,8 +31,15 @@ class StatusResponse(BaseModel):
 
 @router.get("/status", response_model=StatusResponse)
 async def get_status(ctx: AppContext = Depends(get_context)):
+    status = (
+        "locked" if is_locked(ctx.screenshot_key)
+        else "paused" if ctx.paused
+        else "unavailable" if ctx.capture_unavailable
+        else "capturing"
+    )
     return StatusResponse(
-        status="locked" if is_locked(ctx.screenshot_key) else "paused" if ctx.paused else "capturing",
+        status=status,
+        unavailable_reason=ctx.capture_unavailable if status == "unavailable" else None,
         capture_count_today=ctx.capture_count_today,
         last_captured_at=ctx.last_captured_at,
         daemon_version=DAEMON_VERSION,

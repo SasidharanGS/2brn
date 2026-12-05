@@ -132,6 +132,7 @@ export const api = {
     post<BackfillResponse>('/activities/backfill', { include_sparse }),
   resyncChroma: () => post<{ ok: boolean; message: string }>('/settings/resync-chroma'),
   getExclusions: () => get<AppExclusion[]>('/settings/exclusions'),
+  getSeenApps: () => get<string[]>('/settings/seen-apps'),
   addExclusion: (app_name: string) => post('/settings/exclusions', { app_name }),
   removeExclusion: (app_name: string) => del(`/settings/exclusions/${encodeURIComponent(app_name)}`),
 

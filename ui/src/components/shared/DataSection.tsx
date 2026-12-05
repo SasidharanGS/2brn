@@ -17,9 +17,10 @@ export default function DataSection() {
   const [confirmText, setConfirmText] = useState('')
   const [deleteState, setDeleteState] = useState<DeleteState>('idle')
 
-  // After delete-all the daemon wipes its data and exits; its supervisor (the app or
-  // launchd) restarts it fresh. Wait for it to go down and come back, then reload so
-  // the UI picks up the new API token and starts from a clean first-run state.
+  // After delete-all the daemon exits and wipes its data; its supervisor (the app or
+  // launchd) restarts it, and a start finishes any wipe that was interrupted before
+  // it serves anything. So once it's back, the data is gone: reload, so the UI picks
+  // up the new API token and starts from a clean first-run state.
   useEffect(() => {
     if (deleteState !== 'restarting') return
     let sawDown = false
@@ -77,10 +78,10 @@ export default function DataSection() {
 
       <div style={{ borderTop: '1px solid var(--k-rule)', paddingTop: 'var(--k-space-md)', display: 'flex', flexDirection: 'column', gap: 'var(--k-space-md)' }}>
         {deleteState === 'restarting' ? (
-          <div className="k-ok-banner">All your data was deleted. 2brn is restarting…</div>
+          <div className="k-ok-banner">Deleting your data… 2brn restarts as a fresh install when it’s done.</div>
         ) : deleteState === 'stuck' ? (
           <p className="k-field-hint" style={{ marginTop: 0, color: 'var(--k-danger)' }}>
-            All your data was deleted, but 2brn’s background service hasn’t come back. Quit and reopen 2brn.
+            2brn’s background service hasn’t come back, so your data may not all be deleted yet. Quit and reopen 2brn to finish.
           </p>
         ) : (
           <Field

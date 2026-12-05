@@ -62,8 +62,11 @@ readable text (videos, images) are described from the app name and window title 
 - **Private browser windows** are skipped when the browser marks them in the window
   title. Firefox and Edge do this for every private window; Chrome, Brave and Safari
   only for a new, empty private tab. To be sure, add the browser to Excluded Apps.
-- **Screenshot encryption**: encrypt screenshots at rest with a password kept in the
-  Keychain (Settings → Screenshot Encryption).
+- **Screenshot encryption**: encrypt the screenshot images at rest with a password kept
+  in the Keychain (Settings → Screenshot Encryption). It covers the images only: the text
+  read from your screen, the AI's summaries and the search index are not encrypted. If
+  encryption is on but 2brn can't load the password, it captures nothing until you enter
+  it; it never falls back to unencrypted screenshots.
 - **Export my data**: a zip of your journals, blog posts and activities (Settings → Data).
 - **Delete all my data**: removes your captures, screenshots, everything the AI wrote,
   your settings and 2brn's Keychain entries (Settings → Data). See the README's *Uninstall* section to remove the app too.
@@ -73,8 +76,11 @@ readable text (videos, images) are described from the app name and window title 
 These are all off until you turn them on.
 
 - **Phone access (Settings → Network)**: 2brn listens on your local network so a
-  paired phone can send notes to your desktop and read your journal and insights. Each
-  phone gets its own token, which you can revoke on the Devices screen. Without it, 2brn
+  paired phone can send notes to your desktop, see your timeline and captures, read and
+  edit your journal, blog and instructions, ask chat questions, and pause capture.
+  Nothing else: a phone can't change settings or plugins, see logs or screenshots,
+  manage devices, or export or delete your data. Each phone gets its own token, which
+  you can revoke on the Devices screen. Without phone access, 2brn
   only accepts connections from your own computer, and even then every request needs a
   secret token kept in your 2brn folder.
 - **Plugins**: local programs you add, which can send your journals or other content to

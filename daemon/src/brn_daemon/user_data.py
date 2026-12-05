@@ -6,7 +6,9 @@ JPEGs (decrypted with the in-memory key when screenshot encryption is on).
 
 ``wipe_brn_home`` removes the whole data directory. It runs at daemon shutdown,
 after every service has stopped (see ``main.lifespan``), so nothing is writing
-to the files while they're deleted; the next start creates a fresh database.
+to the files while they're deleted; the next start creates a fresh database. If the
+daemon stops before the wipe finishes, the next start finishes it first
+(``finish_pending_wipe``).
 """
 from __future__ import annotations
 
@@ -19,6 +21,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import aiosqlite
+from cryptography.exceptions import InvalidTag
 
 from brn_daemon.db import get_brn_home, get_conn
 from brn_daemon.encryption import ENCRYPTED_EXT, decrypt_bytes
@@ -64,7 +67,11 @@ def _write_screenshots(zf: zipfile.ZipFile, key: bytes | None) -> None:
             if key is None:
                 logger.warning("Export: skipping %s — encrypted and no screenshot password is loaded", rel)
                 continue
-            data = decrypt_bytes(data, key)
+            try:
+                data = decrypt_bytes(data, key)
+            except (InvalidTag, ValueError):
+                logger.warning("Export: skipping %s — it doesn't decrypt with the loaded key", rel)
+                continue
             rel = rel.removesuffix(".enc")
         # JPEGs are already compressed — store them as-is.
         zf.writestr(f"screenshots/{rel}", data, compress_type=zipfile.ZIP_STORED)
@@ -95,15 +102,48 @@ def is_safe_to_wipe(home: Path) -> bool:
     2brn database, and never the user's home folder or one of its parents (in case
     ``BRN_HOME`` is ever pointed somewhere shared).
     """
+    return not _is_user_home_or_above(home) and (home / "2brn.db").is_file()
+
+
+def _is_user_home_or_above(home: Path) -> bool:
     home, user_home = home.resolve(), Path.home().resolve()
-    if home == user_home or home in user_home.parents:
-        return False
-    return (home / "2brn.db").is_file()
+    return home == user_home or home in user_home.parents
+
+
+# Written when "Delete all my data" is confirmed, removed only once everything else is
+# gone. If the daemon is stopped before or during the wipe (it runs at shutdown), the
+# next start finishes it: see finish_pending_wipe.
+WIPE_MARKER = "wipe-pending"
+
+
+def mark_wipe_pending() -> None:
+    (get_brn_home() / WIPE_MARKER).touch()
 
 
 def wipe_brn_home() -> None:
-    """Delete everything 2brn stores under ``~/.2brn`` (or ``$BRN_HOME``)."""
+    """Delete everything 2brn stores under ``~/.2brn`` (or ``$BRN_HOME``), the
+    wipe-pending marker last, so a wipe that fails part-way is finished next start."""
     home = get_brn_home()
     if home.exists():
+        marker = home / WIPE_MARKER
+        for child in home.iterdir():
+            if child == marker:
+                continue
+            if child.is_dir() and not child.is_symlink():
+                shutil.rmtree(child)
+            else:
+                child.unlink()
         shutil.rmtree(home)
     logger.info("Deleted all 2brn data in %s", home)
+
+
+def finish_pending_wipe() -> bool:
+    """Finish a "Delete all my data" that was interrupted. Call before anything opens
+    the data. True if it wiped. (The marker is proof enough that the folder is 2brn's:
+    a part-finished wipe may already have removed the database.)"""
+    home = get_brn_home()
+    if not (home / WIPE_MARKER).is_file() or _is_user_home_or_above(home):
+        return False
+    logger.warning('Finishing an interrupted "Delete all my data"')
+    wipe_brn_home()
+    return True

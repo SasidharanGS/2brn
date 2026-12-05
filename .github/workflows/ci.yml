@@ -1,10 +1,17 @@
 name: CI
 
+# Once per change: PR branches through pull_request, main through push (what's merged).
+# Running both on PR branches doubled every run, and macOS runners are scarce (#275).
 on:
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
     branches: ["**"]
+
+# A newer push to a PR cancels its older run; runs on main always finish.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   daemon:

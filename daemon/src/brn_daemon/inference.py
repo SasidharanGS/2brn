@@ -73,7 +73,14 @@ def build_inference_prompt(app_name: str, window_title: str, ocr_text: str) -> s
     return f"App: {app_name} | Window: {window_title}\nOCR text:\n{ocr_text[:MAX_OCR_CHARS]}"
 
 
-def parse_inference_response(raw: str) -> InferenceResult:
+def parse_inference_response(raw: str) -> InferenceResult | None:
+    """Parse the model's JSON reply, or return None when it can't be read.
+
+    None means "no classification": the caller stores no activity, so the
+    capture stays unclassified and the backfill retries it later. Returning
+    defaults instead would save a blank other/idle activity that heartbeat
+    clones then copy onto later captures.
+    """
     # Strip markdown code fences if present
     cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip(), flags=re.MULTILINE).strip()
     try:
@@ -97,7 +104,7 @@ def parse_inference_response(raw: str) -> InferenceResult:
         logger.warning("Failed to parse inference response | raw: %s", raw[:200])
         # Not logger.exception here — parse failures are expected (malformed LLM output)
         # and the raw snippet is the relevant debug info, not the stack trace.
-        return InferenceResult()
+        return None
 
 
 async def clone_activity(conn, *, source_capture_id: int, capture_id: int, started_at: str) -> bool:
@@ -202,7 +209,7 @@ class InferenceQueue:
         """Re-enqueue captures that have readable OCR text but no activity row.
 
         A capture loses its classification permanently when inference fails
-        (provider outage) or the queue overflows — nothing retries at capture
+        (provider outage, unreadable model reply) or the queue overflows — nothing retries at capture
         time, and sessions surface such captures as *unclassified* blocks.
         This sweep finds them within the last ``days`` days and runs them
         through the normal inference queue, oldest first. Runs at startup and
@@ -357,12 +364,15 @@ class InferenceQueue:
                         "productivity_state": row["productivity_state"] or "",
                         "source": "activity",
                     }
-                    await self._embedding_service.embed_activity(
+                    # embed_activity logs and swallows its own errors, so count
+                    # only real successes: otherwise a down provider looks like
+                    # progress and the same rows are selected forever.
+                    if await self._embedding_service.embed_activity(
                         activity_id=row["id"],
                         summary=row["summary"],
                         metadata=metadata,
-                    )
-                    batch_healed += 1
+                    ):
+                        batch_healed += 1
                 except Exception:
                     logger.exception("Heal-pass failed for activity #%d", row["id"])
             healed += batch_healed
@@ -417,6 +427,13 @@ class InferenceQueue:
                 {"role": "user", "content": user_prompt},
             ])
             result = parse_inference_response(raw)
+            if result is None:
+                # No activity row: the capture stays unclassified. It is not
+                # re-enqueued here — only the backfill (startup, or the Settings
+                # button) retries it, so a reply that keeps failing can't loop.
+                logger.warning("Capture #%d → unreadable model reply, left unclassified", capture_id)
+                self._failed_captures.add(capture_id)
+                return
             async with get_conn(self._db_path_fn()) as conn:
                 cur = await conn.execute(
                     """INSERT INTO activities

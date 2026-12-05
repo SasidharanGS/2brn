@@ -36,6 +36,8 @@ declare global {
       detectLocalAI: () => Promise<{ ollama: string[] | null; lmstudio: string[] | null }>
       /** Asks the local Ollama to download a model; resolves when done. */
       ollamaPull: (model: string) => Promise<{ ok: boolean; error?: string }>
+      /** Progress of ollamaPull as it downloads (percent is null between layers). Returns an unsubscribe. */
+      onOllamaPullProgress: (callback: (progress: { model: string; status: string; percent: number | null }) => void) => () => void
     }
   }
 }

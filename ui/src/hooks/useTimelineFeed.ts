@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { queryKeys } from '../api/queryKeys'
 import type { ActivityRecord } from '../api/types'
+import { activityTitle } from '../utils/timeline'
 import { useAppDate } from '../context/DateContext'
 
 export const ALL_CATEGORIES = ['work','research','play','learning','communication','creative','admin','other'] as const
@@ -49,7 +50,7 @@ export function useTimelineFeed() {
       if (stateFilter    && a.productivity_state !== stateFilter) return false
       if (search.trim()) {
         const q = search.trim().toLowerCase()
-        if (!a.summary?.toLowerCase().includes(q)) return false
+        if (!activityTitle(a).toLowerCase().includes(q)) return false
       }
       return true
     })

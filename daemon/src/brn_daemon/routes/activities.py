@@ -1,3 +1,4 @@
+import calendar
 import re
 
 import aiosqlite
@@ -6,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from brn_daemon.context import AppContext, get_context
 from brn_daemon.db import get_conn
+from brn_daemon.timeutil import local_day_bounds_utc, local_range_bounds_utc, utc_iso_to_local_date
 
 router = APIRouter()
 
@@ -20,6 +22,10 @@ class ActivityRecord(BaseModel):
     productivity_state: str | None
     productivity_confidence: float | None
     category_overridden_by_user: bool
+    # From the activity's capture, so the timeline can label a row whose
+    # summary is empty instead of showing a blank line.
+    app_name: str | None = None
+    window_title: str | None = None
 
 @router.get("/activities", response_model=list[ActivityRecord])
 async def get_activities(
@@ -30,25 +36,31 @@ async def get_activities(
     conditions = []
     params = []
     if date:
-        # Use range bounds instead of date() function so idx_activities_started_at is used
-        conditions.append("started_at >= ?")
-        conditions.append("started_at <= ?")
-        params.append(f"{date}T00:00:00")
-        params.append(f"{date}T23:59:59.999999")
+        # The user's local day, as UTC range bounds (started_at is stored in UTC), so
+        # idx_activities_started_at is used. Matches journals and /captures (timeutil).
+        try:
+            lo, hi = local_day_bounds_utc(date)
+        except ValueError:
+            raise HTTPException(400, f"Invalid date '{date}', expected YYYY-MM-DD") from None
+        conditions.append("a.started_at >= ?")
+        conditions.append("a.started_at <= ?")
+        params.extend([lo, hi])
     if task_category:
-        conditions.append("task_category = ?")
+        conditions.append("a.task_category = ?")
         params.append(task_category)
     if productivity_state:
-        conditions.append("productivity_state = ?")
+        conditions.append("a.productivity_state = ?")
         params.append(productivity_state)
     where = ("WHERE " + " AND ".join(conditions)) if conditions else ""
     async with get_conn() as conn:
         conn.row_factory = aiosqlite.Row
         cur = await conn.execute(
-            f"SELECT id, capture_id, started_at, summary, tags, "
-            f"task_category, task_category_confidence, productivity_state, "
-            f"productivity_confidence, category_overridden_by_user "
-            f"FROM activities {where} ORDER BY started_at",
+            f"SELECT a.id, a.capture_id, a.started_at, a.summary, a.tags, "
+            f"a.task_category, a.task_category_confidence, a.productivity_state, "
+            f"a.productivity_confidence, a.category_overridden_by_user, "
+            f"c.app_name, c.window_title "
+            f"FROM activities a LEFT JOIN captures c ON c.id = a.capture_id "
+            f"{where} ORDER BY a.started_at",
             params
         )
         rows = await cur.fetchall()
@@ -69,19 +81,23 @@ async def get_activity_dates(month: str = Query(..., description="YYYY-MM")):
     """
     if not re.fullmatch(r"\d{4}-\d{2}", month):
         raise HTTPException(400, "month must be formatted YYYY-MM")
-    # String range bounds (started_at is 'YYYY-MM-DDThh:mm:ss') so the
-    # idx_activities_started_at index is used; '-31T23:59…' is a safe upper bound
-    # for any month under lexicographic comparison.
-    lo = f"{month}-01T00:00:00"
-    hi = f"{month}-31T23:59:59.999999"
+    year, mon = int(month[:4]), int(month[5:])
+    if not 1 <= mon <= 12:
+        raise HTTPException(400, "month must be formatted YYYY-MM")
+    days = calendar.monthrange(year, mon)[1]
+    # The local month as UTC bounds (indexed range scan). Days are local dates, so
+    # each activity minute is converted in Python: SQLite can't apply the local
+    # timezone, and a whole-hour shortcut would misplace the boundary in a +5:30
+    # zone. One row per distinct minute keeps this small.
+    lo, hi = local_range_bounds_utc(f"{month}-{days:02d}", span_days=days)
     async with get_conn() as conn:
         cur = await conn.execute(
-            "SELECT DISTINCT substr(started_at, 1, 10) AS d FROM activities "
-            "WHERE started_at >= ? AND started_at <= ? ORDER BY d",
+            "SELECT DISTINCT substr(started_at, 1, 16) FROM activities "
+            "WHERE started_at >= ? AND started_at <= ?",
             (lo, hi),
         )
         rows = await cur.fetchall()
-    return [r[0] for r in rows]
+    return sorted({utc_iso_to_local_date(f"{r[0]}:00") for r in rows})
 
 
 class BackfillRequest(BaseModel):

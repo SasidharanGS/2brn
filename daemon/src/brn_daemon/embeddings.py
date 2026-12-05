@@ -121,10 +121,12 @@ class EmbeddingService:
         self._embed_client = embed_client
         self._store = chroma_store
 
-    async def embed_activity(self, activity_id: int, summary: str, metadata: dict) -> None:
+    async def embed_activity(self, activity_id: int, summary: str, metadata: dict) -> bool:
+        """Embed one activity into the search index. True if it was; failures are
+        logged, not raised (callers that count progress must check the result)."""
         try:
             if self._store is None:
-                return
+                return False
             embedding = await self._embed_client.embed(summary)
             doc_id = f"activity-{activity_id}"
             await self._store.add(doc_id=doc_id, text=summary, metadata=metadata, embedding=embedding)
@@ -134,8 +136,10 @@ class EmbeddingService:
                     (doc_id, activity_id),
                 )
                 await conn.commit()
+            return True
         except Exception:
             logger.exception("Failed to embed activity %d", activity_id)
+            return False
 
     async def embed_activities_batch(self, items: list[dict]) -> int:
         """Embed many activities in a single provider call, then upsert each into

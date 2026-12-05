@@ -9,9 +9,7 @@ import { installTray } from './tray'
 import { installSetup } from './setup'
 import { isAutostartEnabled, setAutostart } from './autostart'
 import { pipeline } from 'stream/promises'
-
-const DAEMON_PORT = 7842
-const DAEMON_HOST = '127.0.0.1'
+import { contentSecurityPolicy, DAEMON_HOST, DAEMON_PORT } from './contentPolicy'
 
 function log(level: 'info' | 'warn' | 'error', msg: string): void {
   const ts = new Date().toISOString().substring(11, 23)
@@ -276,34 +274,8 @@ function pollDaemonHealth(): void {
 }
 
 function applyContentSecurityPolicy(): void {
-  // Lock down what the renderer may load/connect to. Prod is strict — only
-  // same-origin assets, and network connections only to the local daemon (no
-  // external script/font/connect at all, so a malicious string rendered by
-  // react-markdown can't exfiltrate or pull remote code). Dev relaxes script +
-  // connect for Vite's HMR (inline/eval + the dev-server websocket).
-  const daemon = `http://${DAEMON_HOST}:${DAEMON_PORT}`
-  const policy = (isDev()
-    ? [
-        "default-src 'self'",
-        "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
-        "style-src 'self' 'unsafe-inline'",
-        "img-src 'self' data: blob:",
-        "font-src 'self' data:",
-        `connect-src 'self' ${daemon} http://localhost:5173 ws://localhost:5173`,
-      ]
-    : [
-        "default-src 'self'",
-        "script-src 'self'",
-        "style-src 'self' 'unsafe-inline'",
-        "img-src 'self' data: blob:",
-        "font-src 'self' data:",
-        `connect-src 'self' ${daemon}`,
-        "object-src 'none'",
-        "base-uri 'self'",
-        "form-action 'none'",
-      ]
-  ).join('; ')
-
+  // index.html carries the same policy (see contentPolicy.ts).
+  const policy = contentSecurityPolicy(isDev())
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     callback({
       responseHeaders: { ...details.responseHeaders, 'Content-Security-Policy': [policy] },

@@ -10,6 +10,11 @@ logger = logging.getLogger(__name__)
 
 _MAX_RETRIES = 3
 
+# Per call. LiteLLM's own default is 6000 s, so a provider that stalls would hold an
+# inference worker for well over an hour. Five minutes still lets a slow local model
+# write a long journal.
+CHAT_TIMEOUT_SECONDS = 300
+
 _PROVIDER_PREFIX = {
     "openai_compatible": "openai",
     "openai": "openai",
@@ -34,6 +39,7 @@ def make_chat_kwargs(
     kwargs: dict = {
         "model": f"{prefix}/{model}",
         "api_key": api_key or "no-key",
+        "timeout": CHAT_TIMEOUT_SECONDS,
     }
     if base_url:
         kwargs["base_url"] = base_url

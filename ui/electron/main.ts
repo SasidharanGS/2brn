@@ -9,9 +9,9 @@ import { installTray } from './tray'
 import { installSetup } from './setup'
 import { isAutostartEnabled, setAutostart } from './autostart'
 import { pipeline } from 'stream/promises'
-
-const DAEMON_PORT = 7842
-const DAEMON_HOST = '127.0.0.1'
+import { pathToFileURL } from 'url'
+import { contentSecurityPolicy, DAEMON_HOST, DAEMON_PORT } from './contentPolicy'
+import { navigationAction } from './navigation'
 
 function log(level: 'info' | 'warn' | 'error', msg: string): void {
   const ts = new Date().toISOString().substring(11, 23)
@@ -276,34 +276,8 @@ function pollDaemonHealth(): void {
 }
 
 function applyContentSecurityPolicy(): void {
-  // Lock down what the renderer may load/connect to. Prod is strict — only
-  // same-origin assets, and network connections only to the local daemon (no
-  // external script/font/connect at all, so a malicious string rendered by
-  // react-markdown can't exfiltrate or pull remote code). Dev relaxes script +
-  // connect for Vite's HMR (inline/eval + the dev-server websocket).
-  const daemon = `http://${DAEMON_HOST}:${DAEMON_PORT}`
-  const policy = (isDev()
-    ? [
-        "default-src 'self'",
-        "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
-        "style-src 'self' 'unsafe-inline'",
-        "img-src 'self' data: blob:",
-        "font-src 'self' data:",
-        `connect-src 'self' ${daemon} http://localhost:5173 ws://localhost:5173`,
-      ]
-    : [
-        "default-src 'self'",
-        "script-src 'self'",
-        "style-src 'self' 'unsafe-inline'",
-        "img-src 'self' data: blob:",
-        "font-src 'self' data:",
-        `connect-src 'self' ${daemon}`,
-        "object-src 'none'",
-        "base-uri 'self'",
-        "form-action 'none'",
-      ]
-  ).join('; ')
-
+  // index.html carries the same policy (see contentPolicy.ts).
+  const policy = contentSecurityPolicy(isDev())
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     callback({
       responseHeaders: { ...details.responseHeaders, 'Content-Security-Policy': [policy] },
@@ -331,25 +305,27 @@ function createWindow(): void {
     mainWindow = null
   })
 
-  // LLM/note text is rendered via react-markdown, so never let a link navigate
-  // the app frame or open an in-app popup. External links go to the system browser.
+  // The window only ever shows the app's own page; web links open in the default
+  // browser, and nothing opens an in-app popup.
+  const appUrl = isDev()
+    ? process.env.VITE_DEV_SERVER_URL ?? 'http://localhost:5173'
+    : pathToFileURL(path.join(__dirname, '../index.html')).href
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
+    if (navigationAction(url, appUrl) === 'open-external') void shell.openExternal(url)
     return { action: 'deny' }
   })
   mainWindow.webContents.on('will-navigate', (event, url) => {
-    const devUrl = process.env.VITE_DEV_SERVER_URL ?? 'http://localhost:5173'
-    if (url.startsWith('file://') || (isDev() && url.startsWith(devUrl))) return
+    const action = navigationAction(url, appUrl)
+    if (action === 'allow') return
     event.preventDefault()
-    if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
+    if (action === 'open-external') void shell.openExternal(url)
+  })
+  mainWindow.webContents.on('will-redirect', (event, url) => {
+    if (navigationAction(url, appUrl) !== 'allow') event.preventDefault()
   })
 
-  if (isDev()) {
-    mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL ?? 'http://localhost:5173')
-    mainWindow.webContents.openDevTools()
-  } else {
-    mainWindow.loadFile(path.join(__dirname, '../index.html'))
-  }
+  mainWindow.loadURL(appUrl)
+  if (isDev()) mainWindow.webContents.openDevTools()
 }
 
 ipcMain.handle('get-daemon-port', () => DAEMON_PORT)

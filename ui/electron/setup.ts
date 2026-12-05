@@ -2,6 +2,10 @@
 // renderer's CSP only allows the local daemon, so probing a local AI server
 // (Ollama / LM Studio) and asking Ollama to download a model happen here.
 import { app, ipcMain, shell, systemPreferences } from 'electron'
+import { PullLineSplitter, progressOf, type PullLine } from './ollamaPull'
+
+/** Ollama reported an error partway through a pull. */
+class PullFailed extends Error {}
 
 const SCREEN_RECORDING_PANE = 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'
 
@@ -43,18 +47,43 @@ export function installSetup(stopDaemon: () => Promise<void>): void {
     return { ollama, lmstudio }
   })
 
-  // Downloads can take many minutes, so there's deliberately no timeout.
-  ipcMain.handle('ollama-pull', async (_event, model: string) => {
+  // Downloads can take many minutes, so the reply is streamed: Ollama sends progress
+  // lines as it goes. (With stream: false it sends nothing until the end, and fetch
+  // gives up waiting for the reply's headers after its default 300 s.) Each line is
+  // forwarded to the window as 'ollama-pull-progress' for the wizard's progress bar.
+  ipcMain.handle('ollama-pull', async (event, model: string) => {
     try {
       const res = await fetch(`${OLLAMA}/api/pull`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model, stream: false }),
+        body: JSON.stringify({ model, stream: true }),
       })
-      const body = await res.json().catch(() => ({})) as { status?: string; error?: string }
-      if (res.ok && body.status === 'success') return { ok: true }
-      return { ok: false, error: body.error ?? `Ollama answered HTTP ${res.status}` }
-    } catch {
+      if (!res.ok || !res.body) {
+        const body = await res.json().catch(() => ({})) as PullLine
+        return { ok: false, error: body.error ?? `Ollama answered HTTP ${res.status}` }
+      }
+      const splitter = new PullLineSplitter()
+      const decoder = new TextDecoder()
+      const reader = res.body.getReader()
+      let last: PullLine = {}
+      const handle = (lines: PullLine[]) => {
+        for (const line of lines) {
+          if (line.error) throw new PullFailed(line.error)
+          last = line
+          if (!event.sender.isDestroyed()) event.sender.send('ollama-pull-progress', { model, ...progressOf(line) })
+        }
+      }
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        handle(splitter.push(decoder.decode(value, { stream: true })))
+      }
+      handle(splitter.flush())
+      return last.status === 'success'
+        ? { ok: true }
+        : { ok: false, error: 'The download stopped before it finished. Try again.' }
+    } catch (err) {
+      if (err instanceof PullFailed) return { ok: false, error: err.message }
       return { ok: false, error: 'Couldn’t reach Ollama — is it still running?' }
     }
   })

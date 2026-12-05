@@ -129,7 +129,8 @@ class PluginOrchestrator:
                 logger.exception("Failed to schedule plugin rule id=%s trigger=%s", rule_id, trigger)
 
     async def _run_scheduled(self, rule_id: int) -> None:
-        now = datetime.now(UTC)
+        # The user's local date and time: journals are keyed by local date.
+        now = datetime.now().astimezone()
         payload = {
             "date": now.strftime("%Y-%m-%d"),
             "time": now.strftime("%H:%M:%S"),
@@ -386,8 +387,9 @@ class PluginOrchestrator:
         if rule is None:
             raise ValueError(f"Rule {rule_id} not found, not enabled, or not parsed")
         now = datetime.now(UTC)
-        date_str = now.strftime("%Y-%m-%d")
-        time_str = now.strftime("%H:%M:%S")
+        local = now.astimezone()  # payload dates are local: journals are keyed by local date
+        date_str = local.strftime("%Y-%m-%d")
+        time_str = local.strftime("%H:%M:%S")
         trigger = rule.get("trigger", "manual")
         payload = await self._build_manual_payload(trigger, date_str, time_str)
         started = now.isoformat()

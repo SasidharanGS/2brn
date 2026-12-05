@@ -21,10 +21,13 @@ export type TrayItem =
 const time = (d: Date) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
 // Why capture is stopped where excluded apps can't be checked, by unavailable_reason.
+const UNAVAILABLE_WHY: Record<string, string> = {
+  wayland: "Wayland isn't supported yet, log in with an X11 session",
+  gnome_extension: "2brn's GNOME extension is off: install it in Settings → Run setup again, then log out and back in",
+  wayland_capture: 'screen capture on Wayland is coming soon',
+}
 const unavailableWhy = (reason: string) =>
-  reason === 'wayland'
-    ? "Wayland isn't supported yet, log in with an X11 session"
-    : "can't see open windows to skip excluded apps"
+  UNAVAILABLE_WHY[reason] ?? "can't see open windows to skip excluded apps"
 
 export function trayTooltip(state: CaptureState): string {
   if (!state) return '2brn: background service not running'

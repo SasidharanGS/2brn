@@ -2,7 +2,10 @@
 // renderer's CSP only allows the local daemon, so probing a local AI server
 // (Ollama / LM Studio) and asking Ollama to download a model happen here.
 import { app, ipcMain, shell, systemPreferences } from 'electron'
+import * as os from 'os'
+import * as path from 'path'
 import { PullLineSplitter, progressOf, type PullLine } from './ollamaPull'
+import { UUID, gnomeExtensionState, installGnomeExtension, installedDir, isGnomeWayland } from './gnomeExtension'
 
 /** Ollama reported an error partway through a pull. */
 class PullFailed extends Error {}
@@ -45,6 +48,16 @@ export function installSetup(stopDaemon: () => Promise<void>): void {
     app.relaunch()
     app.exit(0)
   })
+
+  // GNOME on Wayland: 2brn's extension, without which nothing is captured there. null
+  // everywhere else. The packaged app ships it in its resources (electron-builder.yml).
+  const extensionInstalled = () => installedDir(process.env, os.homedir())
+  ipcMain.handle('get-gnome-extension', () =>
+    isGnomeWayland(process.env) ? gnomeExtensionState(extensionInstalled()) : null)
+  ipcMain.handle('install-gnome-extension', () => installGnomeExtension(
+    path.join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'gnome-extension', UUID),
+    extensionInstalled(),
+  ))
 
   ipcMain.handle('detect-local-ai', async () => {
     const [ollama, lmstudio] = await Promise.all([listModels(OLLAMA), listModels(LM_STUDIO)])

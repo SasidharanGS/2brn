@@ -49,6 +49,15 @@ const { executable, bundledPython, args } = {
 }[platform]
 if (!executable || !fs.existsSync(executable)) fail(`no app at ${appPath}`)
 
+// Linux: the GNOME extension the app installs on GNOME Wayland (electron/gnomeExtension.ts)
+// must ship in the package.
+if (platform === 'linux') {
+  const extension = path.join(appPath, 'resources', 'gnome-extension', '2brn@sasidharangs.github.io')
+  for (const file of ['metadata.json', 'extension.js', 'windows.js']) {
+    if (!fs.existsSync(path.join(extension, file))) fail(`the GNOME extension's ${file} is not in the package`)
+  }
+}
+
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 
 function fail(message) {

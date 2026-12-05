@@ -56,7 +56,7 @@ def fake_keyring(monkeypatch):
 @pytest.fixture
 def shutdown_calls(monkeypatch):
     calls = []
-    monkeypatch.setattr(data_routes, "_request_shutdown", lambda: calls.append(True))
+    monkeypatch.setattr(data_routes, "request_shutdown", lambda: calls.append(True))
     return calls
 
 

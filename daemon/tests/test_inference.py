@@ -197,11 +197,12 @@ def test_parse_handles_json_wrapped_in_markdown():
     result = parse_inference_response(raw)
     assert result.task_category == "work"
 
-def test_parse_invalid_response_returns_defaults():
-    result = parse_inference_response("not json at all")
-    assert result.task_category == "other"
-    assert result.productivity_state == "idle"
-    assert result.task_category_confidence == 0.0
+def test_parse_invalid_response_returns_none():
+    assert parse_inference_response("not json at all") is None
+
+
+def test_parse_non_object_json_returns_none():
+    assert parse_inference_response('["work", "focused"]') is None
 
 def test_parse_unknown_category_falls_back_to_other():
     raw = json.dumps({
@@ -382,6 +383,49 @@ async def test_process_one_embed_failure_activity_survives(tmp_home, db):
     activity = await cur.fetchone()
     assert activity is not None, "activity should exist even after embed failure"
     assert activity[1] is None, "chroma_id should be NULL after embed failure"
+
+
+async def test_process_one_unreadable_reply_stores_no_activity(tmp_home, db):
+    """An unreadable model reply must leave the capture unclassified (issue #294):
+    no blank other/idle activity row, nothing re-enqueued, and a later backfill
+    picks the capture up again.
+    """
+    from brn_daemon.db import get_db_path
+
+    chat_fn = AsyncMock(return_value="Sure! The user is editing code in VSCodium.")
+    q = InferenceQueue(chat_fn=chat_fn, db_path_fn=get_db_path)
+    capture_id = await _insert_capture(db, captured_at=_ts(hours=1), ocr_text=READABLE)
+
+    await q._process_one(capture_id, "VSCodium", "main.py", READABLE)
+
+    cur = await db.execute("SELECT COUNT(*) FROM activities WHERE capture_id = ?", (capture_id,))
+    assert (await cur.fetchone())[0] == 0
+    assert q.queue_depth == 0, "a failed reply must not re-enqueue itself"
+    assert q.failed_capture_ids == [capture_id]
+
+    result = await q.backfill_unclassified()
+    assert result["queued"] == 1
+
+
+async def test_unreadable_reply_is_not_cloned_onto_heartbeat_captures(tmp_home, db):
+    """With no activity on the source, clone_activity has nothing to copy, so a
+    heartbeat capture of the same screen gets its own inference instead of a
+    copied blank row.
+    """
+    from brn_daemon.db import get_db_path
+
+    q = InferenceQueue(chat_fn=AsyncMock(return_value="not json"), db_path_fn=get_db_path)
+    source_id = await _insert_capture(db, ocr_text=READABLE)
+    await q._process_one(source_id, "VSCodium", "main.py", READABLE)
+    heartbeat_id = await _insert_capture(db, captured_at="2026-06-12T10:01:00", ocr_text=READABLE)
+
+    cloned = await clone_activity(
+        db, source_capture_id=source_id, capture_id=heartbeat_id, started_at="2026-06-12T10:01:00"
+    )
+
+    assert cloned is False
+    cur = await db.execute("SELECT COUNT(*) FROM activities")
+    assert (await cur.fetchone())[0] == 0
 
 
 async def test_heal_unembedded_re_embeds_null_chroma_id(tmp_home, db):

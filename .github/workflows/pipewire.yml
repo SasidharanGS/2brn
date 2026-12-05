@@ -1,0 +1,70 @@
+name: PipeWire
+
+# Wayland capture against a real, headless PipeWire + WirePlumber (#297). GStreamer test
+# sources stand in for the compositor's screen streams. Not a required check: it only
+# runs when the Wayland capture code or its tests change, and on main.
+on:
+  push:
+    branches: [main]
+    paths:
+      - daemon/src/brn_daemon/capture_wayland/**
+      - daemon/tests/test_pipewire_*.py
+      - daemon/tests/fake_pipewire_helper.py
+      - daemon/tests/pipewire_producer.py
+      - .github/workflows/pipewire.yml
+  pull_request:
+    paths:
+      - daemon/src/brn_daemon/capture_wayland/**
+      - daemon/tests/test_pipewire_*.py
+      - daemon/tests/fake_pipewire_helper.py
+      - daemon/tests/pipewire_producer.py
+      - .github/workflows/pipewire.yml
+  workflow_dispatch:
+
+concurrency:
+  group: pipewire-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  pipewire:
+    name: Wayland capture (real PipeWire, headless)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install PipeWire, WirePlumber and a GStreamer producer
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends \
+            pipewire pipewire-bin wireplumber dbus dbus-user-session \
+            gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pipewire
+          pipewire --version
+
+      - name: Set up Python + uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --extra dev
+        working-directory: daemon
+
+      - name: Run the Wayland capture tests against real PipeWire
+        working-directory: daemon
+        run: |
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          chmod 700 "$XDG_RUNTIME_DIR"
+          dbus-run-session -- bash -euxc '
+            pipewire > "$RUNNER_TEMP/pipewire.log" 2>&1 &
+            sleep 1
+            wireplumber > "$RUNNER_TEMP/wireplumber.log" 2>&1 &
+            sleep 2
+            BRN_PIPEWIRE_TEST=1 uv run --extra dev pytest tests/test_pipewire_pod.py tests/test_pipewire_capture.py -v -s --timeout=120 -p no:cacheprovider
+          '
+
+      - name: PipeWire logs
+        if: always()
+        run: |
+          echo "--- pipewire"; cat "$RUNNER_TEMP/pipewire.log" || true
+          echo "--- wireplumber"; cat "$RUNNER_TEMP/wireplumber.log" || true

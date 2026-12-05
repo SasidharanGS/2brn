@@ -19,7 +19,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from brn_daemon.auth import PUBLIC_PATHS, load_or_create_token
+from brn_daemon.auth import PUBLIC_PATHS, device_may_call, load_or_create_token
 from brn_daemon.blog import BlogGenerator
 from brn_daemon.capture import (
     capture_all_monitors_with_rects,
@@ -127,6 +127,9 @@ async def lifespan(app: FastAPI):
     ctx.api_token = load_or_create_token()
     if ctx.api_token:
         logger.info("Local API authentication: enabled")
+    elif _serving_lan():
+        # Never serve the network without authentication.
+        raise RuntimeError("Phone access is on, but the API token file couldn't be created; refusing to start")
     else:
         logger.warning("Local API authentication: DISABLED (could not create token file)")
 
@@ -443,16 +446,23 @@ async def _touch_device_throttled(ctx, device_id: int) -> None:
         logger.debug("Could not update last_seen_at for device %s", device_id, exc_info=True)
 
 
+def _serving_lan() -> bool:
+    """True when this process listens on the network for paired phones."""
+    from brn_daemon.routes import connection_info
+
+    return connection_info._bound_to_lan()
+
+
 async def _require_api_token(request: Request, call_next):
     """Authenticate every non-public request.
 
     The *master* token (``~/.2brn/api_token``, shared with the desktop UI) is
     accepted **only on loopback** — the desktop talks only to 127.0.0.1, so the
     master key never needs to be valid over the LAN. LAN callers (paired phones)
-    must present a *device* token, which is independently revocable. Device-
-    management endpoints (``/devices*``) and the export / delete-all endpoints
-    (``/data/*``) require the master token on loopback, so a phone can't
-    enumerate or revoke devices, export everything, or wipe the app.
+    must present a *device* token, which is independently revocable and reaches
+    only the routes the phone app uses (``auth.DEVICE_ROUTES``). Everything else
+    (devices, export and delete-all, plugins, logs, most settings) needs the master
+    token on loopback.
 
     Inert until a token is loaded into the app context, so the test harness
     (which doesn't run the lifespan) is unaffected. The liveness probe and CORS
@@ -470,22 +480,18 @@ async def _require_api_token(request: Request, call_next):
     is_loopback = client is not None and client.host in ("127.0.0.1", "::1")
 
     is_master = bool(token) and is_loopback and secrets.compare_digest(token, expected)
-    authorized = is_master
-    if not authorized and token:
-        device_id = await device_id_for_token(token)
-        if device_id is not None:
-            authorized = True
-            await _touch_device_throttled(ctx, device_id)
+    if is_master:
+        return await call_next(request)
 
-    if not authorized:
+    device_id = await device_id_for_token(token) if token else None
+    if device_id is None:
         return JSONResponse({"detail": "Unauthorized"}, status_code=401)
+    await _touch_device_throttled(ctx, device_id)
 
-    # Device management and export / delete-all are desktop-only: loopback + the
-    # master token.
-    desktop_only = path == "/devices" or path.startswith(("/devices/", "/data/"))
-    if desktop_only and not is_master:
+    # A device token reaches only the phone app's own routes (auth.DEVICE_ROUTES).
+    if not device_may_call(request.method, path):
         return JSONResponse({"detail": "Forbidden"}, status_code=403)
-
+    request.state.device_id = device_id
     return await call_next(request)
 
 

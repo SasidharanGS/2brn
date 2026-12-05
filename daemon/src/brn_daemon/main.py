@@ -360,22 +360,25 @@ async def _start_vault_watcher(vault_watcher, loop) -> None:
     vault_watcher.start(loop)
 
 
-async def _windows_or_hold(ctx: AppContext) -> list | None:
-    """This tick's window snapshot, or None when capture must be held back because the
-    windows on screen can't be read (so excluded apps can't be kept out). The reason
-    goes on ``ctx.capture_unavailable`` for /status. Read off the event loop: on Linux
-    it runs a few small X11 tools per window."""
+async def _grab_or_hold(ctx: AppContext) -> tuple[list, list] | None:
+    """This tick's window snapshot and monitor grabs, or None when capture must be held
+    back: the windows on screen can't be read (so excluded apps can't be kept out), or
+    the screen can't be grabbed (Wayland, for now). The reason goes on
+    ``ctx.capture_unavailable`` for /status. The window list is read off the event loop
+    (it waits on the X server or D-Bus); the grab stays on it, since mss isn't
+    thread-safe."""
     try:
         windows = await asyncio.get_running_loop().run_in_executor(None, get_windows_snapshot)
+        monitors = capture_all_monitors_with_rects()
     except CaptureUnavailable as exc:
         if ctx.capture_unavailable != exc.reason:
             logger.warning("Capture is held back: %s", exc.reason)
         ctx.capture_unavailable = exc.reason
         return None
     if ctx.capture_unavailable is not None:
-        logger.info("Capture resumed: the window list can be read again")
+        logger.info("Capture resumed")
     ctx.capture_unavailable = None
-    return windows
+    return windows, monitors
 
 
 async def _capture_loop(ctx: AppContext, cfg, inference_queue: InferenceQueue):
@@ -408,10 +411,10 @@ async def _capture_loop(ctx: AppContext, cfg, inference_queue: InferenceQueue):
                 exclusion_cache_time = now
                 ctx.exclusions_dirty = False
 
-            windows = await _windows_or_hold(ctx)
-            if windows is None:
+            grabbed = await _grab_or_hold(ctx)
+            if grabbed is None:
                 continue
-            monitors = capture_all_monitors_with_rects()
+            windows, monitors = grabbed
 
             loop = asyncio.get_running_loop()
 

@@ -66,7 +66,10 @@ readable text (videos, images) are described from the app name and window title 
   recording, and pauses it (or for an hour) in one click. Also in Settings → Capture.
 - **Excluded apps** are never captured. Common password managers are excluded from
   the start; add any app in Settings → Excluded Apps. Where 2brn can't see which
-  windows are open (for now, a Linux Wayland session), it doesn't capture at all.
+  windows are open, it doesn't capture at all. On GNOME with Wayland, 2brn sees them
+  through its own small GNOME extension, which the setup wizard installs; it reports
+  each open window's app, title and position to 2brn and nothing else. (Capture on
+  Wayland itself is still to come.)
 - **Private browser windows** are skipped when the browser marks them in the window
   title. Firefox and Edge do this for every private window; Chrome, Brave and Safari
   only for a new, empty private tab. To be sure, add the browser to Excluded Apps.

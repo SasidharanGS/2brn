@@ -45,6 +45,8 @@ def _fresh_state():
 # ── Windows ──────────────────────────────────────────────────────────────────
 
 CHROME_EXE = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
+FRAME_HOST_EXE = r"C:\Windows\System32\ApplicationFrameHost.exe"
+STORE_APP_EXE = r"C:\Program Files\WindowsApps\Vault_1.0_x64\Vault.exe"
 KEEPASSXC_EXE = r"C:\Program Files\KeePassXC\KeePassXC.exe"
 E_INVALIDARG = -2147024809
 
@@ -59,6 +61,8 @@ class FakeWindow:
     iconic: bool = False
     cloaked: int = 0
     closed: bool = False  # closed after EnumWindows listed it
+    cls: str = "Chrome_WidgetWin_1"  # window class
+    children: tuple = ()  # child hwnds, in FakeUser32.children
 
 
 class FakeUser32:
@@ -66,9 +70,19 @@ class FakeUser32:
 
     def __init__(self):
         self.windows = {0x1234: FakeWindow()}
+        self.children: dict[int, FakeWindow] = {}
         self.foreground = 0x1234
         self.enum_ok = True
 
+    def EnumChildWindows(self, hwnd, callback, lparam):
+        for child in self.windows[hwnd].children:
+            if not callback(child, lparam):
+                break
+        return 1
+
+    def GetClassNameW(self, hwnd, buf, size):
+        buf.value = self.windows[hwnd].cls[: size - 1]
+        return len(buf.value)
 
     def EnumWindows(self, callback, lparam):
         for hwnd in list(self.windows):
@@ -100,7 +114,7 @@ class FakeUser32:
         return len(buf.value)
 
     def GetWindowThreadProcessId(self, hwnd, pid_ref):
-        pid_ref._obj.value = self.windows[hwnd].pid
+        pid_ref._obj.value = (self.windows.get(hwnd) or self.children[hwnd]).pid
         return 1
 
 
@@ -122,7 +136,7 @@ class FakeDwmapi:
 
 class FakeKernel32:
     def __init__(self, can_open=True):
-        self.exe_paths = {4242: CHROME_EXE, 5151: KEEPASSXC_EXE}
+        self.exe_paths = {4242: CHROME_EXE, 5151: KEEPASSXC_EXE, 6000: FRAME_HOST_EXE, 7000: STORE_APP_EXE}
         self.can_open = can_open
         self.opened, self.closed = [], []
 
@@ -146,6 +160,7 @@ class FakeVersion:
     def __init__(self, descriptions=None):
         self.descriptions = descriptions if descriptions is not None else {
             CHROME_EXE: "Google Chrome", KEEPASSXC_EXE: "KeePassXC",
+            FRAME_HOST_EXE: "Application Frame Host", STORE_APP_EXE: "Vault",
         }
         self._translation = ctypes.create_string_buffer(struct.pack("<HH", 0x0409, 0x04B0), 4)
         self._texts: dict[str, ctypes.Array] = {}
@@ -250,6 +265,22 @@ def test_windows_no_foreground_window(windows):
 def test_windows_incognito_window_is_private(windows):
     windows["user32"].windows[0x1234].title = "New Incognito Tab - Google Chrome"
     assert is_private_browser_window(*get_active_app())
+
+
+def test_windows_store_app_is_named_after_its_own_process(windows):
+    """A Store app's frame belongs to ApplicationFrameHost.exe; the app is the process
+    of the frame's CoreWindow child."""
+    user32 = windows["user32"]
+    user32.windows[0x1234] = FakeWindow(title="Vault", pid=6000, cls="ApplicationFrameWindow",
+                                        children=(0x1235, 0x1236))
+    user32.children = {0x1235: FakeWindow(pid=6000), 0x1236: FakeWindow(pid=7000)}
+    assert get_active_app() == ("Vault", "Vault")
+    assert shows_private_window(windows_on_monitor(LEFT_MONITOR, get_windows_snapshot()), {"Vault"})
+
+
+def test_windows_suspended_store_app_keeps_the_frame_host_name(windows):
+    windows["user32"].windows[0x1234] = FakeWindow(title="Vault", pid=6000, cls="ApplicationFrameWindow")
+    assert get_active_app() == ("Application Frame Host", "Vault")
 
 
 def test_windows_excluded_app_behind_another_window_drops_the_frame(windows, monkeypatch):

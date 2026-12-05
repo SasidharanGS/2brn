@@ -143,6 +143,10 @@ def _win32() -> _Win32:
     wndenumproc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)  # type: ignore[attr-defined]
     user32.EnumWindows.argtypes = [wndenumproc, wintypes.LPARAM]
     user32.EnumWindows.restype = wintypes.BOOL
+    user32.EnumChildWindows.argtypes = [wintypes.HWND, wndenumproc, wintypes.LPARAM]
+    user32.EnumChildWindows.restype = wintypes.BOOL
+    user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user32.GetClassNameW.restype = ctypes.c_int
     user32.IsWindowVisible.argtypes = [wintypes.HWND]
     user32.IsWindowVisible.restype = wintypes.BOOL
     user32.IsIconic.argtypes = [wintypes.HWND]
@@ -203,12 +207,7 @@ def _visible_windows_windows() -> list[WindowInfo]:
 
     api = _win32()
     hwnds: list[int] = []
-
-    def collect(hwnd: int, _lparam: int) -> bool:
-        hwnds.append(hwnd)
-        return True
-
-    if not api.user32.EnumWindows(api.WNDENUMPROC(collect), 0):
+    if not api.user32.EnumWindows(api.WNDENUMPROC(_collector(hwnds)), 0):
         raise CaptureUnavailable(NO_WINDOW_LIST)
     foreground = api.user32.GetForegroundWindow()
     windows = []
@@ -246,11 +245,14 @@ def _window_info_windows(hwnd: int, *, active: bool) -> WindowInfo | None:
     length = api.user32.GetWindowTextLengthW(hwnd)
     title = ctypes.create_unicode_buffer(length + 1)
     api.user32.GetWindowTextW(hwnd, title, length + 1)
-    pid = wintypes.DWORD()
-    api.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    pid = _window_pid(hwnd)
+    window_class = ctypes.create_unicode_buffer(256)
+    api.user32.GetClassNameW(hwnd, window_class, 256)
+    if window_class.value == "ApplicationFrameWindow":
+        pid = _store_app_pid(hwnd, pid)
 
     app_name = ""
-    process = api.kernel32.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, pid.value)
+    process = api.kernel32.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
     if process:
         try:
             size = wintypes.DWORD(32768)
@@ -260,6 +262,42 @@ def _window_info_windows(hwnd: int, *, active: bool) -> WindowInfo | None:
         finally:
             api.kernel32.CloseHandle(process)
     return WindowInfo(app_name, title.value, (rect.left, rect.top, rect.right, rect.bottom), active)
+
+
+def _collector(hwnds: list[int]) -> Callable[[int, int], bool]:
+    """An EnumWindows / EnumChildWindows callback that appends each window to ``hwnds``."""
+    def collect(hwnd: int, _lparam: int) -> bool:
+        hwnds.append(hwnd)
+        return True
+
+    return collect
+
+
+def _window_pid(hwnd: int) -> int:
+    import ctypes
+    from ctypes import wintypes
+
+    pid = wintypes.DWORD()
+    _win32().user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    return pid.value
+
+
+def _store_app_pid(frame: int, host_pid: int) -> int:
+    """The process of the Store (UWP) app in an ApplicationFrameWindow.
+
+    Windows draws a Store app's window frame in ApplicationFrameHost.exe, and the app
+    itself in a child window (Windows.UI.Core.CoreWindow) owned by the app's process.
+    A suspended or minimised app has no such child, and shows no content: the frame
+    host's process is kept then.
+    """
+    api = _win32()
+    children: list[int] = []
+    api.user32.EnumChildWindows(frame, api.WNDENUMPROC(_collector(children)), 0)
+    for child in children:
+        pid = _window_pid(child)
+        if pid != host_pid:
+            return pid
+    return host_pid
 
 
 @functools.lru_cache(maxsize=256)

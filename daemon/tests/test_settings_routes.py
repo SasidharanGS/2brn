@@ -123,3 +123,37 @@ async def test_put_settings_rejects_idle_tick_at_or_above_heartbeat(test_client,
     )
     assert resp.status_code == 400
     assert "max_idle_tick_seconds" in resp.json()["detail"]
+
+
+@pytest.fixture
+def no_secret_store():
+    """A desktop with no secret store: keyring falls back to its fail backend."""
+    import keyring
+    from keyring.backends import fail
+    keyring.set_keyring(fail.Keyring())  # the autouse memory_keyring fixture restores it
+
+
+async def test_settings_reports_secret_store(test_client, tmp_home):
+    client, _ = test_client
+    assert (await client.get("/settings")).json()["secret_store_available"] is True
+
+
+async def test_settings_reports_missing_secret_store(test_client, tmp_home, no_secret_store):
+    client, _ = test_client
+    assert (await client.get("/settings")).json()["secret_store_available"] is False
+
+
+@pytest.mark.parametrize("provider", ["chat_provider", "embed_provider"])
+async def test_saving_api_key_without_secret_store_says_why(test_client, tmp_home, no_secret_store, provider):
+    from brn_daemon.config import NO_SECRET_STORE_MESSAGE
+    client, _ = test_client
+    resp = await client.put("/settings", json={provider: {"model": "m", "api_key": "sk-secret"}})
+    assert resp.status_code == 503
+    assert resp.json()["detail"] == NO_SECRET_STORE_MESSAGE
+    assert not (tmp_home / "config.json").exists()  # nothing saved, not even the model
+
+
+async def test_settings_without_api_key_save_without_secret_store(test_client, tmp_home, no_secret_store):
+    client, _ = test_client
+    resp = await client.put("/settings", json={"lan_access": False})
+    assert resp.status_code == 200

@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 
 from brn_daemon.config import (
+    NO_SECRET_STORE_MESSAGE,
     BlogScheduleConfig,
     ScheduleConfig,
     blog_cron_kwargs,
@@ -18,6 +19,7 @@ from brn_daemon.config import (
     get_embed_api_key,
     load_config,
     save_config,
+    secret_store_available,
     set_chat_api_key,
     set_embed_api_key,
     set_screenshot_password,
@@ -48,6 +50,13 @@ logger = logging.getLogger(__name__)
 # weak references, so without this the GC can cancel a long backfill/encrypt job
 # mid-run. The done-callback drops the reference (and surfaces any exception).
 _background_tasks: set[asyncio.Task] = set()
+
+
+def _require_secret_store() -> None:
+    """Refuse to save a secret when the OS has nowhere safe to keep it (checked
+    before anything is written, so a refused request leaves no trace on disk)."""
+    if not secret_store_available():
+        raise HTTPException(503, NO_SECRET_STORE_MESSAGE)
 
 
 def _spawn(coro) -> None:
@@ -81,6 +90,7 @@ class SettingsResponse(BaseModel):
     embed_provider: ProviderConfigOut
     has_chat_key: bool
     has_embed_key: bool
+    secret_store_available: bool  # False: API keys and the screenshot password can't be saved
     capture_interval_seconds: int
     change_cooldown_seconds: float
     max_idle_tick_seconds: float
@@ -146,6 +156,7 @@ async def get_settings(request: Request, ctx: AppContext = Depends(get_context))
                                          extra_headers={} if from_phone else ep.extra_headers),
         has_chat_key=bool(get_chat_api_key()),
         has_embed_key=bool(get_embed_api_key()),
+        secret_store_available=secret_store_available(),
         capture_interval_seconds=cfg.capture_interval_seconds,
         change_cooldown_seconds=cfg.change_cooldown_seconds,
         max_idle_tick_seconds=cfg.max_idle_tick_seconds,
@@ -170,6 +181,8 @@ async def get_settings(request: Request, ctx: AppContext = Depends(get_context))
 
 @router.put("/settings")
 async def update_settings(body: SettingsUpdateRequest, ctx: AppContext = Depends(get_context)):
+    if any(p and p.api_key for p in (body.chat_provider, body.embed_provider)):
+        _require_secret_store()
     cfg = load_config()
     if body.chat_provider:
         p = body.chat_provider
@@ -462,6 +475,7 @@ async def set_screenshot_password_route(body: ScreenshotPasswordSet, ctx: AppCon
         raise HTTPException(409, "Screenshot encryption is already configured. Use PUT to change it or DELETE to disable it.")
     if not body.password or len(body.password) < 8:
         raise HTTPException(400, "Password must be at least 8 characters")
+    _require_secret_store()
 
     key = initialize_encryption(body.password)
     try:
@@ -498,6 +512,7 @@ async def change_screenshot_password_route(body: ScreenshotPasswordChange, ctx: 
         raise HTTPException(404, "Screenshot encryption is not configured")
     if not body.new_password or len(body.new_password) < 8:
         raise HTTPException(400, "New password must be at least 8 characters")
+    _require_secret_store()
 
     new_state = change_password(state, body.old_password, body.new_password)
     if new_state is None:

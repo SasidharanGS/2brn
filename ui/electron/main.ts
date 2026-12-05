@@ -6,6 +6,7 @@ import * as http from 'http'
 import * as os from 'os'
 import { installSupport } from './support'
 import { installTray } from './tray'
+import { hasTrayArea } from './trayArea'
 import { installSetup } from './setup'
 import { isAutostartEnabled, setAutostart } from './autostart'
 import { pipeline } from 'stream/promises'
@@ -486,8 +487,13 @@ function showWindow(): void {
 
 // Closing the window doesn't quit: 2brn keeps capturing in the background, and the
 // menu-bar icon shows that and has Quit. (On every OS, not just macOS.) Handling the
-// event at all is what stops Electron's default quit on Windows/Linux.
-app.on('window-all-closed', () => { /* keep running */ })
+// event at all is what stops Electron's default quit on Windows/Linux. A Linux desktop
+// with no tray area would leave nothing on screen, so there closing the window quits
+// (which stops the daemon), and capture never keeps running out of sight.
+const trayArea = hasTrayArea()
+app.on('window-all-closed', async () => {
+  if (!(await trayArea)) app.quit()
+})
 
 app.on('quit', () => {
   if (healthPollTimer) clearInterval(healthPollTimer)

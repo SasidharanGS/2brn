@@ -50,3 +50,17 @@ describe('get-screen-access', () => {
     expect(electron.handlers.get('get-screen-access')!()).toBeNull()
   })
 })
+
+describe('get-gnome-extension', () => {
+  beforeEach(() => {
+    electron.handlers.clear()
+    installSetup(() => Promise.resolve())
+  })
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('is null off GNOME Wayland, where no extension is needed', () => {
+    vi.stubEnv('XDG_SESSION_TYPE', 'x11')
+    vi.stubEnv('XDG_CURRENT_DESKTOP', 'ubuntu:GNOME')
+    expect(electron.handlers.get('get-gnome-extension')!()).toBeNull()
+  })
+})

@@ -32,6 +32,11 @@ declare global {
       openScreenSettings: () => Promise<void>
       /** Stops the daemon this app started, then relaunches 2brn. */
       relaunchApp: () => Promise<void>
+      /** GNOME on Wayland: whether 2brn's GNOME extension answers ('active'), is installed
+       *  but not loaded until the next login ('installed'), or isn't installed. null elsewhere. */
+      getGnomeExtension: () => Promise<'active' | 'installed' | 'missing' | null>
+      /** Copies 2brn's GNOME extension into place and enables it for the next login. */
+      installGnomeExtension: () => Promise<{ ok: true } | { ok: false; error: string }>
       /** Models served by a running Ollama / LM Studio; null when not running. */
       detectLocalAI: () => Promise<{ ollama: string[] | null; lmstudio: string[] | null }>
       /** Asks the local Ollama to download a model; resolves when done. */

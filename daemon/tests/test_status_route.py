@@ -3,6 +3,7 @@
 import tomllib
 from pathlib import Path
 
+import pytest
 from httpx import ASGITransport, AsyncClient
 
 from brn_daemon import main as main_mod
@@ -65,9 +66,27 @@ async def test_capture_loop_holds_back_when_the_window_list_cant_be_read(monkeyp
 
     ctx = AppContext()
     monkeypatch.setattr(main_mod, "get_windows_snapshot", unreadable)
-    assert await main_mod._windows_or_hold(ctx) is None
+    monkeypatch.setattr(main_mod, "capture_all_monitors_with_rects", lambda: pytest.fail("must not grab"))
+    assert await main_mod._grab_or_hold(ctx) is None
     assert ctx.capture_unavailable == NO_WINDOW_LIST
 
     monkeypatch.setattr(main_mod, "get_windows_snapshot", lambda: ["window"])
-    assert await main_mod._windows_or_hold(ctx) == ["window"]
+    monkeypatch.setattr(main_mod, "capture_all_monitors_with_rects", lambda: ["monitor"])
+    assert await main_mod._grab_or_hold(ctx) == (["window"], ["monitor"])
     assert ctx.capture_unavailable is None
+
+
+async def test_capture_loop_holds_back_when_the_screen_cant_be_grabbed(monkeypatch):
+    """Wayland: the window list may be read (GNOME's extension answers), but frames
+    can't be grabbed yet, and /status says that rather than blaming the window list."""
+    from brn_daemon.capture import WAYLAND_CAPTURE, CaptureUnavailable
+    from brn_daemon.context import AppContext
+
+    def no_grab():
+        raise CaptureUnavailable(WAYLAND_CAPTURE)
+
+    ctx = AppContext()
+    monkeypatch.setattr(main_mod, "get_windows_snapshot", lambda: ["window"])
+    monkeypatch.setattr(main_mod, "capture_all_monitors_with_rects", no_grab)
+    assert await main_mod._grab_or_hold(ctx) is None
+    assert ctx.capture_unavailable == WAYLAND_CAPTURE

@@ -312,8 +312,13 @@ and exactly what it sends to your AI provider. The short version:
   **Settings → Excluded Apps**, under the names each OS reports for them.
   Remove any you want captured; existing installs keep their current list.
 - A frame is dropped if any window of an excluded app is on that monitor, not
-  only the window in front. Where 2brn can't read the list of open windows (for
-  now, a Linux Wayland session), it doesn't capture, and the tray says why.
+  only the window in front. Where 2brn can't read the list of open windows, it
+  doesn't capture, and the tray says why. On GNOME with Wayland the list comes
+  from 2brn's own GNOME extension (`ui/gnome-extension`), which the setup wizard
+  installs; capture runs only while it answers. On KDE Plasma it comes from a
+  short KWin script 2brn loads over D-Bus, and on Sway and Hyprland from their IPC
+  sockets. Other Wayland desktops aren't supported. (Grabbing the screen on
+  Wayland is still to come, so nothing is captured there yet.)
 - **Settings → Data → Export my data** saves a zip you can read without 2brn:
   journals and blog posts as Markdown, activities as JSON, and (optionally)
   screenshots as plain JPEGs.

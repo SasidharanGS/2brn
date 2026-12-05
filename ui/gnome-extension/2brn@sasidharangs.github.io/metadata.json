@@ -1,0 +1,7 @@
+{
+  "uuid": "2brn@sasidharangs.github.io",
+  "name": "2brn window list",
+  "description": "Lets 2brn see which windows are on screen (each window's app, title and position), so it never saves a screenshot showing an app you excluded or a private browser window. Read-only: it changes nothing.",
+  "shell-version": ["45", "46", "47", "48", "49", "50", "51"],
+  "url": "https://github.com/SasidharanGS/2brn"
+}

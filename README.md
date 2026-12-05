@@ -297,8 +297,9 @@ and exactly what it sends to your AI provider. The short version:
   token for paired phones on the LAN. Device management (`/devices`) and
   export / delete-all (`/data`) are loopback + master only, so a phone can't
   enumerate or revoke devices, export your data, or wipe it.
-- Screenshots can be encrypted at rest with **AES-256-GCM**; the key is derived
-  from a keychain-held password.
+- Screenshot images can be encrypted at rest with **AES-256-GCM**, under a key
+  protected by a keychain-held password (the OCR text and summaries are not
+  encrypted). Without the password, capture stops rather than writing plaintext.
 - Private browser windows are never captured: Safari and Firefox private
   windows, Edge InPrivate windows, and the new-tab pages of Chrome Incognito
   and Brave Private windows (macOS gives Chrome and Brave windows only the page

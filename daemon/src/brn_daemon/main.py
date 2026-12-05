@@ -41,7 +41,7 @@ from brn_daemon.context import AppContext
 from brn_daemon.db import get_conn, get_db_path, init_db
 from brn_daemon.dedup import compute_phash
 from brn_daemon.embeddings import ChromaStore, EmbeddingService
-from brn_daemon.encryption import load_encryption_state, verify_password
+from brn_daemon.encryption import is_locked, load_encryption_state, verify_password
 from brn_daemon.inference import InferenceQueue
 from brn_daemon.journal import JournalGenerator
 from brn_daemon.llm import make_chat_fn
@@ -49,7 +49,7 @@ from brn_daemon.plugins import EventBus, EventNames, PluginOrchestrator
 from brn_daemon.providers import make_embed_client
 from brn_daemon.purge import purge_old_captures, sweep_orphaned_screenshots
 from brn_daemon.repository import device_id_for_token, plugin_env_keys, touch_device
-from brn_daemon.user_data import wipe_brn_home
+from brn_daemon.user_data import finish_pending_wipe, wipe_brn_home
 
 
 class JsonFormatter(logging.Formatter):
@@ -92,19 +92,19 @@ def _load_screenshot_key() -> bytes | None:
     """Derive the screenshot encryption key from the keychain password.
 
     Returns ``None`` when encryption is disabled (no password set) or when verification fails
-    (wrong/corrupted password). A failure is logged but does not crash the daemon — captures
-    fall back to plaintext until the user re-sets the password.
+    (wrong/corrupted password). A failure is logged but does not crash the daemon: capture
+    stops (``encryption.is_locked``) until the password is entered in Settings.
     """
     state = load_encryption_state()
     if state is None:
         return None
     password = get_screenshot_password()
     if not password:
-        logger.warning("Screenshot encryption is initialised but no password is in keychain — captures will be plaintext")
+        logger.warning("Screenshot encryption is on but no password is in the keychain — capture is stopped until it's entered in Settings")
         return None
     key = verify_password(password, state)
     if key is None:
-        logger.error("Screenshot password in keychain does not match stored verifier — captures will be plaintext")
+        logger.error("Screenshot password in the keychain doesn't match — capture is stopped until it's entered in Settings")
         return None
     logger.info("Screenshot encryption: enabled")
     return key
@@ -113,6 +113,7 @@ def _load_screenshot_key() -> bytes | None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     ctx: AppContext = app.state.context
+    finish_pending_wipe()
     await init_db()
 
     # Migrate plugin secrets from legacy "2brn" keychain service to "2brn-plugins"
@@ -375,7 +376,9 @@ async def _capture_loop(ctx: AppContext, cfg, inference_queue: InferenceQueue):
             await asyncio.sleep(policy.next_tick_seconds(asyncio.get_running_loop().time()))
             now = asyncio.get_running_loop().time()
 
-            if ctx.paused:
+            # Locked: encryption is on but its key isn't loaded. Capture nothing rather
+            # than write plaintext screenshots (and their text) the user asked to protect.
+            if ctx.paused or is_locked(ctx.screenshot_key):
                 continue
 
             # Refresh exclusions from DB every 30s instead of every tick

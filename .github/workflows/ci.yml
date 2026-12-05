@@ -1,15 +1,28 @@
 name: CI
 
+# Once per change: PR branches through pull_request, main through push (what's merged).
+# Running both on PR branches doubled every run, and macOS runners are scarce (#275).
 on:
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
     branches: ["**"]
 
+# A newer push to a PR cancels its older run; runs on main always finish.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   daemon:
-    name: Daemon — lint, typecheck, test
-    runs-on: ubuntu-latest
+    name: Daemon (${{ matrix.os }})
+    # Every OS 2brn ships (or will ship) on, so platform-specific breakage shows up
+    # here rather than in a release build (#186).
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
 
     steps:
       - uses: actions/checkout@v7
@@ -36,8 +49,12 @@ jobs:
         run: uv run --extra dev pytest tests/ -q --timeout=30 --cov=brn_daemon --cov-fail-under=60 --cov-report=term-missing
 
   ui:
-    name: UI — typecheck & build
-    runs-on: ubuntu-latest
+    name: UI (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
     env:
       # We only type-check and bundle here; no need to download the Electron binary.
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
@@ -76,3 +93,21 @@ jobs:
       - name: Build
         run: pnpm build
         working-directory: ui
+
+  # Branch protection requires these two check names. Each passes only if its job
+  # passed on every OS, so the required checks keep their names as the matrix grows.
+  daemon-all:
+    name: Daemon — lint, typecheck, test
+    needs: daemon
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.daemon.result }}" = success
+
+  ui-all:
+    name: UI — typecheck & build
+    needs: ui
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.ui.result }}" = success

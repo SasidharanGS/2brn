@@ -44,8 +44,9 @@ MIN_TICK_SECONDS = 1.0
 MAX_IDLE_TICK_SECONDS = 16.0
 
 # Window-title marker each major browser puts on its private windows, keyed by
-# the app name capture.py reports. Matching needs both, so a non-browser window
-# titled "Private notes" is still captured. Chrome and Brave only mark their
+# the app name capture.py reports (matched regardless of case, so a native Wayland
+# app id like "brave-browser" matches too). Matching needs both, so a non-browser
+# window titled "Private notes" is still captured. Chrome and Brave only mark their
 # empty private tab, since their window titles there are just the page title.
 PRIVATE_WINDOW_MARKERS = {
     # macOS app names; also the exe descriptions Windows reports for these browsers.
@@ -62,9 +63,12 @@ PRIVATE_WINDOW_MARKERS = {
 }
 
 
+_MARKERS_BY_NAME = {name.casefold(): marker for name, marker in PRIVATE_WINDOW_MARKERS.items()}
+
+
 def is_private_browser_window(app_name: str, window_title: str) -> bool:
     """True when the window is a browser's private/incognito window."""
-    marker = PRIVATE_WINDOW_MARKERS.get(app_name)
+    marker = _MARKERS_BY_NAME.get(app_name.casefold())
     return marker is not None and marker in window_title
 
 

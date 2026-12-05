@@ -23,6 +23,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getScreenAccess: () => ipcRenderer.invoke('get-screen-access'),
   openScreenSettings: () => ipcRenderer.invoke('open-screen-settings'),
   relaunchApp: () => ipcRenderer.invoke('relaunch-app'),
+  getGnomeExtension: () => ipcRenderer.invoke('get-gnome-extension'),
+  installGnomeExtension: () => ipcRenderer.invoke('install-gnome-extension'),
   detectLocalAI: () => ipcRenderer.invoke('detect-local-ai'),
   ollamaPull: (model: string) => ipcRenderer.invoke('ollama-pull', model),
   onOllamaPullProgress: (callback: (progress: { model: string; status: string; percent: number | null }) => void) => {

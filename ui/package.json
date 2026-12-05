@@ -11,7 +11,7 @@
     "smoke-test": "node scripts/smoke-test.mjs",
     "electron:build": "pnpm build && pnpm bundle:daemon && electron-builder && node -e \"['release/mac','release/mac-arm64'].forEach(d=>{try{require('fs').rmSync(d,{recursive:true,force:true})}catch(_){}})\"",
     "screenshots": "node scripts/capture-screenshots.mjs",
-    "lint": "eslint src",
+    "lint": "eslint src gnome-extension",
     "test": "vitest run",
     "test:watch": "vitest"
   },

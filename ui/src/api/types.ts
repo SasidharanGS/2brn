@@ -2,8 +2,10 @@ export interface DaemonStatus {
   /** locked: screenshot encryption is on but its password isn't loaded, so nothing is captured.
    *  unavailable: excluded apps can't be checked on this system, so nothing is captured. */
   status: 'capturing' | 'paused' | 'locked' | 'unavailable' | 'error'
-  /** Why, while status is unavailable: a Wayland session, or the window list can't be read. */
-  unavailable_reason: 'wayland' | 'no_window_list' | null
+  /** Why, while status is unavailable: a Wayland desktop whose windows 2brn can't see,
+   *  GNOME on Wayland without 2brn's extension answering, Wayland (where frames can't be
+   *  grabbed yet), or the window list can't be read. */
+  unavailable_reason: 'wayland' | 'gnome_extension' | 'wayland_capture' | 'no_window_list' | null
   capture_count_today: number
   last_captured_at: string | null
   daemon_version: string

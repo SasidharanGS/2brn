@@ -37,6 +37,11 @@ linux:
   target:
     - target: AppImage
       arch: [x64]
+  # 2brn's GNOME Shell extension, which lists the open windows on GNOME Wayland. The
+  # app copies it into the user's extensions folder from here (electron/gnomeExtension.ts).
+  extraResources:
+    - from: gnome-extension/2brn@sasidharangs.github.io
+      to: gnome-extension/2brn@sasidharangs.github.io
 
 appImage:
   artifactName: "${productName}-${version}-${arch}.${ext}"
@@ -59,7 +64,8 @@ extraResources:
     to: python
 
 # Everything in ui/ goes into the app's app.asar by default. Keep the bundled daemon
-# out of it: it ships once, via extraResources above.
+# and the GNOME extension out of it: each ships once, via extraResources.
 files:
   - "**/*"
   - "!build-daemon/**"
+  - "!gnome-extension/**"

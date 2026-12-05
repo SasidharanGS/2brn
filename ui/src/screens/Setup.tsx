@@ -3,10 +3,11 @@ import { Button, Caption, Heading, Notice, QuietButton } from '../ui-kit'
 import LaunchAtLogin from '../components/shared/LaunchAtLogin'
 import ScreenRecordingStep from '../components/setup/ScreenRecordingStep'
 import ScreenshotPasswordStep from '../components/setup/ScreenshotPasswordStep'
+import GnomeExtensionStep, { type GnomeExtensionState } from '../components/setup/GnomeExtensionStep'
 import AiProviderStep from '../components/setup/AiProviderStep'
 import TestConnectionStep from '../components/setup/TestConnectionStep'
 
-type Step = 'welcome' | 'screen' | 'password' | 'ai' | 'login' | 'test'
+type Step = 'welcome' | 'screen' | 'windows' | 'password' | 'ai' | 'login' | 'test'
 
 // First-run setup wizard, full window (no app chrome). Shown on first launch
 // (see useFirstRun) and from Settings → "Run setup again". Every step can be
@@ -16,13 +17,21 @@ export default function Setup({ onDone }: { onDone: () => void }) {
   const [index, setIndex] = useState(0)
   const [aiSaved, setAiSaved] = useState(false)
   const [passwordOn, setPasswordOn] = useState(false)
+  const [gnomeExtension, setGnomeExtension] = useState<GnomeExtensionState | null>(null)
 
   useEffect(() => {
     window.electronAPI.getPlatform().then(setPlatform).catch(() => setPlatform(''))
+    window.electronAPI.getGnomeExtension().then(setGnomeExtension).catch(() => {})
   }, [])
 
-  // Screen Recording is a macOS permission; other platforms skip that step.
-  const steps: Step[] = ['welcome', ...(platform === 'darwin' ? ['screen' as const] : []), 'password', 'ai', 'login', 'test']
+  // Screen Recording is a macOS permission, and only GNOME on Wayland needs 2brn's
+  // extension to see open windows; elsewhere those steps are skipped.
+  const steps: Step[] = [
+    'welcome',
+    ...(platform === 'darwin' ? ['screen' as const] : []),
+    ...(gnomeExtension ? ['windows' as const] : []),
+    'password', 'ai', 'login', 'test',
+  ]
   const step = steps[index]
   const last = index === steps.length - 1
   const next = () => setIndex(i => Math.min(i + 1, steps.length - 1))
@@ -42,6 +51,7 @@ export default function Setup({ onDone }: { onDone: () => void }) {
 
           {step === 'welcome' && <Welcome />}
           {step === 'screen' && <ScreenRecordingStep />}
+          {step === 'windows' && gnomeExtension && <GnomeExtensionStep state={gnomeExtension} onChange={setGnomeExtension} />}
           {step === 'password' && <ScreenshotPasswordStep onSaved={() => { setPasswordOn(true); next() }} />}
           {step === 'ai' && <AiProviderStep onSaved={() => { setAiSaved(true); next() }} />}
           {step === 'login' && <LaunchStep />}

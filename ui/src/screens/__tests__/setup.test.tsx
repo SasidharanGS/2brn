@@ -33,12 +33,15 @@ type Bridge = {
   platform: string
   screen: string | null
   detected: { ollama: string[] | null; lmstudio: string[] | null }
+  gnomeExtension?: 'active' | 'installed' | 'missing' | null
 }
 
-function mockBridge({ platform, screen: screenAccess, detected }: Bridge) {
+function mockBridge({ platform, screen: screenAccess, detected, gnomeExtension = null }: Bridge) {
   const bridge = {
     getPlatform: vi.fn(() => Promise.resolve(platform)),
     getScreenAccess: vi.fn(() => Promise.resolve(screenAccess)),
+    getGnomeExtension: vi.fn(() => Promise.resolve(gnomeExtension)),
+    installGnomeExtension: vi.fn(() => Promise.resolve({ ok: true } as { ok: true } | { ok: false; error: string })),
     openScreenSettings: vi.fn(() => Promise.resolve()),
     relaunchApp: vi.fn(() => Promise.resolve()),
     detectLocalAI: vi.fn(() => Promise.resolve(detected)),
@@ -133,6 +136,38 @@ describe('Setup wizard', () => {
     expect(await screen.findByText(/step 1 of 5/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Get started' }))
     expect(await screen.findByText('Protect your screenshots with a password')).toBeInTheDocument()
+  })
+
+  it('on GNOME Wayland, installs the window-list extension and says a new login turns it on', async () => {
+    const bridge = mockBridge({ ...mac, platform: 'linux', gnomeExtension: 'missing' })
+    renderSetup()
+    expect(await screen.findByText(/step 1 of 6/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Get started' }))
+    expect(await screen.findByText('Let 2brn see which windows are open')).toBeInTheDocument()
+    expect(screen.getByText('Not installed')).toBeInTheDocument()
+    expect(screen.getByText(/log out and\s+back in/)).toBeInTheDocument()
+
+    bridge.getGnomeExtension.mockResolvedValue('installed')
+    fireEvent.click(screen.getByRole('button', { name: 'Install the extension' }))
+    expect(await screen.findByText('Installed, on after you log in again')).toBeInTheDocument()
+    expect(bridge.installGnomeExtension).toHaveBeenCalledTimes(1)
+  })
+
+  it('on GNOME Wayland, says why the extension could not be installed', async () => {
+    const bridge = mockBridge({ ...mac, platform: 'linux', gnomeExtension: 'missing' })
+    bridge.installGnomeExtension.mockResolvedValue({ ok: false, error: 'gsettings: not found' })
+    renderSetup()
+    fireEvent.click(await screen.findByRole('button', { name: 'Get started' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Install the extension' }))
+    expect(await screen.findByText(/Couldn’t install the extension: gsettings: not found/)).toBeInTheDocument()
+  })
+
+  it('on GNOME Wayland, shows the extension as on once it answers', async () => {
+    mockBridge({ ...mac, platform: 'linux', gnomeExtension: 'active' })
+    renderSetup()
+    fireEvent.click(await screen.findByRole('button', { name: 'Get started' }))
+    expect(await screen.findByText('On')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Install/ })).not.toBeInTheDocument()
   })
 
   it('can be skipped from any step', async () => {

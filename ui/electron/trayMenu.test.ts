@@ -36,6 +36,18 @@ describe('trayItems', () => {
       .toEqual({ kind: 'label', label: "Stopped: can't see open windows to skip excluded apps" })
   })
 
+  it('on GNOME Wayland, says how to turn on the extension', () => {
+    expect(trayItems({ paused: false, resumeAt: null, unavailable: 'gnome_extension' })[0]).toEqual({
+      kind: 'label',
+      label: "Stopped: 2brn's GNOME extension is off: install it in Settings → Run setup again, then log out and back in",
+    })
+  })
+
+  it('says Wayland screen capture is coming once the window list can be read', () => {
+    expect(trayItems({ paused: false, resumeAt: null, unavailable: 'wayland_capture' })[0])
+      .toEqual({ kind: 'label', label: 'Stopped: screen capture on Wayland is coming soon' })
+  })
+
   it('still offers resuming when paused on a system where capture is unavailable', () => {
     expect(labels(trayItems({ paused: true, resumeAt: null, unavailable: 'wayland' }))[0]).toBe('Paused')
   })

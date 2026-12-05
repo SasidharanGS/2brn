@@ -34,7 +34,9 @@ DEFAULT_EXCLUDED_APPS_BY_OS = {
     # product name on older Electron versions; newer ones report their package.json
     # desktopName or else a lower-case slug of the product name ("proton-pass").
     # Exclusions match regardless of case (#296), so a name is listed twice only when
-    # the two forms differ by more than case.
+    # the two forms differ by more than case. On GNOME Wayland a window is matched by
+    # both the name GNOME shows for its app (its .desktop Name, which is how the
+    # others here are named too) and its WM_CLASS / Wayland app id (capture.py).
     "Linux": (
         "1Password",
         "Bitwarden",
@@ -43,7 +45,8 @@ DEFAULT_EXCLUDED_APPS_BY_OS = {
         "keeper-password-manager",
         "Proton Pass",
         "proton-pass",
-        "Seahorse",  # GNOME Passwords and Keys
+        "Seahorse",  # GNOME Passwords and Keys (X11)
+        "org.gnome.seahorse.Application",  # the same on Wayland, in every language
         "kwalletmanager5",  # KDE Wallet Manager (KDE Gear 23.08 and earlier)
         "kwalletmanager",  # KDE Wallet Manager (later)
     ),

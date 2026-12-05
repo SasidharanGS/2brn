@@ -22,7 +22,9 @@ class StatusResponse(BaseModel):
     # "capturing" | "paused" | "locked" (screenshot password needed) | "error"
     # | "unavailable" (excluded apps can't be checked on this system: see unavailable_reason)
     status: str
-    unavailable_reason: str | None  # "wayland" | "no_window_list" while status is "unavailable"
+    # While status is "unavailable": "wayland" | "gnome_extension" | "wayland_capture"
+    # | "no_window_list" (see capture.CaptureUnavailable)
+    unavailable_reason: str | None
     capture_count_today: int
     last_captured_at: str | None
     daemon_version: str

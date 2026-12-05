@@ -1,11 +1,13 @@
 """Window lists and active-window detection on Windows (Win32 via ctypes) and Linux
-(X11 via python-xlib), and the app exclusion that relies on them.
+(X11 via python-xlib; GNOME Wayland via 2brn's GNOME extension over D-Bus), and the
+app exclusion that relies on them.
 
 The OS calls are faked so these run on every CI platform; the platform-guarded
 tests at the bottom exercise the real APIs where they exist.
 """
 
 import ctypes
+import json
 import logging
 import os
 import struct
@@ -17,8 +19,10 @@ import pytest
 
 from brn_daemon import capture
 from brn_daemon.capture import (
+    GNOME_EXTENSION,
     NO_WINDOW_LIST,
     WAYLAND,
+    WAYLAND_CAPTURE,
     CaptureUnavailable,
     WindowInfo,
     get_active_app,
@@ -517,11 +521,203 @@ def test_x11_unreachable_display_holds_capture(x11, monkeypatch):
 ])
 def test_wayland_holds_capture(x11, monkeypatch, env):
     monkeypatch.setattr(capture, "_x11", lambda: pytest.fail("must not talk to X"))
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "LXQt")
     for name, value in env.items():
         monkeypatch.setenv(name, value)
     with pytest.raises(CaptureUnavailable) as exc:
         get_windows_snapshot()
     assert exc.value.reason == WAYLAND
+
+
+# ── GNOME on Wayland: 2brn's GNOME extension ─────────────────────────────────
+
+def _gnome_window(app, wm_class, title, x, y, width, height, *, monitor=0, focused=False):
+    """One window as the extension's List method reports it (windows.js)."""
+    return {
+        "app": app, "wm_class": wm_class, "title": title, "x": x, "y": y,
+        "width": width, "height": height, "monitor": monitor, "focused": focused,
+    }
+
+
+@pytest.fixture
+def gnome(monkeypatch):
+    """Pretend to be on GNOME Wayland; the extension's reply is ``gnome.windows`` (or
+    ``gnome.error`` is raised). Records each D-Bus call in ``gnome.calls``."""
+    state = SimpleNamespace(windows=[], error=None, calls=[])
+
+    def dbus_call(bus_name, path, interface, method):
+        state.calls.append((bus_name, path, interface, method))
+        if state.error:
+            raise state.error
+        return (json.dumps(state.windows),)
+
+    monkeypatch.setattr(capture.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(capture, "_dbus_call", dbus_call)
+    monkeypatch.setattr(capture, "_x11", lambda: pytest.fail("must not talk to X"))
+    monkeypatch.setenv("XDG_SESSION_TYPE", "wayland")
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
+    monkeypatch.setenv("DISPLAY", ":0")  # XWayland
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "ubuntu:GNOME")
+    return state
+
+
+def test_gnome_snapshot_is_what_the_extension_reports(gnome):
+    gnome.windows = [
+        _gnome_window("KeePassXC", "org.keepassxc.KeePassXC", "Passwords.kdbx", 1920, 40, 600, 400,
+                      monitor=1, focused=True),
+        _gnome_window("Firefox", "firefox", "Docs — Mozilla Firefox", 0, 0, 1920, 1080),
+    ]
+    assert get_windows_snapshot() == [
+        WindowInfo("KeePassXC", "Passwords.kdbx", (1920, 40, 2520, 440), active=True,
+                   wm_class="org.keepassxc.KeePassXC"),
+        WindowInfo("Firefox", "Docs — Mozilla Firefox", (0, 0, 1920, 1080), wm_class="firefox"),
+    ]
+    assert gnome.calls == [GNOME_LIST]
+
+
+def test_gnome_without_the_extension_holds_capture_and_says_why_once(gnome, caplog):
+    gnome.error = RuntimeError("[org.freedesktop.DBus.Error.UnknownObject] No such object path")
+    with caplog.at_level(logging.WARNING, logger="brn_daemon.capture"):
+        for _ in range(2):
+            with pytest.raises(CaptureUnavailable) as exc:
+                get_windows_snapshot()
+            assert exc.value.reason == GNOME_EXTENSION
+    assert len(caplog.records) == 1
+    assert "Run setup again" in caplog.records[0].getMessage()
+
+
+def test_gnome_garbled_reply_holds_capture(gnome, monkeypatch):
+    monkeypatch.setattr(capture, "_dbus_call", lambda *args: ("not json",))
+    with pytest.raises(CaptureUnavailable) as exc:
+        get_windows_snapshot()
+    assert exc.value.reason == NO_WINDOW_LIST
+
+
+def test_gnome_excluded_app_matches_either_of_its_names(gnome, monkeypatch):
+    """GNOME names a window's app after its .desktop file; its WM_CLASS (or Wayland app
+    id) can differ. An exclusion naming either one drops the frame."""
+    gnome.windows = [
+        _gnome_window("Passwords and Keys", "org.gnome.seahorse.Application", "Login", 1800, 300, 400, 400),
+        _gnome_window("Firefox", "firefox", "Docs", 0, 0, 1920, 1040, focused=True),
+    ]
+    on_left = windows_on_monitor(LEFT_MONITOR, get_windows_snapshot())
+    assert ("Passwords and Keys", "Login") in on_left
+    assert ("org.gnome.seahorse.Application", "Login") in on_left
+    assert shows_private_window(on_left, {"Passwords and Keys"})
+    assert shows_private_window(on_left, {"org.gnome.seahorse.application"})
+    assert not shows_private_window(on_left, {"KeePassXC"})
+
+
+@pytest.mark.parametrize("app,wm_class,title", [
+    ("Firefox", "firefox", "Mozilla Firefox Private Browsing"),
+    ("Google Chrome", "google-chrome", "New Incognito Tab - Google Chrome"),  # native Wayland Chrome
+    ("Brave Web Browser", "brave-browser", "New Private Tab - Brave"),
+])
+def test_gnome_private_browser_windows_are_private(gnome, app, wm_class, title):
+    gnome.windows = [_gnome_window(app, wm_class, title, 0, 0, 1920, 1040, focused=True)]
+    assert shows_private_window(windows_on_monitor(LEFT_MONITOR, get_windows_snapshot()), set())
+
+
+@pytest.mark.parametrize("app,wm_class", [
+    # GNOME's name for the app (its .desktop Name) and the Wayland app id / X11 class.
+    ("1Password", "1Password"),
+    ("Bitwarden", "Bitwarden"),
+    ("KeePassXC", "org.keepassxc.KeePassXC"),
+    ("Keeper Password Manager", "keeper-password-manager"),
+    ("Proton Pass", "proton-pass"),
+    ("Mots de passe et clés", "org.gnome.seahorse.Application"),  # Seahorse, in French
+])
+def test_gnome_default_exclusions_cover_the_seeded_password_managers(gnome, app, wm_class):
+    gnome.windows = [_gnome_window(app, wm_class, "Vault", 0, 0, 800, 600)]
+    on_left = windows_on_monitor(LEFT_MONITOR, get_windows_snapshot())
+    assert shows_private_window(on_left, DEFAULT_EXCLUDED_APPS_BY_OS["Linux"])
+
+
+def test_gnome_is_told_apart_from_other_wayland_desktops(gnome, monkeypatch):
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "LXQt")
+    with pytest.raises(CaptureUnavailable) as exc:
+        get_windows_snapshot()
+    assert exc.value.reason == WAYLAND
+    assert gnome.calls == []
+
+
+@pytest.mark.parametrize("env", [{"XDG_SESSION_TYPE": "wayland"}, {"WAYLAND_DISPLAY": "wayland-0"}])
+def test_wayland_grabs_no_frames_until_portal_capture_lands(monkeypatch, env):
+    """mss gets black frames on Wayland: the grab is held until #297 replaces it."""
+    monkeypatch.delenv("XDG_SESSION_TYPE", raising=False)
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(capture, "_mss_instance", None)
+    monkeypatch.setattr(capture.mss, "mss", lambda: pytest.fail("must not open mss"))
+    for grab in (capture.capture_all_monitors_with_rects, capture.capture_all_monitors, capture.capture_screenshot):
+        with pytest.raises(CaptureUnavailable) as exc:
+            grab()
+        assert exc.value.reason == WAYLAND_CAPTURE
+
+
+GNOME_LIST = ("org.gnome.Shell", "/io/github/sasidharangs/TwoBrn", "io.github.sasidharangs.TwoBrn.Windows", "List")
+
+
+class FakeBusConnection:
+    """A jeepney blocking connection: ``answer(message)`` makes each reply, or raises."""
+
+    def __init__(self, answer):
+        self.answer, self.sent, self.closed = answer, [], False
+
+    def send_and_get_reply(self, message, timeout=None):
+        self.sent.append((message, timeout))
+        return self.answer(message)
+
+    def close(self):
+        self.closed = True
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="jeepney is a Linux dependency")
+def test_dbus_call_sends_the_method_call_and_keeps_the_connection(monkeypatch):
+    from jeepney import HeaderFields, new_method_return
+    from jeepney.io import blocking
+
+    opened = []
+
+    def open_connection(bus):
+        opened.append((bus, FakeBusConnection(lambda message: new_method_return(message, "s", ("[]",)))))
+        return opened[-1][1]
+
+    monkeypatch.setattr(capture, "_session_bus", None)
+    monkeypatch.setattr(blocking, "open_dbus_connection", open_connection)
+    assert capture._dbus_call(*GNOME_LIST) == ("[]",)
+    assert capture._dbus_call(*GNOME_LIST) == ("[]",)
+    assert [bus for bus, _ in opened] == ["SESSION"]  # opened once, then reused
+    message, timeout = opened[0][1].sent[0]
+    fields = message.header.fields
+    assert (
+        fields[HeaderFields.destination], fields[HeaderFields.path],
+        fields[HeaderFields.interface], fields[HeaderFields.member],
+    ) == GNOME_LIST
+    assert timeout == capture._DBUS_TIMEOUT_SECONDS
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="jeepney is a Linux dependency")
+def test_dbus_call_error_reply_raises_and_a_broken_connection_is_dropped(monkeypatch):
+    from jeepney import DBusErrorResponse, new_error
+
+    def no_such_object(message):
+        return new_error(message, "org.freedesktop.DBus.Error.UnknownObject", "s", ("No such object path",))
+
+    conn = FakeBusConnection(no_such_object)
+    monkeypatch.setattr(capture, "_session_bus", conn)
+    with pytest.raises(DBusErrorResponse):
+        capture._dbus_call(*GNOME_LIST)
+    assert capture._session_bus is conn and not conn.closed  # an error reply leaves the connection fine
+
+    def broken(message):
+        raise ConnectionResetError("bus went away")
+
+    conn.answer = broken
+    with pytest.raises(ConnectionResetError):
+        capture._dbus_call(*GNOME_LIST)
+    assert capture._session_bus is None and conn.closed  # the next call opens a new one
 
 
 def test_no_x11_display_holds_capture(x11, monkeypatch):
@@ -620,6 +816,11 @@ def test_real_exe_description_is_read():
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux")
 def test_real_python_xlib_is_installed():
     from Xlib import display, error  # noqa: F401  (declared for Linux in pyproject.toml)
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux")
+def test_real_jeepney_is_installed():
+    import jeepney.io.blocking  # noqa: F401  (declared for Linux in pyproject.toml)
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux")

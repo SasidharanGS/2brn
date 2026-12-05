@@ -6,6 +6,7 @@ import AboutSupport from '../components/shared/AboutSupport'
 import LaunchAtLogin from '../components/shared/LaunchAtLogin'
 import DataSection from '../components/shared/DataSection'
 import ProviderFields from '../components/shared/ProviderFields'
+import NoSecretStoreNotice from '../components/shared/NoSecretStoreNotice'
 
 // Unified Settings — one component for both skins. All form state, mutations
 // and password validation live in useSettingsForm; the view is token-driven.
@@ -69,7 +70,8 @@ export default function Settings() {
           </SettingRow>
         </Section>
 
-        <ProviderFields form={form} setField={setField} hasChatKey={settings.has_chat_key} hasEmbedKey={settings.has_embed_key}>
+        <ProviderFields form={form} setField={setField} hasChatKey={settings.has_chat_key} hasEmbedKey={settings.has_embed_key}
+          secretStore={settings.secret_store_available}>
           <div>
             <Button variant="primary" onClick={() => s.saveProviders.mutate()} disabled={s.saveProviders.isPending}>
               {s.saveProviders.isPending ? 'Saving…' : 'Save provider settings'}
@@ -104,6 +106,7 @@ export default function Settings() {
             if you forget it, all encrypted screenshots are unrecoverable. The text read from your screen,
             its summaries and the search index are not encrypted.
           </p>
+          {!settings.secret_store_available && <NoSecretStoreNotice />}
           {settings.screenshot_encryption_locked && (
             <>
               <p className="k-field-hint" style={{ marginTop: 0, color: 'var(--k-danger)' }}>
@@ -124,13 +127,13 @@ export default function Settings() {
             <>
               <p className="k-field-hint" style={{ marginTop: 0 }}>Status: disabled — screenshots are stored as plain JPEGs.</p>
               <Field label="Password" hint="Min 8 characters.">
-                <Input type="password" value={s.encPwd} onChange={e => s.setEncPwd(e.target.value)} placeholder="Choose a password…" autoComplete="new-password" />
+                <Input type="password" disabled={!settings.secret_store_available} value={s.encPwd} onChange={e => s.setEncPwd(e.target.value)} placeholder="Choose a password…" autoComplete="new-password" />
               </Field>
               <Field label="Confirm Password">
-                <Input type="password" value={s.encPwdConfirm} onChange={e => s.setEncPwdConfirm(e.target.value)} placeholder="Re-enter password…" autoComplete="new-password" />
+                <Input type="password" disabled={!settings.secret_store_available} value={s.encPwdConfirm} onChange={e => s.setEncPwdConfirm(e.target.value)} placeholder="Re-enter password…" autoComplete="new-password" />
               </Field>
               <div>
-                <Button variant="primary" onClick={s.submitEnableEncryption} disabled={s.enableEncryption.isPending || !s.encPwd || !s.encPwdConfirm}>
+                <Button variant="primary" onClick={s.submitEnableEncryption} disabled={!settings.secret_store_available || s.enableEncryption.isPending || !s.encPwd || !s.encPwdConfirm}>
                   {s.enableEncryption.isPending ? 'Enabling…' : 'Enable encryption'}
                 </Button>
               </div>
@@ -139,7 +142,7 @@ export default function Settings() {
             <>
               <p className="k-field-hint" style={{ marginTop: 0, color: 'var(--k-fg)' }}>Status: enabled — new screenshots are encrypted at capture time.</p>
               <div style={{ display: 'flex', gap: 'var(--k-space-sm)' }}>
-                <Button onClick={() => s.setEncMode('change')}>Change password</Button>
+                <Button onClick={() => s.setEncMode('change')} disabled={!settings.secret_store_available}>Change password</Button>
                 <Button variant="danger" onClick={() => s.setEncMode('disable')}>Disable encryption</Button>
               </div>
             </>

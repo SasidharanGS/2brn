@@ -263,3 +263,25 @@ def test_capture_tuning_round_trip(tmp_home):
 def test_out_of_range_capture_tuning_is_rejected(field, value):
     with pytest.raises(ValueError):
         Config(**{field: value})
+
+
+def test_secret_store_available_with_a_real_backend():
+    from brn_daemon.config import secret_store_available
+    assert secret_store_available()  # the autouse in-memory store
+
+
+@pytest.mark.parametrize("backend", ["fail", "null"])
+def test_secret_store_missing_when_keyring_has_no_backend(backend):
+    import importlib
+
+    import keyring
+
+    from brn_daemon.config import secret_store_available
+    keyring.set_keyring(importlib.import_module(f"keyring.backends.{backend}").Keyring())
+    assert not secret_store_available()
+
+
+def test_secret_store_missing_without_keyring_package(monkeypatch):
+    from brn_daemon import config
+    monkeypatch.setattr(config, "keyring", None)
+    assert not config.secret_store_available()

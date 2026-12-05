@@ -213,6 +213,30 @@ def save_config(cfg: Config) -> None:
     os.replace(tmp_path, path)
 
 
+NO_SECRET_STORE_MESSAGE = (
+    "No secret store is running on this computer, so 2brn can't save passwords or API keys. "
+    "Install one (for example gnome-keyring), sign out and back in, then reopen 2brn."
+)
+
+
+def secret_store_available() -> bool:
+    """Whether the OS has a secret store 2brn can keep API keys and passwords in.
+
+    With none (a Linux desktop without GNOME Keyring or KWallet), keyring falls back to
+    its fail backend, which refuses every call, or the null backend if configured, which
+    drops them. 2brn never stores secrets in a file instead. keyring picks its backend
+    once per process, so a newly installed store shows up after 2brn restarts.
+    """
+    if keyring is None:
+        return False
+    from keyring.backends import fail, null
+    try:
+        backend = keyring.get_keyring()
+    except Exception:
+        return False
+    return not isinstance(backend, fail.Keyring | null.Keyring)
+
+
 # NOTE: All keychain operations use bare `except Exception` because the keyring
 # library's backends (macOS Keychain, Secret Service, fallback) can raise any
 # exception type depending on the OS and backend version. Narrowing the type

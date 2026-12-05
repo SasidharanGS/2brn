@@ -157,6 +157,7 @@ export interface AppSettings {
   embed_provider: ProviderConfig
   has_chat_key: boolean
   has_embed_key: boolean
+  secret_store_available: boolean
   capture_interval_seconds: number
   change_cooldown_seconds: number
   max_idle_tick_seconds: number

@@ -1,3 +1,4 @@
+import calendar
 import re
 
 import aiosqlite
@@ -6,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from brn_daemon.context import AppContext, get_context
 from brn_daemon.db import get_conn
+from brn_daemon.timeutil import local_day_bounds_utc, local_range_bounds_utc, utc_iso_to_local_date
 
 router = APIRouter()
 
@@ -30,11 +32,15 @@ async def get_activities(
     conditions = []
     params = []
     if date:
-        # Use range bounds instead of date() function so idx_activities_started_at is used
+        # The user's local day, as UTC range bounds (started_at is stored in UTC), so
+        # idx_activities_started_at is used. Matches journals and /captures (timeutil).
+        try:
+            lo, hi = local_day_bounds_utc(date)
+        except ValueError:
+            raise HTTPException(400, f"Invalid date '{date}', expected YYYY-MM-DD") from None
         conditions.append("started_at >= ?")
         conditions.append("started_at <= ?")
-        params.append(f"{date}T00:00:00")
-        params.append(f"{date}T23:59:59.999999")
+        params.extend([lo, hi])
     if task_category:
         conditions.append("task_category = ?")
         params.append(task_category)
@@ -69,19 +75,23 @@ async def get_activity_dates(month: str = Query(..., description="YYYY-MM")):
     """
     if not re.fullmatch(r"\d{4}-\d{2}", month):
         raise HTTPException(400, "month must be formatted YYYY-MM")
-    # String range bounds (started_at is 'YYYY-MM-DDThh:mm:ss') so the
-    # idx_activities_started_at index is used; '-31T23:59…' is a safe upper bound
-    # for any month under lexicographic comparison.
-    lo = f"{month}-01T00:00:00"
-    hi = f"{month}-31T23:59:59.999999"
+    year, mon = int(month[:4]), int(month[5:])
+    if not 1 <= mon <= 12:
+        raise HTTPException(400, "month must be formatted YYYY-MM")
+    days = calendar.monthrange(year, mon)[1]
+    # The local month as UTC bounds (indexed range scan). Days are local dates, so
+    # each activity minute is converted in Python: SQLite can't apply the local
+    # timezone, and a whole-hour shortcut would misplace the boundary in a +5:30
+    # zone. One row per distinct minute keeps this small.
+    lo, hi = local_range_bounds_utc(f"{month}-{days:02d}", span_days=days)
     async with get_conn() as conn:
         cur = await conn.execute(
-            "SELECT DISTINCT substr(started_at, 1, 10) AS d FROM activities "
-            "WHERE started_at >= ? AND started_at <= ? ORDER BY d",
+            "SELECT DISTINCT substr(started_at, 1, 16) FROM activities "
+            "WHERE started_at >= ? AND started_at <= ?",
             (lo, hi),
         )
         rows = await cur.fetchall()
-    return [r[0] for r in rows]
+    return sorted({utc_iso_to_local_date(f"{r[0]}:00") for r in rows})
 
 
 class BackfillRequest(BaseModel):

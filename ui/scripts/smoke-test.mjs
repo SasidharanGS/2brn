@@ -1,7 +1,9 @@
 // Smoke-test a packaged 2brn app: launch it, check it starts its bundled daemon,
-// quit it, and check nothing was left running (or, on macOS, written into the signed
-// bundle). Catches packaging bugs unit tests can't (a daemon that won't start, a
-// missing dependency, a broken signature).
+// force-quit it and launch it again (the new launch must take over the daemon the
+// crashed one left behind; on Windows the daemon stops with the app), quit it, and check nothing was left running (or, on
+// macOS, written into the signed bundle). Catches packaging bugs unit tests can't
+// (a daemon that won't start, a missing dependency, a broken signature, Quit not
+// stopping capture).
 //
 // Usage: node scripts/smoke-test.mjs <unpacked app>
 //   macOS:   release/mac-arm64/2brn.app
@@ -86,34 +88,84 @@ if (await status()) fail('something is already answering on port 7842; stop it f
 // A throwaway data directory, so the test never touches real data. The app passes
 // its environment on to the daemon it spawns.
 const home = fs.mkdtempSync(path.join(os.tmpdir(), '2brn-smoke-'))
-const app = spawn(executable, args, {
-  env: { ...process.env, BRN_HOME: home },
-  stdio: ['ignore', 'inherit', 'inherit'],
-})
-let appExited = false
-app.on('exit', () => { appExited = true })
 
-try {
+function launch() {
+  const child = spawn(executable, args, {
+    env: { ...process.env, BRN_HOME: home },
+    stdio: ['ignore', 'inherit', 'inherit'],
+  })
+  child.exited = false
+  child.on('exit', () => { child.exited = true })
+  return child
+}
+
+/** Kill only the app, not its daemon, as a crash or force-quit would. */
+function forceQuit(child) {
+  if (platform === 'win32') execFileSync('taskkill', ['/PID', String(child.pid), '/F'], { stdio: 'ignore' })
+  else child.kill('SIGKILL')
+}
+
+async function waitUntil(condition, timeoutMs) {
+  const started = Date.now()
+  while (Date.now() - started < timeoutMs) {
+    if (await condition()) return true
+    await sleep(500)
+  }
+  return false
+}
+
+async function waitForDaemon(child) {
   const started = Date.now()
   let body = null
   while (!body && Date.now() - started < START_TIMEOUT_MS) {
-    if (appExited) fail('the app exited during start-up')
+    if (child.exited) fail('the app exited during start-up')
     await sleep(2000)
     body = await status()
   }
   if (!body) fail(`the daemon didn't answer ${STATUS_URL} within ${START_TIMEOUT_MS / 1000}s`)
   console.log(`✓ daemon answered after ${Math.round((Date.now() - started) / 1000)}s: ${body}`)
+  return JSON.parse(body)
+}
 
+let app = launch()
+try {
+  // 1. A normal start.
+  const first = await waitForDaemon(app)
   if (processesMatching(bundledPython).length === 0) fail('the daemon running is not the bundled Python')
   console.log('✓ daemon is the bundled Python')
   if (!fs.existsSync(path.join(home, 'api_token'))) fail('the daemon did not use the BRN_HOME data directory')
   console.log('✓ daemon wrote its data to BRN_HOME')
+  if (!first.managed_by_app) fail("the daemon doesn't report that the app started it")
+
+  // 2. A crash: the app goes. On macOS and Linux its daemon stays behind, still
+  // capturing. On Windows, Node starts child processes in a job object that ends
+  // them when the app dies, so the daemon must stop with it.
+  forceQuit(app)
+  if (!await waitUntil(() => app.exited, 15_000)) fail("the force-quit app didn't exit")
+  if (platform === 'win32') {
+    if (!await waitUntil(async () => !await status(), 15_000)) fail('the daemon outlived the force-quit app')
+    console.log('✓ after a force-quit, its daemon stopped too')
+    app = launch()
+    await waitForDaemon(app)
+  } else {
+    if (!await status()) fail("the daemon didn't outlive the force-quit app, so there's nothing to test")
+    console.log('✓ after a force-quit, its daemon is still running')
+
+    // 3. The next launch must replace that daemon with its own (so that Quit stops it).
+    app = launch()
+    if (!await waitUntil(async () => !await status(), 60_000)) {
+      fail("the relaunched app didn't replace the daemon left behind by the crashed launch")
+    }
+    await waitForDaemon(app)
+    console.log('✓ the relaunched app replaced it with its own daemon')
+  }
 } finally {
-  if (!appExited) quit(app)
+  if (!app.exited) quit(app)
 }
 
-for (let i = 0; i < 15 && (!appExited || await status()); i++) await sleep(1000)
-if (!appExited) fail("the app didn't quit")
+// 4. Quit stops capture: the app and its daemon are gone.
+for (let i = 0; i < 15 && (!app.exited || await status()); i++) await sleep(1000)
+if (!app.exited) fail("the app didn't quit")
 if (await status()) fail('the daemon kept running after the app quit')
 if (processesMatching(bundledPython).length > 0) fail('a bundled Python process was left running')
 console.log('✓ app and daemon both stopped')

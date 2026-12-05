@@ -357,12 +357,15 @@ class InferenceQueue:
                         "productivity_state": row["productivity_state"] or "",
                         "source": "activity",
                     }
-                    await self._embedding_service.embed_activity(
+                    # embed_activity logs and swallows its own errors, so count
+                    # only real successes: otherwise a down provider looks like
+                    # progress and the same rows are selected forever.
+                    if await self._embedding_service.embed_activity(
                         activity_id=row["id"],
                         summary=row["summary"],
                         metadata=metadata,
-                    )
-                    batch_healed += 1
+                    ):
+                        batch_healed += 1
                 except Exception:
                     logger.exception("Heal-pass failed for activity #%d", row["id"])
             healed += batch_healed

@@ -100,9 +100,26 @@ export default function Settings() {
 
         <Section title="Screenshot Encryption">
           <p className="k-field-hint" style={{ marginTop: 0 }}>
-            Encrypt every screenshot at rest with AES-256-GCM. The password is stored in your OS keychain;
-            if you forget it, all encrypted screenshots are unrecoverable.
+            Encrypt every screenshot image at rest with AES-256-GCM. The password is stored in your OS keychain;
+            if you forget it, all encrypted screenshots are unrecoverable. The text read from your screen,
+            its summaries and the search index are not encrypted.
           </p>
+          {settings.screenshot_encryption_locked && (
+            <>
+              <p className="k-field-hint" style={{ marginTop: 0, color: 'var(--k-danger)' }}>
+                Capture is stopped: encryption is on, but 2brn couldn’t load your screenshot password from the
+                keychain. Enter it to resume capture.
+              </p>
+              <Field label="Screenshot password">
+                <Input type="password" value={s.encUnlockPwd} onChange={e => s.setEncUnlockPwd(e.target.value)} autoComplete="current-password" />
+              </Field>
+              <div>
+                <Button variant="primary" onClick={() => s.unlockEncryption.mutate()} disabled={s.unlockEncryption.isPending || !s.encUnlockPwd}>
+                  {s.unlockEncryption.isPending ? 'Unlocking…' : 'Unlock and resume capture'}
+                </Button>
+              </div>
+            </>
+          )}
           {!settings.screenshot_encryption_enabled ? (
             <>
               <p className="k-field-hint" style={{ marginTop: 0 }}>Status: disabled — screenshots are stored as plain JPEGs.</p>

@@ -526,3 +526,24 @@ async def test_backfill_default_response_has_no_sparse_keys(tmp_home, db):
     queue = _queue(tmp_home)
     result = await queue.backfill_unclassified()
     assert result == {"queued": 0, "remaining": 0}
+
+
+async def test_heal_pass_stops_when_the_embedding_provider_is_down(tmp_home, db):
+    """embed_activity swallows its own errors and reports False. A backlog bigger than
+    one batch with the provider down must stop after one batch, not reselect the same
+    rows for as long as the daemon runs (review D12)."""
+    from brn_daemon.db import get_db_path
+
+    await db.executemany(
+        "INSERT INTO activities (started_at, summary, task_category, productivity_state) "
+        "VALUES ('2024-01-01T10:00:00', 'did stuff', 'work', 'productive')",
+        [()] * 250,
+    )
+    await db.commit()
+
+    mock_embed = MagicMock()
+    mock_embed.embed_activity = AsyncMock(return_value=False)
+    q = InferenceQueue(chat_fn=AsyncMock(), db_path_fn=get_db_path, embedding_service=mock_embed)
+
+    assert await q.heal_unembedded() == 0
+    assert mock_embed.embed_activity.await_count == 200  # one batch, then stop

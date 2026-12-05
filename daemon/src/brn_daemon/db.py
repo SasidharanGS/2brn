@@ -36,7 +36,8 @@ DEFAULT_EXCLUDED_APPS_BY_OS = {
     # Exclusions match regardless of case (#296), so a name is listed twice only when
     # the two forms differ by more than case. On GNOME Wayland a window is matched by
     # both the name GNOME shows for its app (its .desktop Name, which is how the
-    # others here are named too) and its WM_CLASS / Wayland app id (capture.py).
+    # others here are named too) and its WM_CLASS / Wayland app id (capture.py); on
+    # other Wayland desktops by its app id alone.
     "Linux": (
         "1Password",
         "Bitwarden",
@@ -49,6 +50,11 @@ DEFAULT_EXCLUDED_APPS_BY_OS = {
         "org.gnome.seahorse.Application",  # the same on Wayland, in every language
         "kwalletmanager5",  # KDE Wallet Manager (KDE Gear 23.08 and earlier)
         "kwalletmanager",  # KDE Wallet Manager (later)
+        # On KDE Plasma, Sway and Hyprland (Wayland), a native Wayland window is named by
+        # its app id, which for these Qt apps is their desktop file name.
+        "org.keepassxc.KeePassXC",
+        "org.kde.kwalletmanager5",
+        "org.kde.kwalletmanager",
     ),
 }
 

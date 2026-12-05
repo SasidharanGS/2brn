@@ -80,10 +80,16 @@ export default function Settings() {
         <Section title="Excluded Apps">
           <p className="k-field-hint" style={{ marginTop: 0 }}>Apps listed here will never be captured — add password managers, banking apps, etc.</p>
           <div style={{ display: 'flex', gap: 'var(--k-space-sm)', alignItems: 'flex-end' }}>
-            <Input value={s.newApp} onChange={e => s.setNewApp(e.target.value)}
+            <Input value={s.newApp} onChange={e => s.setNewApp(e.target.value)} list="seen-apps" aria-label="App name"
               onKeyDown={e => e.key === 'Enter' && s.newApp.trim() && s.addExclusion.mutate()} placeholder="App name (e.g. 1Password)" />
+            <datalist id="seen-apps">
+              {s.appSuggestions.map(name => <option key={name} value={name} />)}
+            </datalist>
             <Button variant="primary" onClick={() => s.newApp.trim() && s.addExclusion.mutate()} disabled={s.addExclusion.isPending || !s.newApp.trim()}>Add</Button>
           </div>
+          {s.newAppUnseen && (
+            <p className="k-field-hint" style={{ marginTop: 0 }}>2brn hasn't seen an app with this name yet. Check the spelling.</p>
+          )}
           {exclusions.length === 0 ? (
             <p className="k-field-hint" style={{ marginTop: 0 }}>No excluded apps.</p>
           ) : (

@@ -10,6 +10,7 @@ export const queryKeys = {
   blog: (date: string) => ['blog', date] as const,
   settings: () => ['settings'] as const,
   exclusions: () => ['settings', 'exclusions'] as const,
+  seenApps: () => ['settings', 'seen-apps'] as const,
   instructions: () => ['instructions'] as const,
   plugins: () => ['plugins'] as const,
   pluginRules: (pluginId: number | null) => ['plugin-rules', pluginId ?? 0] as const,

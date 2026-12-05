@@ -1,8 +1,9 @@
 // What the menu-bar icon shows and offers, as plain data (no Electron imports, so it's
 // unit-testable). tray.ts turns this into the real Tray and menu.
 
-/** null: the background service isn't answering. */
-export type CaptureState = { paused: boolean; resumeAt: Date | null } | null
+/** null: the background service isn't answering. locked: screenshot encryption is on
+ *  but its password isn't loaded, so nothing is being captured. */
+export type CaptureState = { paused: boolean; resumeAt: Date | null; locked?: boolean } | null
 
 export type TrayAction = 'pause' | 'pause-hour' | 'resume' | 'open' | 'quit'
 
@@ -15,13 +16,16 @@ const time = (d: Date) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2
 
 export function trayTooltip(state: CaptureState): string {
   if (!state) return '2brn: background service not running'
+  if (state.locked) return '2brn: stopped, screenshot password needed'
   return state.paused ? '2brn: paused' : '2brn: recording your screen'
 }
 
 export function trayItems(state: CaptureState): TrayItem[] {
   const controls: TrayItem[] = !state
     ? [{ kind: 'label', label: 'Background service not running' }]
-    : state.paused
+    : state.locked
+      ? [{ kind: 'label', label: 'Stopped: enter your screenshot password in Settings' }]
+      : state.paused
       ? [
           { kind: 'label', label: state.resumeAt ? `Paused until ${time(state.resumeAt)}` : 'Paused' },
           { kind: 'separator' },

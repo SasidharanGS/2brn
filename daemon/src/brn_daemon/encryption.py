@@ -214,6 +214,12 @@ def is_initialised() -> bool:
     return load_encryption_state() is not None
 
 
+def is_locked(key: bytes | None) -> bool:
+    """Encryption is on but its key isn't loaded (no or wrong password in the keychain).
+    Capture stops until the password is entered: it never falls back to plaintext."""
+    return key is None and is_initialised()
+
+
 # ── Bulk file operations ─────────────────────────────────────────────────────
 
 def _iter_screenshots(suffix: str) -> list[Path]:

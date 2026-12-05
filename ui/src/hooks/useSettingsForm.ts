@@ -63,6 +63,7 @@ export function useSettingsForm() {
   const [encNewPwd, setEncNewPwd]   = useState('')
   const [encNewPwdConfirm, setEncNewPwdConfirm] = useState('')
   const [encDisablePwd, setEncDisablePwd] = useState('')
+  const [encUnlockPwd, setEncUnlockPwd] = useState('')
   const [encMode, setEncMode]       = useState<EncryptionMode>('idle')
 
   const { data: settings }     = useQuery({ queryKey: queryKeys.settings(),   queryFn: api.getSettings })
@@ -249,6 +250,17 @@ export function useSettingsForm() {
     onError: () => flash('Failed to change password (check old password)'),
   })
 
+  const unlockEncryption = useMutation({
+    mutationFn: () => api.unlockScreenshotPassword(encUnlockPwd),
+    onSuccess: (r) => {
+      setEncUnlockPwd('')
+      flash(r.message || 'Unlocked. Capture has resumed.')
+      qc.invalidateQueries({ queryKey: queryKeys.settings() })
+      qc.invalidateQueries({ queryKey: queryKeys.status() })
+    },
+    onError: () => flash("That isn't the screenshot password"),
+  })
+
   const disableEncryption = useMutation({
     mutationFn: () => api.disableScreenshotPassword(encDisablePwd, true),
     onSuccess: (r) => {
@@ -281,12 +293,12 @@ export function useSettingsForm() {
     newApp, setNewApp,
     encPwd, setEncPwd, encPwdConfirm, setEncPwdConfirm,
     encOldPwd, setEncOldPwd, encNewPwd, setEncNewPwd,
-    encNewPwdConfirm, setEncNewPwdConfirm, encDisablePwd, setEncDisablePwd,
+    encNewPwdConfirm, setEncNewPwdConfirm, encDisablePwd, setEncDisablePwd, encUnlockPwd, setEncUnlockPwd,
     encMode, setEncMode,
     lan, toggleLan,
     saveProviders, togglePause, saveTuning,
     runBackfill, runResync, addExclusion, removeExclusion,
-    enableEncryption, changeEncryption, disableEncryption,
+    enableEncryption, changeEncryption, disableEncryption, unlockEncryption,
     submitEnableEncryption, submitChangeEncryption,
   }
 }

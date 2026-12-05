@@ -15,7 +15,7 @@ from dataclasses import dataclass
 T_ID, T_INT, T_RECTANGLE, T_FRACTION, T_OBJECT, T_CHOICE = 3, 4, 10, 11, 15, 19
 OBJ_FORMAT, OBJ_PARAM_BUFFERS, OBJ_PARAM_META = 0x40003, 0x40004, 0x40005
 PARAM_ENUM_FORMAT, PARAM_FORMAT, PARAM_BUFFERS, PARAM_META = 3, 4, 5, 6
-CHOICE_RANGE, CHOICE_ENUM = 1, 3
+CHOICE_RANGE, CHOICE_ENUM, CHOICE_FLAGS = 1, 3, 4
 
 FORMAT_MEDIA_TYPE, FORMAT_MEDIA_SUBTYPE = 1, 2
 FORMAT_VIDEO_FORMAT, FORMAT_VIDEO_SIZE, FORMAT_VIDEO_MAX_FRAMERATE = 0x20001, 0x20003, 0x20005
@@ -84,9 +84,11 @@ def enum_format_pod() -> bytes:
 
 
 def buffers_pod() -> bytes:
-    """Shared-memory buffers only: we never ask for (or can read) DMA-BUF."""
+    """Shared-memory buffers only: we never ask for (or can read) DMA-BUF. A Flags choice,
+    so it intersects with whatever set of data types the producer offers (a plain Int
+    would have to match it exactly)."""
     return pod_object(OBJ_PARAM_BUFFERS, PARAM_BUFFERS, [
-        (BUFFERS_DATATYPE, pod_int((1 << DATA_MEMFD) | (1 << DATA_MEMPTR))),
+        (BUFFERS_DATATYPE, pod_choice(CHOICE_FLAGS, T_INT, "i", (1 << DATA_MEMFD) | (1 << DATA_MEMPTR))),
     ])
 
 

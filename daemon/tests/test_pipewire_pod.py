@@ -47,7 +47,9 @@ def test_parse_rejects_what_is_not_a_complete_video_format(data):
 
 def test_stream_params_ask_for_shared_memory_and_header_and_crop_meta():
     buffers, header, crop = pod.stream_params_pods()
-    assert struct.pack("<i", (1 << pod.DATA_MEMFD) | (1 << pod.DATA_MEMPTR)) in buffers
+    # dataType is a Flags choice of MemFd | MemPtr, so it intersects with any producer set.
+    assert struct.pack("<IIII", pod.CHOICE_FLAGS, 0, 4, pod.T_INT) + \
+        struct.pack("<i", (1 << pod.DATA_MEMFD) | (1 << pod.DATA_MEMPTR)) in buffers
     assert struct.unpack_from("<II", header, 8) == (pod.OBJ_PARAM_META, pod.PARAM_META)
     assert struct.pack("<I", pod.META_VIDEO_CROP) in crop
 

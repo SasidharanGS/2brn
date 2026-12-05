@@ -313,7 +313,8 @@ def test_padded_rows_and_a_crop_region(captures):
     name = f"brn-test-padded-{os.getpid()}"
     w, h, (cx, cy, cw, ch) = 1001, 601, (13, 7, 640, 480)
     proc = subprocess.Popen([sys.executable, "-m", "tests.pipewire_producer", name,
-                             str(w), str(h), "52", f"{cx},{cy},{cw},{ch}"])
+                             str(w), str(h), "52", f"{cx},{cy},{cw},{ch}"],
+                            stderr=subprocess.PIPE, text=True)
     try:
         node = _find_node(name)
         cap = captures([node], interval=0.2)
@@ -324,7 +325,7 @@ def test_padded_rows_and_a_crop_region(captures):
         assert rgb == full[cy:cy + ch, cx:cx + cw].tobytes()
     finally:
         proc.kill()
-        proc.wait(10)
+        print("producer:", proc.communicate(timeout=10)[1])
 
 
 @needs_pipewire

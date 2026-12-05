@@ -1,6 +1,6 @@
 // Smoke-test a packaged 2brn app: launch it, check it starts its bundled daemon,
 // force-quit it and launch it again (the new launch must take over the daemon the
-// crashed one left behind), quit it, and check nothing was left running (or, on
+// crashed one left behind; on Windows the daemon stops with the app), quit it, and check nothing was left running (or, on
 // macOS, written into the signed bundle). Catches packaging bugs unit tests can't
 // (a daemon that won't start, a missing dependency, a broken signature, Quit not
 // stopping capture).
@@ -137,19 +137,28 @@ try {
   console.log('✓ daemon wrote its data to BRN_HOME')
   if (!first.managed_by_app) fail("the daemon doesn't report that the app started it")
 
-  // 2. A crash: the app goes, its daemon stays behind, still capturing.
+  // 2. A crash: the app goes. On macOS and Linux its daemon stays behind, still
+  // capturing. On Windows, Node starts child processes in a job object that ends
+  // them when the app dies, so the daemon must stop with it.
   forceQuit(app)
   if (!await waitUntil(() => app.exited, 15_000)) fail("the force-quit app didn't exit")
-  if (!await status()) fail("the daemon didn't outlive the force-quit app, so there's nothing to test")
-  console.log('✓ after a force-quit, its daemon is still running')
+  if (platform === 'win32') {
+    if (!await waitUntil(async () => !await status(), 15_000)) fail('the daemon outlived the force-quit app')
+    console.log('✓ after a force-quit, its daemon stopped too')
+    app = launch()
+    await waitForDaemon(app)
+  } else {
+    if (!await status()) fail("the daemon didn't outlive the force-quit app, so there's nothing to test")
+    console.log('✓ after a force-quit, its daemon is still running')
 
-  // 3. The next launch must replace that daemon with its own (so that Quit stops it).
-  app = launch()
-  if (!await waitUntil(async () => !await status(), 60_000)) {
-    fail("the relaunched app didn't replace the daemon left behind by the crashed launch")
+    // 3. The next launch must replace that daemon with its own (so that Quit stops it).
+    app = launch()
+    if (!await waitUntil(async () => !await status(), 60_000)) {
+      fail("the relaunched app didn't replace the daemon left behind by the crashed launch")
+    }
+    await waitForDaemon(app)
+    console.log('✓ the relaunched app replaced it with its own daemon')
   }
-  await waitForDaemon(app)
-  console.log('✓ the relaunched app replaced it with its own daemon')
 } finally {
   if (!app.exited) quit(app)
 }

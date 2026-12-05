@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../api/client'
 import { queryKeys } from '../../api/queryKeys'
 import type { SettingsUpdateRequest } from '../../api/types'
@@ -7,6 +7,7 @@ import { useSettingsForm } from '../../hooks/useSettingsForm'
 import { Button, Field, Heading, Input, Notice } from '../../ui-kit'
 import { OPENAI_CHAT_MODEL, OPENAI_EMBED_MODEL, OPENAI_KEYS_URL, OPENAI_URL, hostOf, isLocalUrl } from '../../lib/setup'
 import ProviderFields from '../shared/ProviderFields'
+import NoSecretStoreNotice from '../shared/NoSecretStoreNotice'
 import CloudNotice from './CloudNotice'
 import LocalAiPanel from './LocalAiPanel'
 
@@ -73,15 +74,18 @@ export default function AiProviderStep({ onSaved }: { onSaved: () => void }) {
 function OpenAiPanel({ saving, onSave }: { saving: boolean; onSave: (body: SettingsUpdateRequest) => void }) {
   const [key, setKey] = useState('')
   const [confirming, setConfirming] = useState(false)
+  const { data: settings } = useQuery({ queryKey: queryKeys.settings(), queryFn: api.getSettings })
+  const noSecretStore = settings?.secret_store_available === false
   const provider = (model: string) => ({ type: 'openai', base_url: OPENAI_URL, model, api_key: key.trim() })
 
   return (
     <>
+      {noSecretStore && <NoSecretStoreNotice />}
       <Field
         label="OpenAI API key"
         hint={<>Create one at <a className="k-link" href={OPENAI_KEYS_URL} target="_blank" rel="noreferrer">platform.openai.com/api-keys</a>. It’s stored in your Mac’s keychain, never in a file.</>}
       >
-        <Input type="password" value={key} onChange={e => { setKey(e.target.value); setConfirming(false) }} placeholder="sk-…" autoComplete="off" />
+        <Input type="password" disabled={noSecretStore} value={key} onChange={e => { setKey(e.target.value); setConfirming(false) }} placeholder="sk-…" autoComplete="off" />
       </Field>
       <Notice>
         This costs money: OpenAI bills your account for what 2brn uses. 2brn will use{' '}
@@ -93,7 +97,7 @@ function OpenAiPanel({ saving, onSave }: { saving: boolean; onSave: (body: Setti
           onConfirm={() => onSave({ chat_provider: provider(OPENAI_CHAT_MODEL), embed_provider: provider(OPENAI_EMBED_MODEL) })}
         />
       ) : (
-        <div><Button variant="primary" disabled={!key.trim()} onClick={() => setConfirming(true)}>Continue</Button></div>
+        <div><Button variant="primary" disabled={noSecretStore || !key.trim()} onClick={() => setConfirming(true)}>Continue</Button></div>
       )}
     </>
   )
@@ -113,7 +117,8 @@ function AdvancedPanel({ onSaved }: { onSaved: () => void }) {
   return (
     <>
       <ProviderFields form={s.form} setField={(k, v) => { s.setField(k, v); setConfirming(false) }}
-        hasChatKey={s.settings.has_chat_key} hasEmbedKey={s.settings.has_embed_key}>
+        hasChatKey={s.settings.has_chat_key} hasEmbedKey={s.settings.has_embed_key}
+        secretStore={s.settings.secret_store_available}>
         {!confirming && (
           <div>
             <Button variant="primary" disabled={s.saveProviders.isPending}

@@ -33,7 +33,11 @@ export function installSetup(stopDaemon: () => Promise<void>): void {
   ipcMain.handle('get-screen-access', () =>
     process.platform === 'darwin' ? systemPreferences.getMediaAccessStatus('screen') : null)
 
-  ipcMain.handle('open-screen-settings', () => shell.openExternal(SCREEN_RECORDING_PANE))
+  // The pane address only means something on macOS; elsewhere there's nothing to open
+  // (the wizard skips this step there, so this is just a guard).
+  ipcMain.handle('open-screen-settings', async () => {
+    if (process.platform === 'darwin') await shell.openExternal(SCREEN_RECORDING_PANE)
+  })
 
   // macOS applies a new Screen Recording grant only to processes started after it.
   ipcMain.handle('relaunch-app', async () => {

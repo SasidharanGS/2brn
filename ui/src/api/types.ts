@@ -27,6 +27,9 @@ export interface ActivityRecord {
   productivity_state: string | null
   productivity_confidence: number | null
   category_overridden_by_user: boolean
+  /** From the activity's capture; labels the row when the summary is empty. */
+  app_name: string | null
+  window_title: string | null
 }
 
 export interface JournalEntry {
@@ -154,6 +157,7 @@ export interface AppSettings {
   embed_provider: ProviderConfig
   has_chat_key: boolean
   has_embed_key: boolean
+  secret_store_available: boolean
   capture_interval_seconds: number
   change_cooldown_seconds: number
   max_idle_tick_seconds: number

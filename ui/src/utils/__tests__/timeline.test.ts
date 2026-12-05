@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupActivitiesByHour } from '../timeline'
+import { activityTitle, groupActivitiesByHour } from '../timeline'
 import type { ActivityRecord } from '../../api/types'
 
 // Local-time ISO strings (no TZ suffix) so getHours() is stable across runners.
@@ -15,6 +15,8 @@ function act(id: number, started_at: string): ActivityRecord {
     productivity_state: null,
     productivity_confidence: null,
     category_overridden_by_user: false,
+    app_name: null,
+    window_title: null,
   }
 }
 
@@ -36,5 +38,19 @@ describe('groupActivitiesByHour', () => {
     expect(g.activeHours).toEqual([])
     expect(g.railHours).toEqual([])
     expect(g.byHour.size).toBe(0)
+  })
+})
+
+describe('activityTitle', () => {
+  it('uses the summary when there is one', () => {
+    expect(activityTitle({ summary: 'Wrote the report', app_name: 'Word', window_title: 'r.docx' })).toBe('Wrote the report')
+  })
+
+  it.each([null, '', '   '])('falls back to app and window title for summary %j', summary => {
+    expect(activityTitle({ summary, app_name: 'VSCodium', window_title: 'main.py' })).toBe('VSCodium · main.py')
+  })
+
+  it('is never blank, even without capture metadata', () => {
+    expect(activityTitle({ summary: '', app_name: null, window_title: '' })).toBe('Unknown app')
   })
 })

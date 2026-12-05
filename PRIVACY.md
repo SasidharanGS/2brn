@@ -23,6 +23,13 @@ Everything lives on your computer:
 | The app's own preferences (theme) | `~/Library/Application Support/2brn/` |
 | **Secrets**: AI provider API keys, the screenshot password, plugin secrets | the **macOS Keychain**, never in a file |
 
+Only your user account can open `~/.2brn/`. On macOS and Linux 2brn sets the folder to
+`0700` (owner only) every time it starts, which also fixes a folder made with looser
+permissions. Windows has no such setting: the folder sits in your user profile
+(`C:\Users\<you>\.2brn`), which Windows already limits to you, the system and
+administrators. If you point `BRN_HOME` somewhere else on Windows, that folder keeps
+whatever access its location gives it.
+
 Captures older than the retention period (12 months by default; shown in Settings →
 Storage) are deleted automatically, along with their screenshots. Chat conversations
 are kept only while the app is open; they aren't saved to disk.

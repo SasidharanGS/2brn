@@ -103,3 +103,26 @@ async def test_upsert_generated_content_skips_user_edited(tmp_home, db):
         cur = await conn.execute("SELECT content FROM journals WHERE date = '2026-05-28'")
         row = await cur.fetchone()
     assert row[0] == "user text", "User-edited content must not be overwritten"
+
+
+def test_condense_drops_heartbeat_repeats_even_when_monitors_interleave():
+    from brn_daemon.content_generator import condense_summaries
+    day = ["Editing report", "Editing report", "Reading mail", "Editing report",
+           "Reading mail", "Editing report", "Lunch break", "Editing report"]
+    # Each repeat is within the last few summaries kept, so it adds nothing.
+    assert condense_summaries(day) == ["Editing report", "Reading mail", "Lunch break"]
+
+
+def test_condense_keeps_a_task_you_come_back_to_much_later():
+    from brn_daemon.content_generator import condense_summaries
+    day = ["Planning"] + [f"Task {i}" for i in range(6)] + ["Planning"]
+    assert condense_summaries(day) == day
+
+
+def test_condense_caps_a_busy_day_by_sampling_evenly_in_order():
+    from brn_daemon.content_generator import MAX_SUMMARIES, condense_summaries
+    day = [f"Activity {i}" for i in range(1000)]
+    kept = condense_summaries(day)
+    assert len(kept) == MAX_SUMMARIES
+    assert kept[0] == "Activity 0" and kept[-1].startswith("Activity 99")
+    assert kept == sorted(kept, key=lambda s: int(s.split()[1]))  # still in order

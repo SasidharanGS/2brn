@@ -24,6 +24,22 @@ def get_brn_home() -> Path:
         return Path(override)
     return Path.home() / ".2brn"
 
+
+def ensure_brn_home() -> Path:
+    """Create the data folder if needed, readable only by its owner.
+
+    On macOS and Linux the folder is set to 0700 every time, which also tightens a
+    folder made earlier with default permissions. Windows has no mode bits: the
+    default folder sits in the user's profile (``%USERPROFILE%\\.2brn``) and inherits
+    its access list, which already limits it to that user, SYSTEM and administrators.
+    """
+    home = get_brn_home()
+    home.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if os.name != "nt":
+        home.chmod(0o700)
+    return home
+
+
 def get_db_path() -> Path:
     return get_brn_home() / "2brn.db"
 
@@ -44,8 +60,7 @@ async def get_conn(path: str | Path | None = None):
 
 
 async def init_db() -> None:
-    home = get_brn_home()
-    home.mkdir(parents=True, exist_ok=True)
+    home = ensure_brn_home()
     (home / "screenshots").mkdir(exist_ok=True)
 
     async with aiosqlite.connect(get_db_path()) as conn:

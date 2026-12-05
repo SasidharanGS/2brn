@@ -3,7 +3,8 @@
 A release is a version of the app that people can download from the repo's
 [Releases page](https://github.com/SasidharanGS/2brn/releases). Pushing a **version
 tag** starts the [`Release` workflow](../.github/workflows/release.yml). It builds the
-macOS DMGs and creates a **draft** release. Nothing is public until you publish the draft.
+installers for macOS, Windows and Linux, each on its own OS, and creates one **draft**
+release with all of them. Nothing is public until you publish the draft.
 
 ## Versions
 
@@ -40,15 +41,19 @@ The workflow stops with an error if they don't match.
 
 4. **Watch the build** under the repo's **Actions** tab → *Release* (or run
    `gh run watch`). It takes several minutes. Before drafting anything, the workflow
-   launches the built app on the clean runner and checks that it starts its bundled
-   daemon, quits cleanly and keeps a valid signature (`ui/scripts/smoke-test.mjs`).
-   A broken build stops there.
+   launches each built app on a clean runner of its OS and checks that it starts its
+   bundled daemon and quits cleanly, leaving nothing running. On macOS it also checks
+   the signature is still valid (`ui/scripts/smoke-test.mjs`). If any platform's build
+   fails, no release is drafted.
 5. **Review the draft** under **Releases**. It contains:
-   - `2brn-<version>-arm64.dmg` (Apple Silicon; there's no Intel build, see #212)
+   - `2brn-<version>-arm64.dmg`: macOS, Apple Silicon only (no Intel build, see #212)
+   - `2brn-<version>-x64-setup.exe`: Windows installer
+   - `2brn-<version>-x86_64.AppImage`: Linux
    - install instructions from [`.github/release-notes.md`](../.github/release-notes.md)
    - an auto-generated list of the PRs merged since the last release
 
-   Download a DMG and check that it installs and opens. Edit the notes if needed.
+   Download the installer for a machine you have, and check that it installs and opens.
+   Edit the notes if needed.
 6. **Publish** the draft. It's now public and marked *Latest*.
 
 ## Testing a build first (pre-releases)
@@ -99,7 +104,7 @@ If anything is missing, fix the migration with a PR before tagging.
   the tag on the new commit (`git push origin :refs/tags/v0.2.0`, then tag again).
 - **Build failed**: fix it with a PR. Then delete the tag and any draft
   (`gh release delete v0.2.0 --yes --cleanup-tag`) and tag again.
-- **Never re-use a version that was published.** People may already have that DMG.
+- **Never re-use a version that was published.** People may already have that installer.
   Release a new PATCH version instead.
 
 ## Signing
@@ -108,3 +113,7 @@ The app is **ad-hoc signed** but not notarized by Apple (no Apple Developer ID y
 #187). The first time someone opens a downloaded copy, macOS asks them to approve it
 (System Settings → Privacy & Security → **Open Anyway**). The release notes explain
 this step.
+
+The Windows installer isn't code-signed either, so SmartScreen warns on first run
+(**More info → Run anyway**). Linux AppImages aren't signed; none of the common
+desktops ask for it.

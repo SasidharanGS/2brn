@@ -44,15 +44,21 @@ MIN_TICK_SECONDS = 1.0
 MAX_IDLE_TICK_SECONDS = 16.0
 
 # Window-title marker each major browser puts on its private windows, keyed by
-# the app name macOS reports. Matching needs both, so a non-browser window
+# the app name capture.py reports. Matching needs both, so a non-browser window
 # titled "Private notes" is still captured. Chrome and Brave only mark their
-# empty private tab, since macOS window titles there are just the page title.
+# empty private tab, since their window titles there are just the page title.
 PRIVATE_WINDOW_MARKERS = {
+    # macOS app names; also the exe descriptions Windows reports for these browsers.
     "Safari": "Private Browsing",
     "Firefox": "Private Browsing",
     "Google Chrome": "New Incognito Tab",
     "Brave Browser": "New Private Tab",
     "Microsoft Edge": "InPrivate",
+    # Linux (X11) WM_CLASS class names.
+    "firefox": "Private Browsing",
+    "Google-chrome": "New Incognito Tab",
+    "Brave-browser": "New Private Tab",
+    "Microsoft-edge": "InPrivate",
 }
 
 

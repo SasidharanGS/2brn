@@ -5,6 +5,7 @@ import {
   useRuleActions, useRuleEditor, useRuleExecutions,
 } from '../hooks/usePlugins'
 import { Switch, Button, QuietButton, Badge, Field, Input, EmptyState, SectionLabel, Icon } from '../ui-kit'
+import NoSecretStoreNotice from '../components/shared/NoSecretStoreNotice'
 
 // Unified Plugins — one master-detail component for both skins. All state lives
 // in the usePlugins hooks; the tree is token-driven (status colours come from
@@ -74,7 +75,7 @@ function PluginListItem({ plugin, active, onSelect }: { plugin: Plugin; active: 
 }
 
 function NewPluginForm({ onCancel, onCreated }: { onCancel: () => void; onCreated: (p: Plugin) => void }) {
-  const { name, setName, command, setCommand, argsText, setArgsText, envText, setEnvText, error, saving, handleSave } = useNewPluginForm(onCreated)
+  const { name, setName, command, setCommand, argsText, setArgsText, envText, setEnvText, secretStore, error, saving, handleSave } = useNewPluginForm(onCreated)
   return (
     <div style={{ padding: 'var(--k-space-lg)' }}>
       <div style={{ maxWidth: 640, display: 'flex', flexDirection: 'column', gap: 'var(--k-space-md)' }}>
@@ -92,8 +93,10 @@ function NewPluginForm({ onCancel, onCreated }: { onCancel: () => void; onCreate
           <textarea className="k-input" value={argsText} onChange={e => setArgsText(e.target.value)} rows={3} placeholder="/Users/me/tools/joplin-mcp-server/dist/index.js" style={monoArea} />
         </Field>
         <Field label="Environment variables (KEY=value, one per line)" hint="Values are stored in the OS keychain. Only the key names persist in 2brn's database.">
-          <textarea className="k-input" value={envText} onChange={e => setEnvText(e.target.value)} rows={3} placeholder={'JOPLIN_TOKEN=...\nJOPLIN_PORT=41184'} style={monoArea} />
+          <textarea className="k-input" value={envText} onChange={e => setEnvText(e.target.value)} rows={3} placeholder={'JOPLIN_TOKEN=...\nJOPLIN_PORT=41184'} style={monoArea}
+            disabled={!secretStore} aria-label="Environment variables" />
         </Field>
+        {!secretStore && <NoSecretStoreNotice />}
         {error && <div style={{ fontSize: 'var(--k-text-sm)', color: 'var(--k-danger)' }}>{error}</div>}
         <div style={{ display: 'flex', gap: 'var(--k-space-sm)', justifyContent: 'flex-end' }}>
           <Button onClick={onCancel}>Cancel</Button>

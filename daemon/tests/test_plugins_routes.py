@@ -109,3 +109,51 @@ async def test_update_plugin_deletes_removed_env_keys(client, tmp_home, db):
         })
     assert resp.status_code == 200
     mock_delete.assert_called_once_with("env-test-plugin", "KEY_B")
+
+
+# ── No secret store (issue #306) ──────────────────────────────────────────────
+
+
+@pytest.fixture
+def no_secret_store():
+    """A desktop with no secret store: keyring falls back to its fail backend."""
+    import keyring
+    from keyring.backends import fail
+    keyring.set_keyring(fail.Keyring())  # the autouse memory_keyring fixture restores it
+
+
+async def _plugin_count(client) -> int:
+    return len((await client.get("/plugins")).json())
+
+
+async def test_create_plugin_with_secrets_refused_without_secret_store(client, no_secret_store):
+    from brn_daemon.config import NO_SECRET_STORE_MESSAGE
+
+    resp = await client.post("/plugins", json={
+        "name": "needs-a-key", "command": "echo", "args": [], "env": {"API_KEY": "sk-secret"},
+    })
+
+    assert resp.status_code == 503
+    assert resp.json()["detail"] == NO_SECRET_STORE_MESSAGE
+    assert await _plugin_count(client) == 0, "nothing saved when the secret can't be"
+
+
+async def test_create_plugin_without_secrets_works_without_secret_store(client, no_secret_store):
+    resp = await client.post("/plugins", json={
+        "name": "no-key", "command": "echo", "args": [], "env": {"EMPTY": ""},
+    })
+    assert resp.status_code == 201
+
+
+async def test_update_plugin_with_secrets_refused_without_secret_store(client):
+    import keyring
+    from keyring.backends import fail
+
+    resp = await client.post("/plugins", json={"name": "p", "command": "echo", "args": [], "env": {}})
+    plugin_id = resp.json()["id"]
+    keyring.set_keyring(fail.Keyring())
+
+    resp = await client.put(f"/plugins/{plugin_id}", json={"command": "other", "env": {"API_KEY": "sk"}})
+
+    assert resp.status_code == 503
+    assert (await client.get("/plugins")).json()[0]["command"] == "echo", "update not applied"

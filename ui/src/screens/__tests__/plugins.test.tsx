@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { KitProvider } from '../../ui-kit'
 import type { Skin } from '../../theme/ThemeContext'
@@ -10,6 +10,7 @@ vi.mock('../../api/client', () => ({
     listPlugins: vi.fn(),
     listPluginRules: vi.fn().mockResolvedValue([]),
     listPluginTools: vi.fn().mockResolvedValue([]),
+    getSettings: vi.fn().mockResolvedValue({ secret_store_available: true }),
   },
 }))
 
@@ -46,5 +47,23 @@ describe('Plugins (unified screen)', () => {
     expect(screen.getByText('healthy')).toBeInTheDocument()
     expect(screen.getByText('Rules')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /new rule/i })).toBeInTheDocument()
+  })
+
+  it.each([
+    [true, false],
+    [false, true],
+  ])('new plugin form with secret store %s: env field disabled %s', async (available, disabled) => {
+    ;(api.listPlugins as Mock).mockResolvedValue([])
+    ;(api.getSettings as Mock).mockResolvedValue({ secret_store_available: available })
+    renderPlugins('modern')
+    fireEvent.click(await screen.findByRole('button', { name: /^add$/i }))
+    const env = await screen.findByRole('textbox', { name: /environment variables/i })
+    if (disabled) {
+      expect(await screen.findByText(/no secret store is running/i)).toBeInTheDocument()
+      expect(env).toBeDisabled()
+    } else {
+      expect(env).toBeEnabled()
+      expect(screen.queryByText(/no secret store is running/i)).not.toBeInTheDocument()
+    }
   })
 })

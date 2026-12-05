@@ -50,7 +50,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
-from brn_daemon.db import get_brn_home
+from brn_daemon.db import ensure_brn_home, get_brn_home
 
 logger = logging.getLogger(__name__)
 
@@ -99,7 +99,7 @@ def load_encryption_state() -> EncryptionState | None:
 
 def save_encryption_state(state: EncryptionState) -> None:
     """Write encryption.json atomically: a crash mid-write never leaves a half-written key."""
-    get_brn_home().mkdir(parents=True, exist_ok=True)
+    ensure_brn_home()
     data: dict[str, object] = {
         "version": state.version,
         "salt": base64.b64encode(state.salt).decode("ascii"),

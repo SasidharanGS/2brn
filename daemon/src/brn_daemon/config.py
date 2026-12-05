@@ -5,7 +5,7 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from brn_daemon.db import get_brn_home
+from brn_daemon.db import ensure_brn_home, get_brn_home
 
 try:
     import keyring
@@ -204,7 +204,7 @@ def save_config(cfg: Config) -> None:
         },
     }
     path = _config_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
+    ensure_brn_home()
     with tempfile.NamedTemporaryFile(
         mode="w", dir=path.parent, suffix=".tmp", delete=False, encoding="utf-8"
     ) as f:

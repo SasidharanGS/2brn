@@ -2,7 +2,7 @@
 // one click, so a screen recorder is never running out of sight.
 import { app, Menu, nativeImage, Tray, type MenuItemConstructorOptions } from 'electron'
 import * as http from 'http'
-import * as path from 'path'
+import { drawGlyph } from './trayIcon'
 import { trayItems, trayTooltip, type CaptureState, type TrayAction } from './trayMenu'
 
 interface TrayDeps {
@@ -40,11 +40,19 @@ function call(d: TrayDeps, method: 'GET' | 'POST', urlPath: string): Promise<str
 }
 
 function icon(paused: boolean) {
-  const file = paused ? 'trayPausedTemplate.png' : 'trayRecordingTemplate.png'
-  // Template images are drawn in black and recoloured by macOS for light/dark menu
-  // bars; the @2x file next to it is picked up automatically.
-  const image = nativeImage.createFromPath(path.join(app.getAppPath(), 'electron', 'assets', file))
-  image.setTemplateImage(true)
+  const glyph = paused ? 'paused' : 'recording'
+  // macOS recolours a black template image for light and dark menu bars. Other
+  // taskbars don't, so there it's white with a dark outline (see trayIcon.ts).
+  const mac = process.platform === 'darwin'
+  const image = nativeImage.createEmpty()
+  for (const scaleFactor of [1, 2]) {
+    const size = 16 * scaleFactor
+    image.addRepresentation({
+      scaleFactor, width: size, height: size,
+      buffer: drawGlyph(glyph, size, mac ? 'template' : 'outlined'),
+    })
+  }
+  if (mac) image.setTemplateImage(true)
   return image
 }
 

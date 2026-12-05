@@ -6,7 +6,7 @@ import aiosqlite
 import httpx
 import litellm
 import openai
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 
 from brn_daemon.config import (
@@ -130,13 +130,17 @@ class ExclusionRequest(BaseModel):
 
 
 @router.get("/settings", response_model=SettingsResponse)
-async def get_settings():
+async def get_settings(request: Request):
     cfg = await asyncio.get_event_loop().run_in_executor(None, load_config)
     cp = cfg.chat_provider
     ep = cfg.embed_provider
+    # Extra headers can carry a provider's credentials: the desktop only, never a phone.
+    from_phone = getattr(request.state, "device_id", None) is not None
     return SettingsResponse(
-        chat_provider=ProviderConfigOut(type=cp.type, base_url=cp.base_url, model=cp.model, extra_headers=cp.extra_headers),
-        embed_provider=ProviderConfigOut(type=ep.type, base_url=ep.base_url, model=ep.model, extra_headers=ep.extra_headers),
+        chat_provider=ProviderConfigOut(type=cp.type, base_url=cp.base_url, model=cp.model,
+                                        extra_headers={} if from_phone else cp.extra_headers),
+        embed_provider=ProviderConfigOut(type=ep.type, base_url=ep.base_url, model=ep.model,
+                                         extra_headers={} if from_phone else ep.extra_headers),
         has_chat_key=bool(get_chat_api_key()),
         has_embed_key=bool(get_embed_api_key()),
         capture_interval_seconds=cfg.capture_interval_seconds,

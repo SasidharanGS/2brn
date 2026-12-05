@@ -40,8 +40,10 @@ The following are especially relevant to 2brn's threat model:
   loopback** (it's how the desktop UI authenticates). Opting into `lan_access`
   binds `0.0.0.0:7842` for the mobile companion; LAN callers must present an
   individually revocable **per-device token** (stored only as a SHA-256 hash),
-  never the master token. Device-management endpoints (`/devices`) are loopback
-  + master only. Transport is plain HTTP on the LAN (TLS is future work).
+  never the master token. A device token reaches only the routes the phone app
+  uses (`DEVICE_ROUTES` in `daemon/src/brn_daemon/auth.py`); every other endpoint
+  is loopback + master only. The daemon refuses to bind the LAN without a token.
+  Transport is plain HTTP on the LAN (TLS is future work).
 - **The plugin system** — plugins are local MCP servers launched as subprocesses
   over stdio. Reports about sandboxing, argument injection, or secret leakage are
   welcome.

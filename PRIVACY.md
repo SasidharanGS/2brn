@@ -73,8 +73,11 @@ readable text (videos, images) are described from the app name and window title 
 These are all off until you turn them on.
 
 - **Phone access (Settings → Network)**: 2brn listens on your local network so a
-  paired phone can send notes to your desktop and read your journal and insights. Each
-  phone gets its own token, which you can revoke on the Devices screen. Without it, 2brn
+  paired phone can send notes to your desktop, see your timeline and captures, read and
+  edit your journal, blog and instructions, ask chat questions, and pause capture.
+  Nothing else: a phone can't change settings or plugins, see logs or screenshots,
+  manage devices, or export or delete your data. Each phone gets its own token, which
+  you can revoke on the Devices screen. Without phone access, 2brn
   only accepts connections from your own computer, and even then every request needs a
   secret token kept in your 2brn folder.
 - **Plugins**: local programs you add, which can send your journals or other content to

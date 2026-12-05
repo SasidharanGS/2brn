@@ -18,6 +18,29 @@ mac:
   # own ad-hoc signature in the afterPack hook below instead.
   identity: null
 
+# Windows: a per-user NSIS installer (no admin rights needed). Not code-signed, so
+# Windows SmartScreen asks the user to confirm once ("More info" → "Run anyway").
+win:
+  icon: build/icon.png
+  target:
+    - target: nsis
+      arch: [x64]
+
+nsis:
+  artifactName: "${productName}-${version}-${arch}-setup.${ext}"
+
+# Linux: an AppImage, a single file that runs on most distributions.
+linux:
+  icon: build/icon.png
+  executableName: 2brn
+  category: Utility
+  target:
+    - target: AppImage
+      arch: [x64]
+
+appImage:
+  artifactName: "${productName}-${version}-${arch}.${ext}"
+
 # Ad-hoc sign the packed .app (before the DMG is made) and fail the build if the
 # signature doesn't verify.
 afterPack: scripts/adhoc-sign.cjs

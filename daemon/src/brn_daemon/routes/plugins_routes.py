@@ -19,7 +19,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
 from brn_daemon.config import (
+    NO_SECRET_STORE_MESSAGE,
     delete_plugin_env_value,
+    secret_store_available,
     set_plugin_env_value,
 )
 from brn_daemon.context import AppContext, get_context
@@ -258,8 +260,16 @@ async def list_plugins():
     return [_row_to_plugin(r) for r in rows]
 
 
+def _require_secret_store_for(env: dict[str, str] | None) -> None:
+    """Refuse a plugin's env values when the OS has nowhere safe to keep them,
+    before anything is written, so the plugin isn't saved without its secrets."""
+    if env and any(env.values()) and not secret_store_available():
+        raise HTTPException(503, NO_SECRET_STORE_MESSAGE)
+
+
 @router.post("/plugins", response_model=PluginOut, status_code=201)
 async def create_plugin(body: PluginCreate):
+    _require_secret_store_for(body.env)
     env_keys = sorted(body.env.keys())
     async with get_conn() as conn:
         conn.row_factory = aiosqlite.Row
@@ -286,6 +296,7 @@ async def create_plugin(body: PluginCreate):
 
 @router.put("/plugins/{plugin_id}", response_model=PluginOut)
 async def update_plugin(plugin_id: int, body: PluginUpdate, orch=Depends(get_orchestrator)):
+    _require_secret_store_for(body.env)
     async with get_conn() as conn:
         conn.row_factory = aiosqlite.Row
         old_row = await _fetch_plugin(conn, plugin_id)

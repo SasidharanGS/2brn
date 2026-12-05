@@ -51,6 +51,9 @@ export function useNewPluginForm(onCreated: (p: Plugin) => void) {
   const [argsText, setArgsText] = useState('')
   const [envText, setEnvText] = useState('')
   const [error, setError] = useState<string | null>(null)
+  // Env values go to the OS keychain; with no secret store they can't be saved.
+  const { data: settings } = useQuery({ queryKey: queryKeys.settings(), queryFn: api.getSettings })
+  const secretStore = settings?.secret_store_available !== false
 
   const createMut = useMutation({
     mutationFn: api.createPlugin,
@@ -77,7 +80,7 @@ export function useNewPluginForm(onCreated: (p: Plugin) => void) {
 
   return {
     name, setName, command, setCommand,
-    argsText, setArgsText, envText, setEnvText,
+    argsText, setArgsText, envText, setEnvText, secretStore,
     error, saving: createMut.isPending, handleSave,
   }
 }

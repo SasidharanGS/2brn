@@ -21,6 +21,11 @@ describe('trayItems', () => {
     expect(trayItems({ paused: true, resumeAt })[0]).toEqual({ kind: 'label', label: `Paused until ${shown}` })
   })
 
+  it('says capture is stopped, with no controls, while the screenshot password is needed', () => {
+    expect(labels(trayItems({ paused: false, resumeAt: null, locked: true })))
+      .toEqual(['Stopped: enter your screenshot password in Settings', '—', 'Open 2brn', 'Quit 2brn'])
+  })
+
   it('offers no capture controls when the background service is down', () => {
     expect(labels(trayItems(null))).toEqual(['Background service not running', '—', 'Open 2brn', 'Quit 2brn'])
   })
@@ -35,6 +40,7 @@ describe('trayTooltip', () => {
   it.each([
     [{ paused: false, resumeAt: null }, '2brn: recording your screen'],
     [{ paused: true, resumeAt: null }, '2brn: paused'],
+    [{ paused: false, resumeAt: null, locked: true }, '2brn: stopped, screenshot password needed'],
     [null, '2brn: background service not running'],
   ])('%o → %s', (state, expected) => {
     expect(trayTooltip(state)).toBe(expected)

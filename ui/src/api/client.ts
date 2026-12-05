@@ -140,6 +140,8 @@ export const api = {
     post<{ ok: boolean; message: string }>('/settings/screenshot-password', { password, encrypt_existing }),
   changeScreenshotPassword: (old_password: string, new_password: string) =>
     put<{ ok: boolean; message: string }>('/settings/screenshot-password', { old_password, new_password }),
+  unlockScreenshotPassword: (password: string) =>
+    post<{ ok: boolean; message: string }>('/settings/screenshot-password/unlock', { password }),
   disableScreenshotPassword: (password: string, decrypt_existing = true) =>
     authedFetch('/settings/screenshot-password', {
       method: 'DELETE',

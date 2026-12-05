@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { SettingRow, Switch } from '../../ui-kit'
 
 // "Launch 2brn at login": a capture app that isn't running captures nothing.
-// The setting lives in the OS (macOS login items); hidden where it isn't
-// available (dev builds return null).
+// The setting lives in the OS (login items on macOS and Windows, an autostart
+// entry on Linux); hidden where it isn't available (dev builds return null).
 export default function LaunchAtLogin() {
   const [enabled, setEnabled] = useState<boolean | null>(null)
   const [saving, setSaving] = useState(false)

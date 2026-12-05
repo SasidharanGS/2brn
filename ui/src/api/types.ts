@@ -1,5 +1,6 @@
 export interface DaemonStatus {
-  status: 'capturing' | 'paused' | 'error'
+  /** locked: screenshot encryption is on but its password isn't loaded, so nothing is captured. */
+  status: 'capturing' | 'paused' | 'locked' | 'error'
   capture_count_today: number
   last_captured_at: string | null
   daemon_version: string
@@ -161,6 +162,7 @@ export interface AppSettings {
   paused: boolean
   blog_mirror_enabled: boolean
   screenshot_encryption_enabled: boolean
+  screenshot_encryption_locked: boolean
   journal_schedule: ScheduleConfig
   blog_schedule: BlogScheduleConfig
   joplin_enabled: boolean

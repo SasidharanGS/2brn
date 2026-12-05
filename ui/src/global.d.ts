@@ -32,6 +32,8 @@ declare global {
       openScreenSettings: () => Promise<void>
       /** Stops the daemon this app started, then relaunches 2brn. */
       relaunchApp: () => Promise<void>
+      /** A Wayland session, where 2brn records through the desktop's screen-sharing prompt. */
+      getWayland: () => Promise<boolean>
       /** GNOME on Wayland: whether 2brn's GNOME extension answers ('active'), is installed
        *  but not loaded until the next login ('installed'), or isn't installed. null elsewhere. */
       getGnomeExtension: () => Promise<'active' | 'installed' | 'missing' | null>

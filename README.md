@@ -317,8 +317,19 @@ and exactly what it sends to your AI provider. The short version:
   from 2brn's own GNOME extension (`ui/gnome-extension`), which the setup wizard
   installs; capture runs only while it answers. On KDE Plasma it comes from a
   short KWin script 2brn loads over D-Bus, and on Sway and Hyprland from their IPC
-  sockets. Other Wayland desktops aren't supported. (Grabbing the screen on
-  Wayland is still to come, so nothing is captured there yet.)
+  sockets. Other Wayland desktops aren't supported.
+- On Wayland the screen is read through the desktop's screen-sharing prompt
+  (the [ScreenCast portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.ScreenCast.html)),
+  since `mss` gets black frames there. 2brn asks for every monitor once and keeps
+  the restore token in `~/.2brn/screencast_restore_token` (mode 0600), so later
+  starts don't ask again as long as "Remember" / "Allow restore" stays ticked.
+  Frames come from PipeWire through a small helper process. While 2brn records,
+  the desktop shows that the screen is shared (on GNOME, an icon in the top bar).
+  If you decline the prompt or stop sharing, capture stops, the tray says why,
+  and **Resume** asks again; nothing is saved meanwhile. On Sway, the portal
+  (xdg-desktop-portal-wlr) remembers the choice only when it runs with
+  `XDPW_PERSIST_MODE=permanent`, and it shares one monitor per session. On
+  Hyprland, tick the share picker's restore-token option.
 - **Settings → Data → Export my data** saves a zip you can read without 2brn:
   journals and blog posts as Markdown, activities as JSON, and (optionally)
   screenshots as plain JPEGs.

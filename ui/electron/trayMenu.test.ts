@@ -43,9 +43,19 @@ describe('trayItems', () => {
     })
   })
 
-  it('says Wayland screen capture is coming once the window list can be read', () => {
-    expect(trayItems({ paused: false, resumeAt: null, unavailable: 'wayland_capture' })[0])
-      .toEqual({ kind: 'label', label: 'Stopped: screen capture on Wayland is coming soon' })
+  it('on Wayland, says capture waits for the screen-sharing prompt, with no controls', () => {
+    expect(labels(trayItems({ paused: false, resumeAt: null, unavailable: 'screencast_pending' })))
+      .toEqual(['Stopped: waiting for you to allow screen sharing', '—', 'Open 2brn', 'Quit 2brn'])
+  })
+
+  it.each([
+    ['screencast_cancelled', "Stopped: screen sharing wasn't allowed"],
+    ['screencast_stopped', 'Stopped: screen sharing ended'],
+    ['screencast_unavailable', "Stopped: this desktop doesn't offer screen sharing to apps"],
+  ])('on Wayland, %s offers Resume to ask for screen sharing again', (reason, label) => {
+    const items = trayItems({ paused: false, resumeAt: null, unavailable: reason })
+    expect(labels(items)).toEqual([label, '—', 'Resume', '—', 'Open 2brn', 'Quit 2brn'])
+    expect(items[2]).toEqual({ kind: 'action', label: 'Resume', action: 'resume' })
   })
 
   it('still offers resuming when paused on a system where capture is unavailable', () => {

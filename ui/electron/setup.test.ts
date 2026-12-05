@@ -1,0 +1,52 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const electron = vi.hoisted(() => ({
+  handlers: new Map<string, (...args: unknown[]) => unknown>(),
+  openExternal: vi.fn(() => Promise.resolve()),
+}))
+
+vi.mock('electron', () => ({
+  app: { relaunch: vi.fn(), exit: vi.fn() },
+  ipcMain: { handle: (channel: string, fn: (...args: unknown[]) => unknown) => electron.handlers.set(channel, fn) },
+  shell: { openExternal: electron.openExternal },
+  systemPreferences: { getMediaAccessStatus: () => 'denied' },
+}))
+
+import { installSetup } from './setup'
+
+const realPlatform = process.platform
+const setPlatform = (value: string) => Object.defineProperty(process, 'platform', { value })
+
+describe('open-screen-settings', () => {
+  beforeEach(() => {
+    electron.handlers.clear()
+    electron.openExternal.mockClear()
+    installSetup(() => Promise.resolve())
+  })
+  afterEach(() => setPlatform(realPlatform))
+
+  it('opens the Screen Recording pane on macOS', async () => {
+    setPlatform('darwin')
+    await electron.handlers.get('open-screen-settings')!()
+    expect(electron.openExternal).toHaveBeenCalledWith(expect.stringMatching(/^x-apple\.systempreferences:/))
+  })
+
+  it.each(['win32', 'linux'])('opens nothing on %s', async platform => {
+    setPlatform(platform)
+    await electron.handlers.get('open-screen-settings')!()
+    expect(electron.openExternal).not.toHaveBeenCalled()
+  })
+})
+
+describe('get-screen-access', () => {
+  beforeEach(() => {
+    electron.handlers.clear()
+    installSetup(() => Promise.resolve())
+  })
+  afterEach(() => setPlatform(realPlatform))
+
+  it('has no permission to report off macOS', () => {
+    setPlatform('linux')
+    expect(electron.handlers.get('get-screen-access')!()).toBeNull()
+  })
+})

@@ -266,3 +266,25 @@ def test_a_crashing_helper_does_not_take_down_the_parent(producers, captures):
     assert cap.state.startswith("crashed"), cap.state
     assert cap.proc.returncode < 0  # killed by a signal (SIGSEGV)
     assert cap.frame is not None  # what arrived before the crash is kept
+
+
+@needs_pipewire
+@pytest.mark.timeout(60)
+def test_reads_through_a_passed_in_fd_like_the_portal_gives(producers, captures):
+    # The portal's OpenPipeWireRemote hands over a socket already connected to PipeWire;
+    # here we connect one ourselves and pass it to the helper (pw_context_connect_fd).
+    import socket
+
+    src = producers(1920, 1080)
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    sock.connect(os.path.join(os.environ["XDG_RUNTIME_DIR"], "pipewire-0"))
+    try:
+        cap = captures(src.node_id, fd=sock.fileno(), interval=0.2)
+        assert cap.wait_for(lambda: cap.frame is not None or cap.stopped, 30), cap.state
+        assert cap.frame is not None, cap.state
+        assert_smpte(*cap.frame)
+        src.kill()
+        assert cap.wait_for(lambda: cap.stopped, 20), f"still {cap.state!r}"
+        assert cap.state == "ended: source removed"
+    finally:
+        sock.close()

@@ -7,6 +7,7 @@ import * as os from 'os'
 import { installSupport } from './support'
 import { installTray } from './tray'
 import { installSetup } from './setup'
+import { stopGracefully } from './stopProcess'
 import { isAutostartEnabled, setAutostart } from './autostart'
 import { pipeline } from 'stream/promises'
 
@@ -176,18 +177,24 @@ function probeDaemon(): Promise<RunningDaemon | null> {
   })
 }
 
-/** Ask the daemon on the port to stop, and wait (up to 15 s) until it has. */
-async function shutdownRunningDaemon(): Promise<void> {
-  await new Promise<void>((resolve) => {
+/** Ask the daemon on the port to stop (POST /shutdown). It then shuts down cleanly,
+ *  running its shutdown code, on every OS. Resolves to whether it agreed. */
+function requestDaemonShutdown(): Promise<boolean> {
+  return new Promise((resolve) => {
     const req = http.request(
       { hostname: DAEMON_HOST, port: DAEMON_PORT, path: '/shutdown', method: 'POST', timeout: 3000,
         headers: { Authorization: `Bearer ${readApiToken()}` } },
-      (res) => { res.resume(); res.on('end', () => resolve()) },
+      (res) => { res.resume(); res.on('end', () => resolve(res.statusCode === 200)) },
     )
-    req.on('error', () => resolve())
-    req.on('timeout', () => { req.destroy(); resolve() })
+    req.on('error', () => resolve(false))
+    req.on('timeout', () => { req.destroy(); resolve(false) })
     req.end()
   })
+}
+
+/** Ask the daemon on the port to stop, and wait (up to 15 s) until it has. */
+async function shutdownRunningDaemon(): Promise<void> {
+  await requestDaemonShutdown()
   for (let i = 0; i < 30 && await probeDaemon(); i++) await new Promise(r => setTimeout(r, 500))
 }
 
@@ -383,27 +390,26 @@ ipcMain.handle('set-launch-at-login', (_event, enabled: boolean) => {
 // autostart entry pointing at the copy that's running.
 if (app.isPackaged && linux && isAutostartEnabled(configDir)) setAutostart(configDir, true, appCommand)
 
-/** Stop the daemon this app spawned (no-op if it runs externally) and wait for it to exit. */
+// How long a stopping daemon gets to run its shutdown code before it's killed.
+const DAEMON_STOP_TIMEOUT_MS = 10_000
+
+/** Stop the daemon this app spawned (no-op if it runs externally) and wait for it to
+ *  exit. It's asked over POST /shutdown, so its shutdown code runs on every OS, and
+ *  killed only if it refuses or hasn't exited within DAEMON_STOP_TIMEOUT_MS. */
 function stopDaemon(): Promise<void> {
   const owned = daemon
   if (!owned) return Promise.resolve()
   daemon = null
   owned.removeAllListeners('exit')
-  return new Promise((resolve) => {
-    owned.once('exit', () => resolve())
-    owned.kill('SIGTERM')
-  })
+  return stopGracefully(owned, requestDaemonShutdown, DAEMON_STOP_TIMEOUT_MS,
+    why => log('warn', `killing the daemon: ${why}`))
 }
 
-ipcMain.handle('restart-daemon', () => {
+ipcMain.handle('restart-daemon', async () => {
   if (!daemon) return { ok: false, reason: 'not-owned' }
-  daemon.removeAllListeners('exit')
-  daemon.once('exit', () => {
-    daemonRestartAttempts = 0
-    startDaemon()
-  })
-  daemon.kill('SIGTERM')
-  daemon = null
+  await stopDaemon()
+  daemonRestartAttempts = 0
+  startDaemon()
   return { ok: true }
 })
 
@@ -489,16 +495,21 @@ function showWindow(): void {
 // event at all is what stops Electron's default quit on Windows/Linux.
 app.on('window-all-closed', () => { /* keep running */ })
 
+// Quit (from the tray, the menu or a signal) stops the daemon cleanly first: hold the
+// quit until it has exited, then quit for real (the daemon is gone by then).
+app.on('before-quit', (event) => {
+  if (!daemon) return
+  event.preventDefault()
+  void stopDaemon().finally(() => app.quit())
+})
+
 app.on('quit', () => {
   if (healthPollTimer) clearInterval(healthPollTimer)
   daemon?.kill()
 })
 
-// Kill the spawned daemon on external termination (kill, OS shutdown), not just
-// on a clean Electron quit, so it isn't orphaned on port 7842.
+// Stop the spawned daemon on external termination (kill, OS shutdown), not just on a
+// Quit from the app, so it isn't orphaned on port 7842.
 for (const sig of ['SIGTERM', 'SIGINT'] as const) {
-  process.on(sig, () => {
-    daemon?.kill()
-    app.quit()
-  })
+  process.on(sig, () => app.quit())
 }

@@ -1,9 +1,11 @@
 // Smoke-test a packaged 2brn app: launch it, check it starts its bundled daemon,
 // force-quit it and launch it again (the new launch must take over the daemon the
-// crashed one left behind; on Windows the daemon stops with the app), quit it, and check nothing was left running (or, on
-// macOS, written into the signed bundle). Catches packaging bugs unit tests can't
-// (a daemon that won't start, a missing dependency, a broken signature, Quit not
-// stopping capture).
+// crashed one left behind; on Windows the daemon stops with the app), quit it, and
+// check nothing was left running (or, on macOS, written into the signed bundle). On
+// Windows, also check the daemon stops cleanly when asked, running its shutdown code.
+// Catches packaging bugs unit tests can't (a daemon that won't start, a missing
+// dependency, a broken signature, Quit not stopping capture, a daemon killed before
+// its shutdown code runs).
 //
 // Usage: node scripts/smoke-test.mjs <unpacked app>
 //   macOS:   release/mac-arm64/2brn.app
@@ -19,6 +21,9 @@ import os from 'node:os'
 import path from 'node:path'
 
 const STATUS_URL = 'http://127.0.0.1:7842/status'
+const SHUTDOWN_URL = 'http://127.0.0.1:7842/shutdown'
+// What uvicorn prints once the daemon's shutdown code (its lifespan shutdown) has run.
+const SHUTDOWN_DONE = 'Application shutdown complete'
 const START_TIMEOUT_MS = 120_000
 const platform = process.platform
 
@@ -73,10 +78,31 @@ function processesMatching(needle) {
   return out.split(/\r?\n/).filter(line => (platform === 'win32' ? line.toLowerCase() : line).includes(want))
 }
 
-/** Quit the app. macOS/Linux: SIGTERM, as at OS shutdown; the app stops its daemon.
- *  Windows has no SIGTERM, so end the app's whole process tree. */
-function quit(child) {
+/** POST /shutdown, as the app's Quit does, with the token the daemon wrote. */
+function shutdownDaemon() {
+  return new Promise(resolve => {
+    const token = fs.readFileSync(path.join(home, 'api_token'), 'utf-8').trim()
+    const req = http.request(SHUTDOWN_URL, {
+      method: 'POST', timeout: 3000, headers: { Authorization: `Bearer ${token}` },
+    }, res => { res.resume(); res.on('end', () => resolve(res.statusCode === 200)) })
+    req.on('error', () => resolve(false))
+    req.on('timeout', () => { req.destroy(); resolve(false) })
+    req.end()
+  })
+}
+
+/** Quit the app. macOS/Linux: SIGTERM, as at OS shutdown; the app asks its daemon to
+ *  stop (POST /shutdown) and waits for it to exit. Windows has no SIGTERM and nothing
+ *  outside the app can make it Quit, so ask the daemon to stop the same way Quit does,
+ *  check it ran its shutdown code (where a signal would have ended it at once), then end
+ *  the app's process tree (before the app restarts the daemon, 10 s later). */
+async function quit(child) {
   if (platform === 'win32') {
+    if (!await shutdownDaemon()) fail('the daemon refused POST /shutdown')
+    if (!await waitUntil(() => child.output.includes(SHUTDOWN_DONE), 20_000)) {
+      fail(`the daemon didn't run its shutdown code after POST /shutdown (no "${SHUTDOWN_DONE}")`)
+    }
+    console.log('✓ the daemon stopped cleanly, running its shutdown code')
     try { execFileSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' }) } catch { /* already gone */ }
   } else {
     child.kill('SIGTERM')
@@ -89,13 +115,20 @@ if (await status()) fail('something is already answering on port 7842; stop it f
 // its environment on to the daemon it spawns.
 const home = fs.mkdtempSync(path.join(os.tmpdir(), '2brn-smoke-'))
 
+/** Start the app, echoing its output (which includes its daemon's) and keeping it in
+ *  child.output. */
 function launch() {
   const child = spawn(executable, args, {
     env: { ...process.env, BRN_HOME: home },
-    stdio: ['ignore', 'inherit', 'inherit'],
+    stdio: ['ignore', 'pipe', 'pipe'],
   })
   child.exited = false
+  child.output = ''
   child.on('exit', () => { child.exited = true })
+  for (const [from, to] of [[child.stdout, process.stdout], [child.stderr, process.stderr]]) {
+    from.setEncoding('utf-8')
+    from.on('data', chunk => { to.write(chunk); child.output += chunk })
+  }
   return child
 }
 
@@ -160,7 +193,7 @@ try {
     console.log('✓ the relaunched app replaced it with its own daemon')
   }
 } finally {
-  if (!app.exited) quit(app)
+  if (!app.exited) await quit(app)
 }
 
 // 4. Quit stops capture: the app and its daemon are gone.

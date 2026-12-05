@@ -84,8 +84,8 @@ async def test_connection_info_reports_actual_lan_bind(client, monkeypatch):
 def test_entry_point_bound_host_survives_uvicorn_reimport(tmp_path, lan_access, expected):
     """`python -m brn_daemon.main` records its bind host before uvicorn re-imports the
     module by name; the re-imported app must see that value (same process, shared
-    sys.modules). Simulated by swapping uvicorn.run for a stub that imports the app the
-    way uvicorn does and reports BOUND_HOST — no server or port needed."""
+    sys.modules). Simulated by swapping shutdown.serve for a stub that imports the app
+    the way uvicorn does and reports BOUND_HOST — no server or port needed."""
     import json
     import os
     import subprocess
@@ -93,12 +93,13 @@ def test_entry_point_bound_host_survives_uvicorn_reimport(tmp_path, lan_access, 
 
     (tmp_path / "config.json").write_text(json.dumps({"lan_access": lan_access}))
     script = (
-        "import importlib, runpy, uvicorn\n"
-        "def fake_run(target, **kw):\n"
-        "    importlib.import_module(target.split(':')[0])\n"
+        "import importlib, runpy\n"
+        "from brn_daemon import shutdown\n"
+        "def fake_serve(config):\n"
+        "    importlib.import_module(config.app.split(':')[0])\n"
         "    from brn_daemon.routes import connection_info\n"
-        "    print('BOUND', connection_info.BOUND_HOST, kw.get('host'))\n"
-        "uvicorn.run = fake_run\n"
+        "    print('BOUND', connection_info.BOUND_HOST, config.host)\n"
+        "shutdown.serve = fake_serve\n"
         "runpy.run_module('brn_daemon.main', run_name='__main__')\n"
     )
     env = {**os.environ, "BRN_HOME": str(tmp_path)}

@@ -102,12 +102,24 @@ async def _excluded_apps() -> set[str]:
         return {row[0] for row in await cur.fetchall()}
 
 
-async def test_fresh_db_seeds_password_manager_exclusions(tmp_home):
-    from brn_daemon.db import DEFAULT_EXCLUDED_APPS
+@pytest.mark.parametrize("system", ["Darwin", "Windows", "Linux"])
+async def test_fresh_db_seeds_this_os_password_manager_names(tmp_home, monkeypatch, system):
+    from brn_daemon import db as db_mod
 
+    monkeypatch.setattr(db_mod.platform, "system", lambda: system)
     await init_db()
-    assert await _excluded_apps() == set(DEFAULT_EXCLUDED_APPS)
-    assert "1Password" in DEFAULT_EXCLUDED_APPS
+    seeded = await _excluded_apps()
+    assert seeded == set(db_mod.DEFAULT_EXCLUDED_APPS_BY_OS[system])
+    for app in ("1Password", "Bitwarden", "KeePassXC", "Keeper Password Manager", "Proton Pass"):
+        assert app in seeded
+
+
+def test_os_password_apps_are_seeded_where_the_os_has_one():
+    from brn_daemon.db import DEFAULT_EXCLUDED_APPS_BY_OS
+
+    assert {"Passwords", "Keychain Access"} <= set(DEFAULT_EXCLUDED_APPS_BY_OS["Darwin"])
+    assert {"Seahorse", "kwalletmanager"} <= set(DEFAULT_EXCLUDED_APPS_BY_OS["Linux"])
+    assert "Keychain Access" not in DEFAULT_EXCLUDED_APPS_BY_OS["Windows"]
 
 
 async def test_existing_db_exclusions_are_not_modified(tmp_home):

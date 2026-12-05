@@ -1,6 +1,9 @@
 export interface DaemonStatus {
-  /** locked: screenshot encryption is on but its password isn't loaded, so nothing is captured. */
-  status: 'capturing' | 'paused' | 'locked' | 'error'
+  /** locked: screenshot encryption is on but its password isn't loaded, so nothing is captured.
+   *  unavailable: excluded apps can't be checked on this system, so nothing is captured. */
+  status: 'capturing' | 'paused' | 'locked' | 'unavailable' | 'error'
+  /** Why, while status is unavailable: a Wayland session, or the window list can't be read. */
+  unavailable_reason: 'wayland' | 'no_window_list' | null
   capture_count_today: number
   last_captured_at: string | null
   daemon_version: string

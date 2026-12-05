@@ -58,7 +58,8 @@ readable text (videos, images) are described from the app name and window title 
 - **See and pause** capture at any time: the menu-bar icon shows whether 2brn is
   recording, and pauses it (or for an hour) in one click. Also in Settings → Capture.
 - **Excluded apps** are never captured. Common password managers are excluded from
-  the start; add any app in Settings → Excluded Apps.
+  the start; add any app in Settings → Excluded Apps. Where 2brn can't see which
+  windows are open (for now, a Linux Wayland session), it doesn't capture at all.
 - **Private browser windows** are skipped when the browser marks them in the window
   title. Firefox and Edge do this for every private window; Chrome, Brave and Safari
   only for a new, empty private tab. To be sure, add the browser to Excluded Apps.

@@ -27,6 +27,9 @@ export interface ActivityRecord {
   productivity_state: string | null
   productivity_confidence: number | null
   category_overridden_by_user: boolean
+  /** From the activity's capture; labels the row when the summary is empty. */
+  app_name: string | null
+  window_title: string | null
 }
 
 export interface JournalEntry {

@@ -42,7 +42,8 @@ where you can see that it's recording and pause it at any time.
 ## Features
 
 - ⏺️ **Always visible**: a menu-bar icon shows whether 2brn is recording and pauses it
-  (or for an hour) in one click; closing the window keeps 2brn running there
+  (or for an hour) in one click; closing the window keeps 2brn running there.
+  On a Linux desktop with no tray area, closing the window quits 2brn instead
 - 📸 **Screen capture** — multi-monitor screenshots, on a heartbeat *and* on
   visual change (perceptual-hash dedup, change captures rate-limited per
   monitor so videos don't capture at tick rate), with active-app detection

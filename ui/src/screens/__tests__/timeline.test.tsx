@@ -53,4 +53,12 @@ describe('Timeline (unified screen)', () => {
     // Hour rail tick exposes the hour as its title (09:00 am).
     expect(screen.getAllByTitle(/09:00 am/i).length).toBeGreaterThanOrEqual(1)
   })
+
+  it.each<Skin>(['modern', 'minimal'])('labels an empty-summary row with app and window (%s)', async skin => {
+    ;(api.getActivities as Mock).mockResolvedValue([
+      { id: 1, started_at: '2026-06-14T09:30:00', summary: '', app_name: 'VSCodium', window_title: 'main.py', task_category: 'other', productivity_state: 'idle' },
+    ])
+    renderTimeline(skin)
+    expect(await screen.findByText('VSCodium · main.py')).toBeInTheDocument()
+  })
 })

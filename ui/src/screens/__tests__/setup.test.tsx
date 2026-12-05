@@ -42,6 +42,7 @@ function mockBridge({ platform, screen: screenAccess, detected }: Bridge) {
     relaunchApp: vi.fn(() => Promise.resolve()),
     detectLocalAI: vi.fn(() => Promise.resolve(detected)),
     ollamaPull: vi.fn(() => Promise.resolve({ ok: true })),
+    onOllamaPullProgress: vi.fn(() => () => {}),
     getLaunchAtLogin: vi.fn(() => Promise.resolve(false)),
     setLaunchAtLogin: vi.fn((v: boolean) => Promise.resolve(v)),
     isDaemonOwned: vi.fn(() => Promise.resolve(true)),

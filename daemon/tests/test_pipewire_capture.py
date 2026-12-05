@@ -314,7 +314,8 @@ def test_padded_rows_and_a_crop_region(captures):
     w, h, (cx, cy, cw, ch) = 1001, 601, (13, 7, 640, 480)
     proc = subprocess.Popen([sys.executable, "-m", "tests.pipewire_producer", name,
                              str(w), str(h), "52", f"{cx},{cy},{cw},{ch}"],
-                            stderr=subprocess.PIPE, text=True)
+                            stderr=subprocess.PIPE, text=True,
+                            env={**os.environ, "PIPEWIRE_DEBUG": "3"})
     try:
         node = _find_node(name)
         cap = captures([node], interval=0.2)
@@ -324,8 +325,9 @@ def test_padded_rows_and_a_crop_region(captures):
         assert (fw, fh) == (cw, ch)
         assert rgb == full[cy:cy + ch, cx:cx + cw].tobytes()
     finally:
+        print(subprocess.run(["pw-cli", "ls", "Link"], capture_output=True, text=True).stdout)
         proc.kill()
-        print("producer:", proc.communicate(timeout=10)[1])
+        print("producer:", proc.communicate(timeout=10)[1][-6000:])
 
 
 @needs_pipewire

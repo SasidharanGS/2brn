@@ -69,6 +69,10 @@ def main() -> None:
         keep.extend([arr, bufs])
         pw.pw_stream_update_params(stream, arr, len(bufs))
 
+    def on_state(_data, _old, new, error):  # for the test log
+        print(f"pipewire_producer: state {h.STATE_NAMES.get(new, new)} {error or b''!r}",
+              file=sys.stderr, flush=True)
+
     def on_process(_data):
         buf = pw.pw_stream_dequeue_buffer(stream)
         if not buf:
@@ -96,7 +100,7 @@ def main() -> None:
     props = pw.pw_properties_new_string(
         f"media.class=Video/Source node.name={name}".encode())
     stream.value = pw.pw_stream_new(core, name.encode(), props)
-    events = h.PwStreamEvents(version=0, destroy=h.VOID_CB(), state_changed=h.STATE_CB(),
+    events = h.PwStreamEvents(version=0, destroy=h.VOID_CB(), state_changed=h.STATE_CB(on_state),
                               param_changed=h.PARAM_CB(on_param), process=h.VOID_CB(on_process))
     hook = h.SpaHook()
     keep.extend([events, hook])

@@ -60,7 +60,7 @@ jobs:
             sleep 1
             wireplumber > "$RUNNER_TEMP/wireplumber.log" 2>&1 &
             sleep 2
-            BRN_PIPEWIRE_TEST=1 uv run --extra dev pytest tests/test_pipewire_pod.py tests/test_pipewire_capture.py -v -s --timeout=120 -p no:cacheprovider
+            BRN_PIPEWIRE_TEST=1 uv run --extra dev pytest tests/test_pipewire_pod.py tests/test_pipewire_capture.py -v -s --timeout=120 -p no:cacheprovider -o log_cli=true --log-cli-level=INFO
           '
 
       - name: PipeWire logs

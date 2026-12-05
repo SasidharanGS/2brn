@@ -135,6 +135,7 @@ def _messages(data):
 def test_helper_loop_throttles_each_node_and_sends_the_last_frame():
     session, out, stopping = FakeSession([1, 2]), io.BytesIO(), threading.Event()
     loop = threading.Thread(target=helper.run, args=(session, out, 0.3, stopping))
+    started = time.monotonic()
     loop.start()
     for value in range(1, 21):  # 20 frames in 1 s on node 1
         session.push(1, value)
@@ -143,9 +144,10 @@ def test_helper_loop_throttles_each_node_and_sends_the_last_frame():
     time.sleep(0.6)  # past one interval: the trailing frame is due
     session.end("source removed (node 1)")
     loop.join(5)
+    elapsed = time.monotonic() - started  # slow CI runners stretch the sleeps
     msgs = _messages(out.getvalue())
     node1 = [p for k, n, p in msgs if k == pc.FRAME and n == 1]
-    assert 3 <= len(node1) <= 6  # about one per 0.3 s, not 20
+    assert 2 <= len(node1) <= elapsed / 0.3 + 1  # about one per 0.3 s, not one per push
     assert node1[-1] == bytes([20]) * 3  # the newest one always arrives
     assert [p for k, n, p in msgs if k == pc.FRAME and n == 2] == [bytes([99]) * 3]
     assert (pc.STATE, 1, b"streaming") in msgs

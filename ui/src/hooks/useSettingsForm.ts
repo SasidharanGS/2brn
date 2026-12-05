@@ -75,10 +75,11 @@ export function useSettingsForm() {
     const excluded = new Set(exclusions.map(ex => ex.app_name.toLowerCase()))
     return (seenApps ?? []).filter(name => !excluded.has(name.toLowerCase()))
   }, [seenApps, exclusions])
-  // Exclusions match case-insensitively (daemon side too), so the hint does as well.
+  // Hint at a typo only when no seen app contains the typed text (ignoring case),
+  // so partly typing a real name ("VSC" for "VSCodium") shows nothing.
   const typedApp = newApp.trim().toLowerCase()
   const newAppUnseen = seenApps !== undefined && typedApp !== ''
-    && !seenApps.some(name => name.toLowerCase() === typedApp)
+    && !seenApps.some(name => name.toLowerCase().includes(typedApp))
   // Actual vs saved LAN state, so the Network section can say when a restart is needed.
   const { lan } = useConnectionInfo()
 

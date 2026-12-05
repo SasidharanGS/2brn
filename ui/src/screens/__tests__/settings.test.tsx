@@ -119,7 +119,7 @@ describe('Settings (unified screen)', () => {
       expect(list.querySelector('option[value="VSCodium"]')).toBeNull()
     })
 
-    it('hints at a misspelling for an unseen name but still saves it', async () => {
+    it('hints at a name no seen app contains, but still saves it', async () => {
       renderSettings('modern')
       const input = await screen.findByRole('combobox', { name: 'App name' })
       fireEvent.change(input, { target: { value: 'VSCode' } })
@@ -128,13 +128,13 @@ describe('Settings (unified screen)', () => {
       await waitFor(() => expect(api.addExclusion).toHaveBeenCalledWith('VSCode'))
     })
 
-    it('shows no hint for a seen name typed in a different case', async () => {
+    it.each(['vscodium', 'VSC', 'codi'])('shows no hint while %j is part of a seen name', async typed => {
       renderSettings('modern')
       const input = await screen.findByRole('combobox', { name: 'App name' })
       const list = document.getElementById(input.getAttribute('list')!)!
       await waitFor(() => expect(list.querySelector('option[value="VSCodium"]')).not.toBeNull())
-      fireEvent.change(input, { target: { value: 'vscodium' } })
-      await screen.findByDisplayValue('vscodium')
+      fireEvent.change(input, { target: { value: typed } })
+      await screen.findByDisplayValue(typed)
       expect(screen.queryByText(/hasn't seen an app with this name yet/i)).toBeNull()
     })
   })

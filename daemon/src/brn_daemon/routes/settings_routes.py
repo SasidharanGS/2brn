@@ -349,14 +349,29 @@ async def list_exclusions():
     return [dict(r) for r in rows]
 
 
+@router.get("/settings/seen-apps", response_model=list[str])
+async def list_seen_apps():
+    """Every app name 2brn has captured, for the Excluded Apps suggestions.
+
+    Desktop-only (not on auth.DEVICE_ROUTES): it lists which apps the user runs.
+    """
+    async with get_conn() as conn:
+        cur = await conn.execute(
+            "SELECT DISTINCT app_name FROM captures WHERE COALESCE(app_name, '') != ''"
+        )
+        rows = await cur.fetchall()
+    return sorted((r[0] for r in rows), key=str.casefold)
+
+
 @router.post("/settings/exclusions")
 async def add_exclusion(body: ExclusionRequest, ctx: AppContext = Depends(get_context)):
     async with get_conn() as conn:
-        try:
-            await conn.execute("INSERT INTO app_exclusions (app_name) VALUES (?)", (body.app_name,))
-            await conn.commit()
-        except aiosqlite.IntegrityError:
+        # Exclusions match case-insensitively, so "vscodium" duplicates "VSCodium".
+        cur = await conn.execute("SELECT app_name FROM app_exclusions")
+        if any(r[0].casefold() == body.app_name.casefold() for r in await cur.fetchall()):
             raise HTTPException(409, f"{body.app_name} is already excluded")
+        await conn.execute("INSERT INTO app_exclusions (app_name) VALUES (?)", (body.app_name,))
+        await conn.commit()
     ctx.exclusions_dirty = True
     return {"ok": True}
 

@@ -11,6 +11,8 @@ vi.mock('../../api/client', () => ({
   api: {
     getSettings: vi.fn(),
     getExclusions: vi.fn().mockResolvedValue([]),
+    getSeenApps: vi.fn(),
+    addExclusion: vi.fn(),
     setScreenshotPassword: vi.fn(),
     updateSettings: vi.fn(),
     getConnectionInfo: vi.fn(),
@@ -34,6 +36,9 @@ beforeEach(() => {
   vi.clearAllMocks()
   ;(api.getSettings as Mock).mockResolvedValue(baseSettings)
   ;(api.getConnectionInfo as Mock).mockResolvedValue(loopbackInfo)
+  ;(api.getExclusions as Mock).mockResolvedValue([])
+  ;(api.getSeenApps as Mock).mockResolvedValue(['Safari', 'VSCodium'])
+  ;(api.addExclusion as Mock).mockResolvedValue({ ok: true })
   // ThemeProvider reads the OS theme via the Electron bridge.
   ;(globalThis as unknown as { window: Window }).window.electronAPI = {
     getTheme: () => Promise.resolve('dark'),
@@ -113,5 +118,42 @@ describe('Settings (unified screen)', () => {
     ;(api.getConnectionInfo as Mock).mockResolvedValue({ ...loopbackInfo, lan_configured: true })
     renderSettings('modern')
     expect(await screen.findByText(/Restart the daemon \(below\) to apply/i)).toBeInTheDocument()
+  })
+
+  describe('Excluded Apps (#296)', () => {
+    it('suggests apps 2brn has already captured', async () => {
+      renderSettings('modern')
+      const input = await screen.findByRole('combobox', { name: 'App name' })
+      const list = document.getElementById(input.getAttribute('list')!)!
+      await waitFor(() => expect(list.querySelector('option[value="VSCodium"]')).not.toBeNull())
+    })
+
+    it('does not suggest an app that is already excluded', async () => {
+      ;(api.getExclusions as Mock).mockResolvedValue([{ app_name: 'vscodium', added_at: '' }])
+      renderSettings('modern')
+      const input = await screen.findByRole('combobox', { name: 'App name' })
+      const list = document.getElementById(input.getAttribute('list')!)!
+      await waitFor(() => expect(list.querySelector('option[value="Safari"]')).not.toBeNull())
+      expect(list.querySelector('option[value="VSCodium"]')).toBeNull()
+    })
+
+    it('hints at a name no seen app contains, but still saves it', async () => {
+      renderSettings('modern')
+      const input = await screen.findByRole('combobox', { name: 'App name' })
+      fireEvent.change(input, { target: { value: 'VSCode' } })
+      expect(await screen.findByText(/hasn't seen an app with this name yet/i)).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+      await waitFor(() => expect(api.addExclusion).toHaveBeenCalledWith('VSCode'))
+    })
+
+    it.each(['vscodium', 'VSC', 'codi'])('shows no hint while %j is part of a seen name', async typed => {
+      renderSettings('modern')
+      const input = await screen.findByRole('combobox', { name: 'App name' })
+      const list = document.getElementById(input.getAttribute('list')!)!
+      await waitFor(() => expect(list.querySelector('option[value="VSCodium"]')).not.toBeNull())
+      fireEvent.change(input, { target: { value: typed } })
+      await screen.findByDisplayValue(typed)
+      expect(screen.queryByText(/hasn't seen an app with this name yet/i)).toBeNull()
+    })
   })
 })

@@ -125,6 +125,55 @@ async def test_put_settings_rejects_idle_tick_at_or_above_heartbeat(test_client,
     assert "max_idle_tick_seconds" in resp.json()["detail"]
 
 
+# ── Excluded apps: seen-app suggestions + case-insensitive names (issue #296) ──
+
+
+async def _seed_captures(*app_names):
+    import aiosqlite
+
+    from brn_daemon.db import get_db_path, init_db
+
+    await init_db()
+    async with aiosqlite.connect(get_db_path()) as conn:
+        await conn.executemany(
+            "INSERT INTO captures (captured_at, app_name) VALUES ('2026-12-01T10:00:00', ?)",
+            [(name,) for name in app_names],
+        )
+        await conn.commit()
+
+
+async def test_seen_apps_lists_distinct_captured_app_names(test_client, tmp_home):
+    client, _ = test_client
+    await _seed_captures("VSCodium", "Safari", "VSCodium", "", None, "alacritty")
+
+    resp = await client.get("/settings/seen-apps")
+
+    assert resp.status_code == 200
+    assert resp.json() == ["alacritty", "Safari", "VSCodium"]
+
+
+async def test_add_exclusion_rejects_a_name_differing_only_in_case(test_client, tmp_home):
+    client, ctx = test_client
+    await _seed_captures()
+    assert (await client.post("/settings/exclusions", json={"app_name": "VSCodium"})).status_code == 200
+
+    resp = await client.post("/settings/exclusions", json={"app_name": "vscodium"})
+
+    assert resp.status_code == 409
+
+
+async def test_add_exclusion_saves_a_never_seen_name(test_client, tmp_home):
+    """An app not opened yet can still be excluded; the UI only warns."""
+    client, _ = test_client
+    await _seed_captures("Safari")
+
+    resp = await client.post("/settings/exclusions", json={"app_name": "Signal"})
+
+    assert resp.status_code == 200
+    names = [e["app_name"] for e in (await client.get("/settings/exclusions")).json()]
+    assert "Signal" in names
+
+
 @pytest.fixture
 def no_secret_store():
     """A desktop with no secret store: keyring falls back to its fail backend."""

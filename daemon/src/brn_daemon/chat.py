@@ -94,6 +94,24 @@ def normalize_history(history: list[dict[str, str]] | None) -> list[dict[str, st
     return pairs[-MAX_HISTORY_MESSAGES:]
 
 
+def activity_filter(date_filter: str | None, categories: list[str] | None) -> dict | None:
+    """ChromaDB ``where`` filter for the activity search, or None for no filter.
+
+    ChromaDB takes exactly one operator at the top level, so two conditions (a day
+    and a category) must be combined with ``$and``: as two plain keys the query is
+    rejected, and chat would answer that nothing was recorded.
+    """
+    conditions: list[dict] = []
+    if date_filter:
+        conditions.append({"date": {"$eq": date_filter}})
+    if categories:
+        # one category → exact match; several → any-of
+        conditions.append({"task_category": {"$eq": categories[0]} if len(categories) == 1 else {"$in": categories}})
+    if not conditions:
+        return None
+    return conditions[0] if len(conditions) == 1 else {"$and": conditions}
+
+
 class ChatService:
     def __init__(self, chat_fn, stream_fn, embed_client, chroma_store):
         self._chat_fn = chat_fn
@@ -132,22 +150,14 @@ class ChatService:
             raise RuntimeError("Sorry, I couldn't process your question right now.") from exc
 
         # 2. Build ChromaDB where filter for activity memories
-        where: dict[str, object] = {}
-        if date_filter:
-            where["date"] = {"$eq": date_filter}
-        if categories:
-            # one category → exact match; several → any-of (preserves the
-            # single-category behaviour while supporting multi-select filters)
-            where["task_category"] = (
-                {"$eq": categories[0]} if len(categories) == 1 else {"$in": categories}
-            )
+        where = activity_filter(date_filter, categories)
 
         # 3. Semantic search in activity_memories
         try:
             results = await self._store.query(
                 embedding=query_embedding,
                 n_results=n_results,
-                where=where if where else None,
+                where=where,
             )
         except Exception:
             logger.exception("ChromaDB activity query failed")

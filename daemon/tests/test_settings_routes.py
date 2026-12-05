@@ -206,3 +206,16 @@ async def test_settings_without_api_key_save_without_secret_store(test_client, t
     client, _ = test_client
     resp = await client.put("/settings", json={"lan_access": False})
     assert resp.status_code == 200
+
+
+async def test_resume_asks_for_wayland_screen_sharing_again(test_client, monkeypatch):
+    """After screen sharing stopped or the prompt was cancelled, Resume starts it again."""
+    from brn_daemon.routes import settings_routes
+
+    started = []
+    monkeypatch.setattr(settings_routes, "start_wayland_capture", lambda: started.append(1))
+    client, _ = test_client
+    assert (await client.post("/settings/paused", params={"paused": True})).status_code == 200
+    assert started == []
+    assert (await client.post("/settings/paused", params={"paused": False})).status_code == 200
+    assert started == [1]

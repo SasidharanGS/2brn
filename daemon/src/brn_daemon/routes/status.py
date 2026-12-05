@@ -20,10 +20,12 @@ MANAGED_BY_APP = os.environ.get("BRN_MANAGED_BY_APP") == "1"
 
 class StatusResponse(BaseModel):
     # "capturing" | "paused" | "locked" (screenshot password needed) | "error"
-    # | "unavailable" (excluded apps can't be checked on this system: see unavailable_reason)
+    # | "unavailable" (excluded apps can't be checked, or on Wayland the screen can't be
+    # read yet: see unavailable_reason)
     status: str
-    # While status is "unavailable": "wayland" | "gnome_extension" | "wayland_capture"
-    # | "no_window_list" (see capture.CaptureUnavailable)
+    # While status is "unavailable": "wayland" | "gnome_extension" | "no_window_list"
+    # | "screencast_pending" | "screencast_cancelled" | "screencast_stopped"
+    # | "screencast_unavailable" (see capture.CaptureUnavailable)
     unavailable_reason: str | None
     capture_count_today: int
     last_captured_at: str | None

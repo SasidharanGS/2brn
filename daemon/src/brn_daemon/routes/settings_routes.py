@@ -9,6 +9,7 @@ import openai
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 
+from brn_daemon.capture import start_wayland_capture
 from brn_daemon.config import (
     NO_SECRET_STORE_MESSAGE,
     BlogScheduleConfig,
@@ -337,6 +338,10 @@ async def set_paused(paused: bool, ctx: AppContext = Depends(get_context)):
     cfg.paused = paused
     save_config(cfg)
     ctx.paused = paused
+    if not paused:
+        # Wayland: Resume is how the user asks for screen sharing again after it stopped
+        # or they cancelled the prompt (2brn never re-prompts on its own).
+        start_wayland_capture()
     return {"ok": True, "paused": paused}
 
 

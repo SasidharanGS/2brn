@@ -78,15 +78,17 @@ async def test_capture_loop_holds_back_when_the_window_list_cant_be_read(monkeyp
 
 async def test_capture_loop_holds_back_when_the_screen_cant_be_grabbed(monkeypatch):
     """Wayland: the window list may be read (GNOME's extension answers), but frames
-    can't be grabbed yet, and /status says that rather than blaming the window list."""
-    from brn_daemon.capture import WAYLAND_CAPTURE, CaptureUnavailable
+    can't be grabbed until the user allows screen sharing, and /status says that rather
+    than blaming the window list."""
+    from brn_daemon.capture import CaptureUnavailable
+    from brn_daemon.capture_wayland.screencast import SCREENCAST_PENDING
     from brn_daemon.context import AppContext
 
     def no_grab():
-        raise CaptureUnavailable(WAYLAND_CAPTURE)
+        raise CaptureUnavailable(SCREENCAST_PENDING)
 
     ctx = AppContext()
     monkeypatch.setattr(main_mod, "get_windows_snapshot", lambda: ["window"])
     monkeypatch.setattr(main_mod, "capture_all_monitors_with_rects", no_grab)
     assert await main_mod._grab_or_hold(ctx) is None
-    assert ctx.capture_unavailable == WAYLAND_CAPTURE
+    assert ctx.capture_unavailable == SCREENCAST_PENDING

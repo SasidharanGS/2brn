@@ -70,7 +70,14 @@ readable text (videos, images) are described from the app name and window title 
   through its own small GNOME extension, which the setup wizard installs; it reports
   each open window's app, title and position to 2brn and nothing else. On KDE Plasma,
   Sway and Hyprland, 2brn asks the desktop itself. Other Wayland desktops aren't
-  supported. (Capture on Wayland itself is still to come.)
+  supported.
+- **Wayland screen sharing**: on Wayland, apps can only read the screen through the
+  desktop's screen-sharing prompt (the ScreenCast portal). The first time 2brn starts, the
+  desktop asks which screens to share; keep "Remember" (or "Allow restore") ticked and it
+  won't ask again. 2brn keeps the desktop's restore token in `~/.2brn`, readable only by
+  you. While 2brn records, the desktop shows that the screen is shared (GNOME puts an icon
+  in the top bar, which also stops it). If you say no or stop sharing, 2brn records nothing
+  and doesn't ask again until you choose **Resume** or restart it.
 - **Private browser windows** are skipped when the browser marks them in the window
   title. Firefox and Edge do this for every private window; Chrome, Brave and Safari
   only for a new, empty private tab. To be sure, add the browser to Excluded Apps.

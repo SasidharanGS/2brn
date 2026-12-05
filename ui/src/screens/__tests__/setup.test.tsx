@@ -34,13 +34,15 @@ type Bridge = {
   screen: string | null
   detected: { ollama: string[] | null; lmstudio: string[] | null }
   gnomeExtension?: 'active' | 'installed' | 'missing' | null
+  wayland?: boolean
 }
 
-function mockBridge({ platform, screen: screenAccess, detected, gnomeExtension = null }: Bridge) {
+function mockBridge({ platform, screen: screenAccess, detected, gnomeExtension = null, wayland = false }: Bridge) {
   const bridge = {
     getPlatform: vi.fn(() => Promise.resolve(platform)),
     getScreenAccess: vi.fn(() => Promise.resolve(screenAccess)),
     getGnomeExtension: vi.fn(() => Promise.resolve(gnomeExtension)),
+    getWayland: vi.fn(() => Promise.resolve(wayland)),
     installGnomeExtension: vi.fn(() => Promise.resolve({ ok: true } as { ok: true } | { ok: false; error: string })),
     openScreenSettings: vi.fn(() => Promise.resolve()),
     relaunchApp: vi.fn(() => Promise.resolve()),
@@ -160,6 +162,28 @@ describe('Setup wizard', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Get started' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Install the extension' }))
     expect(await screen.findByText(/Couldn’t install the extension: gsettings: not found/)).toBeInTheDocument()
+  })
+
+  it('on GNOME Wayland, the extension step also says 2brn asks once to share the screen', async () => {
+    mockBridge({ ...mac, platform: 'linux', gnomeExtension: 'active', wayland: true })
+    renderSetup()
+    expect(await screen.findByText(/step 1 of 6/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Get started' }))
+    expect(await screen.findByText('Let 2brn see which windows are open')).toBeInTheDocument()
+    expect(screen.getByText(/keep “Remember” \(or “Allow restore”\) ticked/)).toBeInTheDocument()
+    expect(screen.queryByText('Share your screen with 2brn once')).not.toBeInTheDocument()
+  })
+
+  it('on other Wayland desktops, has a screen-sharing step', async () => {
+    mockBridge({ ...mac, platform: 'linux', wayland: true })
+    renderSetup()
+    expect(await screen.findByText(/step 1 of 6/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Get started' }))
+    expect(await screen.findByText('Share your screen with 2brn once')).toBeInTheDocument()
+    expect(screen.getByText(/keep “Remember” \(or “Allow restore”\) ticked/)).toBeInTheDocument()
+    expect(screen.getByText(/XDPW_PERSIST_MODE=permanent/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(await screen.findByText('Protect your screenshots with a password')).toBeInTheDocument()
   })
 
   it('on GNOME Wayland, shows the extension as on once it answers', async () => {

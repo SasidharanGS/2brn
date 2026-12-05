@@ -21,11 +21,15 @@ export const run: Run = (command, args) => new Promise((resolve, reject) => {
 
 type Env = Record<string, string | undefined>
 
-/** A GNOME session on Wayland: the one place the extension is needed. The daemon
- *  decides the same way (capture.py). */
+/** A Wayland session, where 2brn records the screen through the desktop's screen-sharing
+ *  prompt (the ScreenCast portal). The daemon decides the same way (capture.py). */
+export function isWayland(env: Env): boolean {
+  return env.XDG_SESSION_TYPE === 'wayland' || Boolean(env.WAYLAND_DISPLAY)
+}
+
+/** A GNOME session on Wayland: the one place the extension is needed. */
 export function isGnomeWayland(env: Env): boolean {
-  const wayland = env.XDG_SESSION_TYPE === 'wayland' || Boolean(env.WAYLAND_DISPLAY)
-  return wayland && (env.XDG_CURRENT_DESKTOP ?? '').split(':').some(d => d.toLowerCase() === 'gnome')
+  return isWayland(env) && (env.XDG_CURRENT_DESKTOP ?? '').split(':').some(d => d.toLowerCase() === 'gnome')
 }
 
 /** Where GNOME Shell looks for the user's extensions. */

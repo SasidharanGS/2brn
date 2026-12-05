@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getScreenAccess: () => ipcRenderer.invoke('get-screen-access'),
   openScreenSettings: () => ipcRenderer.invoke('open-screen-settings'),
   relaunchApp: () => ipcRenderer.invoke('relaunch-app'),
+  getWayland: () => ipcRenderer.invoke('get-wayland'),
   getGnomeExtension: () => ipcRenderer.invoke('get-gnome-extension'),
   installGnomeExtension: () => ipcRenderer.invoke('install-gnome-extension'),
   detectLocalAI: () => ipcRenderer.invoke('detect-local-ai'),

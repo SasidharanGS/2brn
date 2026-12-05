@@ -51,6 +51,23 @@ describe('get-screen-access', () => {
   })
 })
 
+describe('get-wayland', () => {
+  beforeEach(() => {
+    electron.handlers.clear()
+    installSetup(() => Promise.resolve())
+  })
+  afterEach(() => vi.unstubAllEnvs())
+
+  it.each([
+    [{ XDG_SESSION_TYPE: 'wayland', WAYLAND_DISPLAY: '' }, true],
+    [{ XDG_SESSION_TYPE: 'x11', WAYLAND_DISPLAY: 'wayland-0' }, true],
+    [{ XDG_SESSION_TYPE: 'x11', WAYLAND_DISPLAY: '' }, false],
+  ])('says whether this is a Wayland session (%o)', (env, expected) => {
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value)
+    expect(electron.handlers.get('get-wayland')!()).toBe(expected)
+  })
+})
+
 describe('get-gnome-extension', () => {
   beforeEach(() => {
     electron.handlers.clear()

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Badge, Button, Heading, Notice } from '../../ui-kit'
+import { ScreenSharingNotice } from './ScreenSharingStep'
 
 export type GnomeExtensionState = 'active' | 'installed' | 'missing'
 
@@ -58,6 +59,7 @@ export default function GnomeExtensionStep({ state, onChange }: {
           back in, and 2brn can see your windows.
         </Notice>
       )}
+      <ScreenSharingNotice />
     </>
   )
 }

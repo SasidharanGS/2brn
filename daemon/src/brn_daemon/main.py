@@ -26,6 +26,8 @@ from brn_daemon.capture import (
     capture_all_monitors_with_rects,
     get_app_for_monitor,
     get_windows_snapshot,
+    start_wayland_capture,
+    stop_wayland_capture,
     windows_on_monitor,
 )
 from brn_daemon.capture_pipeline import CaptureRecorder, save_screenshot_off_loop
@@ -198,6 +200,10 @@ async def lifespan(app: FastAPI):
     inference_task = asyncio.create_task(inference_queue.run())
     asyncio.create_task(inference_queue.heal_unembedded())
     asyncio.create_task(inference_queue.backfill_unclassified())
+    if not cfg.paused:
+        # Wayland: ask the ScreenCast portal for the screen now (the first time, the user
+        # answers a prompt). While paused, it starts on Resume instead.
+        start_wayland_capture()
     capture_task = asyncio.create_task(_capture_loop(ctx, cfg, inference_queue))
 
     # Optional Joplin note embedding watcher — off by default for OSS users.
@@ -221,6 +227,7 @@ async def lifespan(app: FastAPI):
     finally:
         capture_task.cancel()
         inference_task.cancel()
+        stop_wayland_capture()
         if vault_watcher is not None:
             try:
                 vault_watcher.stop()
@@ -363,7 +370,8 @@ async def _start_vault_watcher(vault_watcher, loop) -> None:
 async def _grab_or_hold(ctx: AppContext) -> tuple[list, list] | None:
     """This tick's window snapshot and monitor grabs, or None when capture must be held
     back: the windows on screen can't be read (so excluded apps can't be kept out), or
-    the screen can't be grabbed (Wayland, for now). The reason goes on
+    the screen can't be grabbed (on Wayland, while the portal session isn't running).
+    The reason goes on
     ``ctx.capture_unavailable`` for /status. The window list is read off the event loop
     (it waits on the X server or D-Bus); the grab stays on it, since mss isn't
     thread-safe."""

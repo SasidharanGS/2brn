@@ -29,7 +29,6 @@ from brn_daemon.capture import (
     GNOME_EXTENSION,
     NO_WINDOW_LIST,
     WAYLAND,
-    WAYLAND_CAPTURE,
     CaptureUnavailable,
     WindowInfo,
     get_active_app,
@@ -653,18 +652,28 @@ def test_gnome_is_told_apart_from_other_wayland_desktops(gnome, monkeypatch):
 
 
 @pytest.mark.parametrize("env", [{"XDG_SESSION_TYPE": "wayland"}, {"WAYLAND_DISPLAY": "wayland-0"}])
-def test_wayland_grabs_no_frames_until_portal_capture_lands(monkeypatch, env):
-    """mss gets black frames on Wayland: the grab is held until #297 replaces it."""
+def test_wayland_grabs_through_the_portal_never_mss(monkeypatch, env):
+    """mss gets black frames on Wayland: frames come from the ScreenCast portal there."""
     monkeypatch.delenv("XDG_SESSION_TYPE", raising=False)
     monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
     for name, value in env.items():
         monkeypatch.setenv(name, value)
     monkeypatch.setattr(capture, "_mss_instance", None)
     monkeypatch.setattr(capture.mss, "mss", lambda: pytest.fail("must not open mss"))
-    for grab in (capture.capture_all_monitors_with_rects, capture.capture_all_monitors, capture.capture_screenshot):
-        with pytest.raises(CaptureUnavailable) as exc:
-            grab()
-        assert exc.value.reason == WAYLAND_CAPTURE
+    grabs = [(1, "image", {"left": 0, "top": 0, "width": 10, "height": 10})]
+    monkeypatch.setattr(capture, "_wayland_capture", SimpleNamespace(grab=lambda: grabs))
+    assert capture.capture_all_monitors_with_rects() == grabs
+
+
+def test_wayland_capture_starts_only_on_wayland(monkeypatch):
+    started = []
+    monkeypatch.setattr(capture, "_wayland_capture", SimpleNamespace(start=lambda: started.append(1)))
+    monkeypatch.setattr(capture, "is_wayland_session", lambda: False)
+    capture.start_wayland_capture()
+    assert started == []
+    monkeypatch.setattr(capture, "is_wayland_session", lambda: True)
+    capture.start_wayland_capture()
+    assert started == [1]
 
 
 GNOME_LIST = ("org.gnome.Shell", "/io/github/sasidharangs/TwoBrn", "io.github.sasidharangs.TwoBrn.Windows", "List")

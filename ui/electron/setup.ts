@@ -5,7 +5,7 @@ import { app, ipcMain, shell, systemPreferences } from 'electron'
 import * as os from 'os'
 import * as path from 'path'
 import { PullLineSplitter, progressOf, type PullLine } from './ollamaPull'
-import { UUID, gnomeExtensionState, installGnomeExtension, installedDir, isGnomeWayland } from './gnomeExtension'
+import { UUID, gnomeExtensionState, installGnomeExtension, installedDir, isGnomeWayland, isWayland } from './gnomeExtension'
 
 /** Ollama reported an error partway through a pull. */
 class PullFailed extends Error {}
@@ -48,6 +48,9 @@ export function installSetup(stopDaemon: () => Promise<void>): void {
     app.relaunch()
     app.exit(0)
   })
+
+  // Wayland: the wizard says 2brn will ask once to share the screen.
+  ipcMain.handle('get-wayland', () => isWayland(process.env))
 
   // GNOME on Wayland: 2brn's extension, without which nothing is captured there. null
   // everywhere else. The packaged app ships it in its resources (electron-builder.yml).

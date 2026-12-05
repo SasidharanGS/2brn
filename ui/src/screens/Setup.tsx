@@ -4,10 +4,11 @@ import LaunchAtLogin from '../components/shared/LaunchAtLogin'
 import ScreenRecordingStep from '../components/setup/ScreenRecordingStep'
 import ScreenshotPasswordStep from '../components/setup/ScreenshotPasswordStep'
 import GnomeExtensionStep, { type GnomeExtensionState } from '../components/setup/GnomeExtensionStep'
+import ScreenSharingStep from '../components/setup/ScreenSharingStep'
 import AiProviderStep from '../components/setup/AiProviderStep'
 import TestConnectionStep from '../components/setup/TestConnectionStep'
 
-type Step = 'welcome' | 'screen' | 'windows' | 'password' | 'ai' | 'login' | 'test'
+type Step = 'welcome' | 'screen' | 'windows' | 'share' | 'password' | 'ai' | 'login' | 'test'
 
 // First-run setup wizard, full window (no app chrome). Shown on first launch
 // (see useFirstRun) and from Settings → "Run setup again". Every step can be
@@ -18,18 +19,21 @@ export default function Setup({ onDone }: { onDone: () => void }) {
   const [aiSaved, setAiSaved] = useState(false)
   const [passwordOn, setPasswordOn] = useState(false)
   const [gnomeExtension, setGnomeExtension] = useState<GnomeExtensionState | null>(null)
+  const [wayland, setWayland] = useState(false)
 
   useEffect(() => {
     window.electronAPI.getPlatform().then(setPlatform).catch(() => setPlatform(''))
     window.electronAPI.getGnomeExtension().then(setGnomeExtension).catch(() => {})
+    window.electronAPI.getWayland().then(setWayland).catch(() => {})
   }, [])
 
   // Screen Recording is a macOS permission, and only GNOME on Wayland needs 2brn's
-  // extension to see open windows; elsewhere those steps are skipped.
+  // extension to see open windows (that step also covers screen sharing). Other Wayland
+  // desktops get a screen-sharing step; elsewhere those steps are skipped.
   const steps: Step[] = [
     'welcome',
     ...(platform === 'darwin' ? ['screen' as const] : []),
-    ...(gnomeExtension ? ['windows' as const] : []),
+    ...(gnomeExtension ? ['windows' as const] : wayland ? ['share' as const] : []),
     'password', 'ai', 'login', 'test',
   ]
   const step = steps[index]
@@ -52,6 +56,7 @@ export default function Setup({ onDone }: { onDone: () => void }) {
           {step === 'welcome' && <Welcome />}
           {step === 'screen' && <ScreenRecordingStep />}
           {step === 'windows' && gnomeExtension && <GnomeExtensionStep state={gnomeExtension} onChange={setGnomeExtension} />}
+          {step === 'share' && <ScreenSharingStep />}
           {step === 'password' && <ScreenshotPasswordStep onSaved={() => { setPasswordOn(true); next() }} />}
           {step === 'ai' && <AiProviderStep onSaved={() => { setAiSaved(true); next() }} />}
           {step === 'login' && <LaunchStep />}

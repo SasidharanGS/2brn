@@ -30,15 +30,9 @@ _mss_instance: Any = None
 
 
 def _get_mss() -> Any:
-    """Return the shared mss instance, creating it on first call.
-
-    Raises CaptureUnavailable(WAYLAND_CAPTURE) on Wayland, where mss can't grab other
-    apps' windows (it gets black frames): nothing is captured there until screen
-    capture through the ScreenCast portal (#297) replaces this check.
-    """
+    """Return the shared mss instance, creating it on first call. Not used on Wayland,
+    where mss gets black frames: capture goes through the ScreenCast portal there."""
     global _mss_instance
-    if is_wayland_session():
-        raise CaptureUnavailable(WAYLAND_CAPTURE)
     if _mss_instance is None:
         _mss_instance = mss.mss()
     return _mss_instance
@@ -91,14 +85,17 @@ def get_active_app() -> tuple[str, str]:
 
 WAYLAND = "wayland"  # a Wayland desktop whose window list 2brn can't read (not one of those)
 GNOME_EXTENSION = "gnome_extension"  # GNOME on Wayland, and 2brn's extension isn't answering
-WAYLAND_CAPTURE = "wayland_capture"  # Wayland: mss can't grab frames there (see _get_mss)
 NO_WINDOW_LIST = "no_window_list"  # the window list can't be read on this system
+# On Wayland the screen itself comes through the ScreenCast portal (capture_wayland), which
+# adds: screencast_pending (starting, maybe waiting for the user's answer to the prompt),
+# screencast_cancelled (the user said no), screencast_stopped (sharing ended), and
+# screencast_unavailable (no portal, or it failed).
 
 
 class CaptureUnavailable(Exception):
     """Capture must not run: there is no way to see which windows are on screen, and so
-    no way to keep excluded apps out of screenshots (or, WAYLAND_CAPTURE, no way to grab
-    the screen yet). ``reason`` (one of the constants above) is what /status reports."""
+    no way to keep excluded apps out of screenshots, or (Wayland) no way to grab the
+    screen. ``reason`` (one of the constants above) is what /status reports."""
 
     def __init__(self, reason: str):
         super().__init__(reason)
@@ -898,38 +895,46 @@ def get_app_for_monitor(monitor_rect: dict, windows: list) -> tuple[str, str]:
     return get_active_app()
 
 
+_wayland_capture: Any = None  # capture_wayland.screencast.WaylandCapture, on Wayland
+
+
+def _wayland() -> Any:
+    global _wayland_capture
+    if _wayland_capture is None:
+        from brn_daemon.capture_wayland.screencast import WaylandCapture
+
+        _wayland_capture = WaylandCapture()
+    return _wayland_capture
+
+
+def start_wayland_capture() -> None:
+    """On Wayland, start the ScreenCast portal session unless it's running or starting
+    (at daemon start, and on Resume after it stopped or the user cancelled)."""
+    if is_wayland_session():
+        _wayland().start()
+
+
+def stop_wayland_capture() -> None:
+    if _wayland_capture is not None:
+        _wayland_capture.close()
+
+
 def capture_all_monitors_with_rects() -> list[tuple[int, "Image.Image", dict]]:
-    """Like capture_all_monitors() but also returns the raw mss monitor dict per monitor.
-    Each element: (monitor_index, PIL.Image, mss_monitor_dict).
-    The mss_monitor_dict contains left/top/width/height for overlap detection.
+    """Grab every monitor: (monitor_index, PIL.Image, monitor_rect) each, where
+    monitor_rect has left/top/width/height for the overlap checks.
+
+    On Wayland the frames come from the ScreenCast portal (CaptureUnavailable while it
+    isn't running; a monitor with no frame yet is left out), and the rects are the
+    portal's logical ones, like the window rects. Elsewhere mss grabs them.
     """
+    if is_wayland_session():
+        return _wayland().grab()
     sct = _get_mss()
     results = []
     for idx, monitor in enumerate(sct.monitors[1:], start=1):
         raw = sct.grab(monitor)
         img = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
         results.append((idx, img, dict(monitor)))
-    return results
-
-
-def capture_screenshot() -> Image.Image:
-    """Capture the primary monitor and return a PIL Image."""
-    sct = _get_mss()
-    monitor = sct.monitors[1]  # primary monitor
-    raw = sct.grab(monitor)
-    return Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
-
-
-def capture_all_monitors() -> list[tuple[int, Image.Image]]:
-    """Capture every connected monitor. Returns list of (monitor_index, image).
-    monitor_index matches mss.monitors — starts at 1 (monitors[0] is the combined virtual screen).
-    """
-    sct = _get_mss()
-    results = []
-    for idx, monitor in enumerate(sct.monitors[1:], start=1):
-        raw = sct.grab(monitor)
-        img = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
-        results.append((idx, img))
     return results
 
 

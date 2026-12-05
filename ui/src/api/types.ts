@@ -1,12 +1,17 @@
 export interface DaemonStatus {
   /** locked: screenshot encryption is on but its password isn't loaded, so nothing is captured.
-   *  unavailable: excluded apps can't be checked on this system, so nothing is captured. */
+   *  unavailable: excluded apps can't be checked on this system, or on Wayland screen
+   *  sharing isn't running, so nothing is captured. */
   status: 'capturing' | 'paused' | 'locked' | 'unavailable' | 'error'
   /** Why, while status is unavailable: a Wayland desktop whose windows 2brn can't see
-   *  (not GNOME, KDE Plasma, Sway or Hyprland),
-   *  GNOME on Wayland without 2brn's extension answering, Wayland (where frames can't be
-   *  grabbed yet), or the window list can't be read. */
-  unavailable_reason: 'wayland' | 'gnome_extension' | 'wayland_capture' | 'no_window_list' | null
+   *  (not GNOME, KDE Plasma, Sway or Hyprland), GNOME on Wayland without 2brn's extension
+   *  answering, or the window list can't be read. Or, on Wayland, screen sharing (the
+   *  ScreenCast portal) is starting or waiting for the prompt, was declined, ended, or
+   *  isn't offered by the desktop. */
+  unavailable_reason:
+    | 'wayland' | 'gnome_extension' | 'no_window_list'
+    | 'screencast_pending' | 'screencast_cancelled' | 'screencast_stopped' | 'screencast_unavailable'
+    | null
   capture_count_today: number
   last_captured_at: string | null
   daemon_version: string

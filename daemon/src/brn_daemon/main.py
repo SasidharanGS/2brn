@@ -615,4 +615,9 @@ if __name__ == "__main__":
     from brn_daemon.routes import connection_info as _connection_info
 
     _connection_info.BOUND_HOST = host
-    uvicorn.run("brn_daemon.main:app", host=host, port=7842, reload=False)
+    # Run through shutdown.serve so POST /shutdown and "Delete all my data" can stop the
+    # server cleanly on every OS. Open requests get 5 s to finish on shutdown, leaving
+    # the lifespan shutdown time to run before the desktop app gives up waiting (10 s).
+    from brn_daemon.shutdown import serve
+
+    serve(uvicorn.Config("brn_daemon.main:app", host=host, port=7842, timeout_graceful_shutdown=5))

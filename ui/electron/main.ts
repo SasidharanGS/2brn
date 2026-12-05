@@ -6,12 +6,14 @@ import * as http from 'http'
 import * as os from 'os'
 import { installSupport } from './support'
 import { installTray } from './tray'
+import { hasTrayArea } from './trayArea'
 import { installSetup } from './setup'
+import { stopGracefully } from './stopProcess'
 import { isAutostartEnabled, setAutostart } from './autostart'
 import { pipeline } from 'stream/promises'
-
-const DAEMON_PORT = 7842
-const DAEMON_HOST = '127.0.0.1'
+import { pathToFileURL } from 'url'
+import { contentSecurityPolicy, DAEMON_HOST, DAEMON_PORT } from './contentPolicy'
+import { navigationAction } from './navigation'
 
 function log(level: 'info' | 'warn' | 'error', msg: string): void {
   const ts = new Date().toISOString().substring(11, 23)
@@ -176,18 +178,24 @@ function probeDaemon(): Promise<RunningDaemon | null> {
   })
 }
 
-/** Ask the daemon on the port to stop, and wait (up to 15 s) until it has. */
-async function shutdownRunningDaemon(): Promise<void> {
-  await new Promise<void>((resolve) => {
+/** Ask the daemon on the port to stop (POST /shutdown). It then shuts down cleanly,
+ *  running its shutdown code, on every OS. Resolves to whether it agreed. */
+function requestDaemonShutdown(): Promise<boolean> {
+  return new Promise((resolve) => {
     const req = http.request(
       { hostname: DAEMON_HOST, port: DAEMON_PORT, path: '/shutdown', method: 'POST', timeout: 3000,
         headers: { Authorization: `Bearer ${readApiToken()}` } },
-      (res) => { res.resume(); res.on('end', () => resolve()) },
+      (res) => { res.resume(); res.on('end', () => resolve(res.statusCode === 200)) },
     )
-    req.on('error', () => resolve())
-    req.on('timeout', () => { req.destroy(); resolve() })
+    req.on('error', () => resolve(false))
+    req.on('timeout', () => { req.destroy(); resolve(false) })
     req.end()
   })
+}
+
+/** Ask the daemon on the port to stop, and wait (up to 15 s) until it has. */
+async function shutdownRunningDaemon(): Promise<void> {
+  await requestDaemonShutdown()
   for (let i = 0; i < 30 && await probeDaemon(); i++) await new Promise(r => setTimeout(r, 500))
 }
 
@@ -276,34 +284,8 @@ function pollDaemonHealth(): void {
 }
 
 function applyContentSecurityPolicy(): void {
-  // Lock down what the renderer may load/connect to. Prod is strict — only
-  // same-origin assets, and network connections only to the local daemon (no
-  // external script/font/connect at all, so a malicious string rendered by
-  // react-markdown can't exfiltrate or pull remote code). Dev relaxes script +
-  // connect for Vite's HMR (inline/eval + the dev-server websocket).
-  const daemon = `http://${DAEMON_HOST}:${DAEMON_PORT}`
-  const policy = (isDev()
-    ? [
-        "default-src 'self'",
-        "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
-        "style-src 'self' 'unsafe-inline'",
-        "img-src 'self' data: blob:",
-        "font-src 'self' data:",
-        `connect-src 'self' ${daemon} http://localhost:5173 ws://localhost:5173`,
-      ]
-    : [
-        "default-src 'self'",
-        "script-src 'self'",
-        "style-src 'self' 'unsafe-inline'",
-        "img-src 'self' data: blob:",
-        "font-src 'self' data:",
-        `connect-src 'self' ${daemon}`,
-        "object-src 'none'",
-        "base-uri 'self'",
-        "form-action 'none'",
-      ]
-  ).join('; ')
-
+  // index.html carries the same policy (see contentPolicy.ts).
+  const policy = contentSecurityPolicy(isDev())
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     callback({
       responseHeaders: { ...details.responseHeaders, 'Content-Security-Policy': [policy] },
@@ -331,25 +313,27 @@ function createWindow(): void {
     mainWindow = null
   })
 
-  // LLM/note text is rendered via react-markdown, so never let a link navigate
-  // the app frame or open an in-app popup. External links go to the system browser.
+  // The window only ever shows the app's own page; web links open in the default
+  // browser, and nothing opens an in-app popup.
+  const appUrl = isDev()
+    ? process.env.VITE_DEV_SERVER_URL ?? 'http://localhost:5173'
+    : pathToFileURL(path.join(__dirname, '../index.html')).href
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
+    if (navigationAction(url, appUrl) === 'open-external') void shell.openExternal(url)
     return { action: 'deny' }
   })
   mainWindow.webContents.on('will-navigate', (event, url) => {
-    const devUrl = process.env.VITE_DEV_SERVER_URL ?? 'http://localhost:5173'
-    if (url.startsWith('file://') || (isDev() && url.startsWith(devUrl))) return
+    const action = navigationAction(url, appUrl)
+    if (action === 'allow') return
     event.preventDefault()
-    if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
+    if (action === 'open-external') void shell.openExternal(url)
+  })
+  mainWindow.webContents.on('will-redirect', (event, url) => {
+    if (navigationAction(url, appUrl) !== 'allow') event.preventDefault()
   })
 
-  if (isDev()) {
-    mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL ?? 'http://localhost:5173')
-    mainWindow.webContents.openDevTools()
-  } else {
-    mainWindow.loadFile(path.join(__dirname, '../index.html'))
-  }
+  mainWindow.loadURL(appUrl)
+  if (isDev()) mainWindow.webContents.openDevTools()
 }
 
 ipcMain.handle('get-daemon-port', () => DAEMON_PORT)
@@ -383,27 +367,26 @@ ipcMain.handle('set-launch-at-login', (_event, enabled: boolean) => {
 // autostart entry pointing at the copy that's running.
 if (app.isPackaged && linux && isAutostartEnabled(configDir)) setAutostart(configDir, true, appCommand)
 
-/** Stop the daemon this app spawned (no-op if it runs externally) and wait for it to exit. */
+// How long a stopping daemon gets to run its shutdown code before it's killed.
+const DAEMON_STOP_TIMEOUT_MS = 10_000
+
+/** Stop the daemon this app spawned (no-op if it runs externally) and wait for it to
+ *  exit. It's asked over POST /shutdown, so its shutdown code runs on every OS, and
+ *  killed only if it refuses or hasn't exited within DAEMON_STOP_TIMEOUT_MS. */
 function stopDaemon(): Promise<void> {
   const owned = daemon
   if (!owned) return Promise.resolve()
   daemon = null
   owned.removeAllListeners('exit')
-  return new Promise((resolve) => {
-    owned.once('exit', () => resolve())
-    owned.kill('SIGTERM')
-  })
+  return stopGracefully(owned, requestDaemonShutdown, DAEMON_STOP_TIMEOUT_MS,
+    why => log('warn', `killing the daemon: ${why}`))
 }
 
-ipcMain.handle('restart-daemon', () => {
+ipcMain.handle('restart-daemon', async () => {
   if (!daemon) return { ok: false, reason: 'not-owned' }
-  daemon.removeAllListeners('exit')
-  daemon.once('exit', () => {
-    daemonRestartAttempts = 0
-    startDaemon()
-  })
-  daemon.kill('SIGTERM')
-  daemon = null
+  await stopDaemon()
+  daemonRestartAttempts = 0
+  startDaemon()
   return { ok: true }
 })
 
@@ -486,19 +469,29 @@ function showWindow(): void {
 
 // Closing the window doesn't quit: 2brn keeps capturing in the background, and the
 // menu-bar icon shows that and has Quit. (On every OS, not just macOS.) Handling the
-// event at all is what stops Electron's default quit on Windows/Linux.
-app.on('window-all-closed', () => { /* keep running */ })
+// event at all is what stops Electron's default quit on Windows/Linux. A Linux desktop
+// with no tray area would leave nothing on screen, so there closing the window quits
+// (which stops the daemon), and capture never keeps running out of sight.
+const trayArea = hasTrayArea()
+app.on('window-all-closed', async () => {
+  if (!(await trayArea)) app.quit()
+})
+
+// Quit (from the tray, the menu or a signal) stops the daemon cleanly first: hold the
+// quit until it has exited, then quit for real (the daemon is gone by then).
+app.on('before-quit', (event) => {
+  if (!daemon) return
+  event.preventDefault()
+  void stopDaemon().finally(() => app.quit())
+})
 
 app.on('quit', () => {
   if (healthPollTimer) clearInterval(healthPollTimer)
   daemon?.kill()
 })
 
-// Kill the spawned daemon on external termination (kill, OS shutdown), not just
-// on a clean Electron quit, so it isn't orphaned on port 7842.
+// Stop the spawned daemon on external termination (kill, OS shutdown), not just on a
+// Quit from the app, so it isn't orphaned on port 7842.
 for (const sig of ['SIGTERM', 'SIGINT'] as const) {
-  process.on(sig, () => {
-    daemon?.kill()
-    app.quit()
-  })
+  process.on(sig, () => app.quit())
 }

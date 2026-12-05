@@ -87,7 +87,7 @@
         </div>
         <div class="card">
           <h3>B · spawned by the app</h3>
-          <p>If <code>GET /status</code> doesn't answer within 2 s, Electron spawns the same entry point, <code>python -m brn_daemon.main</code>, so it honours <code>lan_access</code> too. Auto-restarts back off 10 s → 5 min (5 tries). It's killed when the app quits.</p>
+          <p>If <code>GET /status</code> doesn't answer within 2 s, Electron spawns the same entry point, <code>python -m brn_daemon.main</code>, so it honours <code>lan_access</code> too. Auto-restarts back off 10 s → 5 min (5 tries). When the app quits (or restarts the daemon) it asks the daemon to stop with <code>POST /shutdown</code>, so the daemon's shutdown code runs on every OS, and kills it only if it hasn't exited after 10 s.</p>
           <ul>
             <li><strong>Dev:</strong> <code>daemon/.venv/bin/python3</code> (or <code>uv run</code>).</li>
             <li><strong>Packaged app:</strong> there's no bundled venv, so <code>uv run --frozen --no-dev --no-editable --reinstall-package brn-daemon --managed-python --python 3.12</code> builds one in <code>~/.2brn/daemon-venv</code>, never inside the signed app. If uv isn't installed, a dialog explains what to do.</li>

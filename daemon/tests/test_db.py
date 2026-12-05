@@ -1,9 +1,38 @@
+import os
+import sys
 from datetime import UTC
 
 import aiosqlite
 import pytest
 
-from brn_daemon.db import get_db_path, init_db
+from brn_daemon.db import ensure_brn_home, get_db_path, init_db
+
+posix_only = pytest.mark.skipif(sys.platform == "win32", reason="Windows has no Unix permission bits")
+
+
+@posix_only
+async def test_init_db_creates_data_folder_owner_only(tmp_path, monkeypatch):
+    home = tmp_path / "brn"
+    monkeypatch.setenv("BRN_HOME", str(home))
+    await init_db()
+    assert (home.stat().st_mode & 0o777) == 0o700
+
+
+@posix_only
+async def test_init_db_tightens_existing_data_folder(tmp_path, monkeypatch):
+    home = tmp_path / "brn"
+    home.mkdir(mode=0o755)
+    os.chmod(home, 0o755)
+    monkeypatch.setenv("BRN_HOME", str(home))
+    await init_db()
+    assert (home.stat().st_mode & 0o777) == 0o700
+
+
+def test_ensure_brn_home_creates_missing_parents(tmp_path, monkeypatch):
+    home = tmp_path / "a" / "b" / "brn"
+    monkeypatch.setenv("BRN_HOME", str(home))
+    assert ensure_brn_home() == home
+    assert home.is_dir()
 
 
 async def test_init_db_creates_all_tables(tmp_home):

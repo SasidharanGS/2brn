@@ -143,3 +143,33 @@ async def test_disable_keeps_the_key_while_any_screenshot_is_still_encrypted(app
     assert is_initialised()
     assert kr.store[("2brn", "screenshot_password")] == "password-the-first"
     assert app.state.context.screenshot_key == key
+
+
+@pytest.fixture
+def no_secret_store():
+    """A desktop with no secret store: keyring falls back to its fail backend."""
+    from keyring.backends import fail
+    keyring.set_keyring(fail.Keyring())  # the autouse memory_keyring fixture restores it
+
+
+async def test_enable_without_a_secret_store_says_why_and_writes_nothing(app, kr, no_secret_store):
+    from brn_daemon.config import NO_SECRET_STORE_MESSAGE
+    resp = await _call(app, "POST", {"password": "password-the-first", "encrypt_existing": False})
+    assert resp.status_code == 503
+    assert resp.json()["detail"] == NO_SECRET_STORE_MESSAGE
+    assert not (get_brn_home() / "encryption.json").exists()
+    assert kr.store == {}
+    assert app.state.context.screenshot_key is None
+
+
+async def test_change_password_without_a_secret_store_says_why(app, kr):
+    from keyring.backends import fail
+
+    from brn_daemon.config import NO_SECRET_STORE_MESSAGE
+    await _enable(app)  # set up while a secret store was still there
+    keyring.set_keyring(fail.Keyring())  # the autouse memory_keyring fixture restores it
+    before = (get_brn_home() / "encryption.json").read_bytes()
+    resp = await _call(app, "PUT", {"old_password": "password-the-first", "new_password": "password-the-second"})
+    assert resp.status_code == 503
+    assert resp.json()["detail"] == NO_SECRET_STORE_MESSAGE
+    assert (get_brn_home() / "encryption.json").read_bytes() == before

@@ -197,11 +197,12 @@ def test_parse_handles_json_wrapped_in_markdown():
     result = parse_inference_response(raw)
     assert result.task_category == "work"
 
-def test_parse_invalid_response_returns_defaults():
-    result = parse_inference_response("not json at all")
-    assert result.task_category == "other"
-    assert result.productivity_state == "idle"
-    assert result.task_category_confidence == 0.0
+def test_parse_invalid_response_returns_none():
+    assert parse_inference_response("not json at all") is None
+
+
+def test_parse_non_object_json_returns_none():
+    assert parse_inference_response('["work", "focused"]') is None
 
 def test_parse_unknown_category_falls_back_to_other():
     raw = json.dumps({
@@ -384,6 +385,49 @@ async def test_process_one_embed_failure_activity_survives(tmp_home, db):
     assert activity[1] is None, "chroma_id should be NULL after embed failure"
 
 
+async def test_process_one_unreadable_reply_stores_no_activity(tmp_home, db):
+    """An unreadable model reply must leave the capture unclassified (issue #294):
+    no blank other/idle activity row, nothing re-enqueued, and a later backfill
+    picks the capture up again.
+    """
+    from brn_daemon.db import get_db_path
+
+    chat_fn = AsyncMock(return_value="Sure! The user is editing code in VSCodium.")
+    q = InferenceQueue(chat_fn=chat_fn, db_path_fn=get_db_path)
+    capture_id = await _insert_capture(db, captured_at=_ts(hours=1), ocr_text=READABLE)
+
+    await q._process_one(capture_id, "VSCodium", "main.py", READABLE)
+
+    cur = await db.execute("SELECT COUNT(*) FROM activities WHERE capture_id = ?", (capture_id,))
+    assert (await cur.fetchone())[0] == 0
+    assert q.queue_depth == 0, "a failed reply must not re-enqueue itself"
+    assert q.failed_capture_ids == [capture_id]
+
+    result = await q.backfill_unclassified()
+    assert result["queued"] == 1
+
+
+async def test_unreadable_reply_is_not_cloned_onto_heartbeat_captures(tmp_home, db):
+    """With no activity on the source, clone_activity has nothing to copy, so a
+    heartbeat capture of the same screen gets its own inference instead of a
+    copied blank row.
+    """
+    from brn_daemon.db import get_db_path
+
+    q = InferenceQueue(chat_fn=AsyncMock(return_value="not json"), db_path_fn=get_db_path)
+    source_id = await _insert_capture(db, ocr_text=READABLE)
+    await q._process_one(source_id, "VSCodium", "main.py", READABLE)
+    heartbeat_id = await _insert_capture(db, captured_at="2026-06-12T10:01:00", ocr_text=READABLE)
+
+    cloned = await clone_activity(
+        db, source_capture_id=source_id, capture_id=heartbeat_id, started_at="2026-06-12T10:01:00"
+    )
+
+    assert cloned is False
+    cur = await db.execute("SELECT COUNT(*) FROM activities")
+    assert (await cur.fetchone())[0] == 0
+
+
 async def test_heal_unembedded_re_embeds_null_chroma_id(tmp_home, db):
     """heal_unembedded must call embed_activity for activities with chroma_id IS NULL."""
     from brn_daemon.db import get_db_path
@@ -526,3 +570,24 @@ async def test_backfill_default_response_has_no_sparse_keys(tmp_home, db):
     queue = _queue(tmp_home)
     result = await queue.backfill_unclassified()
     assert result == {"queued": 0, "remaining": 0}
+
+
+async def test_heal_pass_stops_when_the_embedding_provider_is_down(tmp_home, db):
+    """embed_activity swallows its own errors and reports False. A backlog bigger than
+    one batch with the provider down must stop after one batch, not reselect the same
+    rows for as long as the daemon runs (review D12)."""
+    from brn_daemon.db import get_db_path
+
+    await db.executemany(
+        "INSERT INTO activities (started_at, summary, task_category, productivity_state) "
+        "VALUES ('2024-01-01T10:00:00', 'did stuff', 'work', 'productive')",
+        [()] * 250,
+    )
+    await db.commit()
+
+    mock_embed = MagicMock()
+    mock_embed.embed_activity = AsyncMock(return_value=False)
+    q = InferenceQueue(chat_fn=AsyncMock(), db_path_fn=get_db_path, embedding_service=mock_embed)
+
+    assert await q.heal_unembedded() == 0
+    assert mock_embed.embed_activity.await_count == 200  # one batch, then stop

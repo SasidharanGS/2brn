@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { queryKeys } from '../api/queryKeys'
@@ -68,6 +68,18 @@ export function useSettingsForm() {
 
   const { data: settings }     = useQuery({ queryKey: queryKeys.settings(),   queryFn: api.getSettings })
   const { data: exclusions = [] } = useQuery({ queryKey: queryKeys.exclusions(), queryFn: api.getExclusions })
+  // Apps 2brn has captured: suggested while typing an exclusion, because a name
+  // that doesn't match what the OS reports silently excludes nothing.
+  const { data: seenApps } = useQuery({ queryKey: queryKeys.seenApps(), queryFn: api.getSeenApps })
+  const appSuggestions = useMemo(() => {
+    const excluded = new Set(exclusions.map(ex => ex.app_name.toLowerCase()))
+    return (seenApps ?? []).filter(name => !excluded.has(name.toLowerCase()))
+  }, [seenApps, exclusions])
+  // Hint at a typo only when no seen app contains the typed text (ignoring case),
+  // so partly typing a real name ("VSC" for "VSCodium") shows nothing.
+  const typedApp = newApp.trim().toLowerCase()
+  const newAppUnseen = seenApps !== undefined && typedApp !== ''
+    && !seenApps.some(name => name.toLowerCase().includes(typedApp))
   // Actual vs saved LAN state, so the Network section can say when a restart is needed.
   const { lan } = useConnectionInfo()
 
@@ -290,7 +302,7 @@ export function useSettingsForm() {
     saveMessage, flash,
     daemonOwned, restartState, handleRestartDaemon,
     includeSparse, setIncludeSparse, backfillResult, resyncResult,
-    newApp, setNewApp,
+    newApp, setNewApp, appSuggestions, newAppUnseen,
     encPwd, setEncPwd, encPwdConfirm, setEncPwdConfirm,
     encOldPwd, setEncOldPwd, encNewPwd, setEncNewPwd,
     encNewPwdConfirm, setEncNewPwdConfirm, encDisablePwd, setEncDisablePwd, encUnlockPwd, setEncUnlockPwd,

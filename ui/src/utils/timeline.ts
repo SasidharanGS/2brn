@@ -37,6 +37,17 @@ export function groupActivitiesByHour(filtered: ActivityRecord[]): HourGroups {
   return { byHour, activeHours, railHours }
 }
 
+/**
+ * The text a timeline row shows. Never blank: an activity saved with an empty
+ * summary (an unreadable model reply, before #294) falls back to the app name
+ * and window title of its capture.
+ */
+export function activityTitle(a: Pick<ActivityRecord, 'summary' | 'app_name' | 'window_title'>): string {
+  const summary = a.summary?.trim()
+  if (summary) return summary
+  return [a.app_name, a.window_title].filter(Boolean).join(' · ') || 'Unknown app'
+}
+
 /** Whole-hour label for the rail + sticky headings, e.g. "09:00 am". */
 export function fmtHour(h: number): string {
   const ap = h < 12 ? 'am' : 'pm'

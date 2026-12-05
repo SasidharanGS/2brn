@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react'
 import { categoryChip, stateChip } from '../utils/design'
 import { fmtDur } from '../utils/time'
-import { fmtHour } from '../utils/timeline'
+import { activityTitle, fmtHour } from '../utils/timeline'
 import type { ActivityRecord, SessionsResponse } from '../api/types'
 import { useTimelineFeed, ALL_CATEGORIES, ALL_STATES } from '../hooks/useTimelineFeed'
 import { useHourScroll } from '../hooks/useHourScroll'
@@ -136,7 +136,7 @@ function TimelineRow({ act, selected, onToggle }: { act: ActivityRecord; selecte
           {time} <span style={{ opacity: 0.7 }}>{ampm}</span>
         </div>
         <span style={{ width: 8, height: 8, borderRadius: '50%', background: inkVar(lvl), justifySelf: 'center' }} />
-        <div style={{ fontSize: 'var(--k-text-title)', color: 'var(--k-fg)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: selected ? 'normal' : 'nowrap' }}>{act.summary ?? '—'}</div>
+        <div style={{ fontSize: 'var(--k-text-title)', color: 'var(--k-fg)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: selected ? 'normal' : 'nowrap' }}>{activityTitle(act)}</div>
         <div style={{ display: 'flex', gap: 'var(--k-space-xs)', alignItems: 'center' }}>
           <span style={{ background: 'var(--pill-bg)', color: 'var(--k-muted)', borderRadius: 'var(--k-radius-pill)', padding: '2px 7px', fontSize: 'var(--k-text-meta)', whiteSpace: 'nowrap' }}>{act.task_category ?? 'other'}</span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 'var(--k-text-meta)', color: 'var(--k-muted)', whiteSpace: 'nowrap' }}>
@@ -157,7 +157,7 @@ function TimelineRow({ act, selected, onToggle }: { act: ActivityRecord; selecte
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <span style={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, background: cc.dot }} />
         <span style={{ fontSize: 11, fontFamily: 'var(--k-font-mono)', width: 40, flexShrink: 0, color: 'var(--text-dim)' }}>{new Date(act.started_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-        <span style={{ fontSize: 14, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--text)' }}>{act.summary ?? '—'}</span>
+        <span style={{ fontSize: 14, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--text)' }}>{activityTitle(act)}</span>
         <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, fontWeight: 500, flexShrink: 0, background: cc.bg, color: cc.text }}>{act.task_category ?? 'other'}</span>
         <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, flexShrink: 0, background: sc.bg, color: sc.text }}>{act.productivity_state ?? '—'}</span>
       </div>

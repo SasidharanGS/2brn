@@ -77,6 +77,14 @@ async def test_get_activities_returns_seeded_activity(activities_client):
     assert data[0]["task_category"] == "work"
 
 
+async def test_get_activities_includes_capture_app_and_window(activities_client):
+    """The timeline labels an empty-summary row with these (issue #294)."""
+    resp = await activities_client.get("/activities?date=2026-05-28")
+    data = resp.json()
+    assert data[0]["app_name"] == "Safari"
+    assert data[0]["window_title"] == "GitHub"
+
+
 async def test_get_activities_filters_by_category(activities_client):
     resp = await activities_client.get("/activities?date=2026-05-28&task_category=play")
     assert resp.status_code == 200

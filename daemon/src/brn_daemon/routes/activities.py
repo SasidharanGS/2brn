@@ -22,6 +22,10 @@ class ActivityRecord(BaseModel):
     productivity_state: str | None
     productivity_confidence: float | None
     category_overridden_by_user: bool
+    # From the activity's capture, so the timeline can label a row whose
+    # summary is empty instead of showing a blank line.
+    app_name: str | None = None
+    window_title: str | None = None
 
 @router.get("/activities", response_model=list[ActivityRecord])
 async def get_activities(
@@ -38,23 +42,25 @@ async def get_activities(
             lo, hi = local_day_bounds_utc(date)
         except ValueError:
             raise HTTPException(400, f"Invalid date '{date}', expected YYYY-MM-DD") from None
-        conditions.append("started_at >= ?")
-        conditions.append("started_at <= ?")
+        conditions.append("a.started_at >= ?")
+        conditions.append("a.started_at <= ?")
         params.extend([lo, hi])
     if task_category:
-        conditions.append("task_category = ?")
+        conditions.append("a.task_category = ?")
         params.append(task_category)
     if productivity_state:
-        conditions.append("productivity_state = ?")
+        conditions.append("a.productivity_state = ?")
         params.append(productivity_state)
     where = ("WHERE " + " AND ".join(conditions)) if conditions else ""
     async with get_conn() as conn:
         conn.row_factory = aiosqlite.Row
         cur = await conn.execute(
-            f"SELECT id, capture_id, started_at, summary, tags, "
-            f"task_category, task_category_confidence, productivity_state, "
-            f"productivity_confidence, category_overridden_by_user "
-            f"FROM activities {where} ORDER BY started_at",
+            f"SELECT a.id, a.capture_id, a.started_at, a.summary, a.tags, "
+            f"a.task_category, a.task_category_confidence, a.productivity_state, "
+            f"a.productivity_confidence, a.category_overridden_by_user, "
+            f"c.app_name, c.window_title "
+            f"FROM activities a LEFT JOIN captures c ON c.id = a.capture_id "
+            f"{where} ORDER BY a.started_at",
             params
         )
         rows = await cur.fetchall()

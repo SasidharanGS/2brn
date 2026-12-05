@@ -30,7 +30,7 @@ from brn_daemon import repository
 from brn_daemon.config import delete_all_keychain_entries
 from brn_daemon.context import AppContext, get_context
 from brn_daemon.db import get_brn_home
-from brn_daemon.user_data import build_export_zip, is_safe_to_wipe
+from brn_daemon.user_data import build_export_zip, is_safe_to_wipe, mark_wipe_pending
 
 router = APIRouter()
 
@@ -80,6 +80,8 @@ async def delete_all_data(body: DeleteAllRequest, ctx: AppContext = Depends(get_
     except Exception as exc:
         raise HTTPException(500, f"Could not remove 2brn's keychain entries: {exc}") from exc
 
+    # Recorded on disk first, so the wipe still happens if shutdown is interrupted.
+    mark_wipe_pending()
     ctx.wipe_on_shutdown = True
     _request_shutdown()
     return {"ok": True}

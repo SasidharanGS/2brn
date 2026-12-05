@@ -14,8 +14,24 @@
 Nothing else to install. 2brn lives in your menu bar, where you can see it's
 recording and pause it. What it stores and sends: [PRIVACY.md](https://github.com/SasidharanGS/2brn/blob/main/PRIVACY.md).
 
+## Install (Windows, preview)
+
+1. Download `2brn-<version>-x64-setup.exe` below and run it.
+2. Windows SmartScreen may say it protected your PC, because the installer isn't
+   code-signed yet. Click **More info → Run anyway**.
+3. 2brn installs for your user only (no admin needed) and opens the same setup.
+
+## Install (Linux, preview)
+
+1. Download `2brn-<version>-x86_64.AppImage` below.
+2. Make it executable and run it: `chmod +x 2brn-*.AppImage && ./2brn-*.AppImage`
+3. Capture needs an X11 session for now; Wayland isn't supported yet.
+
+Windows and Linux builds pass automated checks but haven't been tested on many real
+machines yet. Problems there are especially welcome as bug reports.
+
 **Updating:** Settings → About & support → Check for updates, then download the new
-DMG and replace the app in Applications. Your data in `~/.2brn` is kept.
+installer (on macOS, replace the app in Applications). Your data in `~/.2brn` is kept.
 
 **Problems?** Help → Copy diagnostics, then Help → Report a bug. Nothing is sent
 automatically.

@@ -364,6 +364,9 @@ class PipeWireReader:
             return None  # e.g. a cursor-only update carries an empty chunk
         have = min(stride * height, d.maxsize - offset)
         data = ctypes.string_at(d.data + offset, have).ljust(stride * height, b"\0")
+        if not self.seq:  # what the producer actually sent, for diagnosis
+            print(f"pipewire_reader: format={video_format} {width}x{height} stride={stride} "
+                  f"crop={crop} data_type={d.type} chunk_size={chunk.size}", file=sys.stderr)
         return RawFrame(data, video_format, width, height, stride, crop)
 
     def _set_state(self, state: str) -> None:

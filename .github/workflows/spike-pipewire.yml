@@ -44,7 +44,11 @@ jobs:
             wireplumber > "$RUNNER_TEMP/wireplumber.log" 2>&1 &
             sleep 2
             pw-cli info 0 | head -20
-            BRN_PIPEWIRE_TEST=1 uv run --extra dev pytest tests/test_pipewire_reader.py -v -s --timeout=120
+            # Three rounds, to catch flaky negotiation or shutdown.
+            for round in 1 2 3; do
+              echo "=== round $round"
+              BRN_PIPEWIRE_TEST=1 uv run --extra dev pytest tests/test_pipewire_reader.py -v -s --timeout=120
+            done
           '
 
       - name: PipeWire logs

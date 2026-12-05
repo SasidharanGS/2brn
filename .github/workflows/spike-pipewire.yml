@@ -1,0 +1,54 @@
+name: Spike PipeWire reader
+
+# Spike for #297 only: proves our own PipeWire frame reader against a real PipeWire.
+# Runs on pushes to the spike branch, so it is never one of the required checks.
+on:
+  push:
+    branches: [spike/297-pipewire-reader]
+  workflow_dispatch:
+
+jobs:
+  pipewire:
+    name: PipeWire reader (real PipeWire, headless)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install PipeWire, WirePlumber and a GStreamer producer
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends \
+            pipewire pipewire-bin wireplumber dbus dbus-user-session \
+            gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-pipewire
+          pipewire --version
+          wireplumber --version || true
+
+      - name: Set up Python + uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --extra dev
+        working-directory: daemon
+
+      - name: Run the reader against real PipeWire
+        working-directory: daemon
+        run: |
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          chmod 700 "$XDG_RUNTIME_DIR"
+          dbus-run-session -- bash -euxc '
+            pipewire > "$RUNNER_TEMP/pipewire.log" 2>&1 &
+            sleep 1
+            wireplumber > "$RUNNER_TEMP/wireplumber.log" 2>&1 &
+            sleep 2
+            pw-cli info 0 | head -20
+            BRN_PIPEWIRE_TEST=1 uv run --extra dev pytest tests/test_pipewire_reader.py -v -s --timeout=120
+          '
+
+      - name: PipeWire logs
+        if: always()
+        run: |
+          echo "--- pipewire"; cat "$RUNNER_TEMP/pipewire.log" || true
+          echo "--- wireplumber"; cat "$RUNNER_TEMP/wireplumber.log" || true

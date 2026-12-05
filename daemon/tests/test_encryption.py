@@ -1,6 +1,9 @@
 """Tests for screenshot encryption."""
-import pytest
+import os
+from pathlib import Path
+
 import aiosqlite
+import pytest
 
 from brn_daemon.db import get_brn_home, get_db_path, init_db
 from brn_daemon.encryption import (
@@ -9,6 +12,8 @@ from brn_daemon.encryption import (
     KEY_LENGTH,
     NONCE_LENGTH,
     SALT_LENGTH,
+    VERIFIER_PLAINTEXT,
+    change_password,
     decrypt_all_screenshots,
     decrypt_bytes,
     delete_encryption_state,
@@ -18,7 +23,6 @@ from brn_daemon.encryption import (
     initialize_encryption,
     is_initialised,
     load_encryption_state,
-    re_encrypt_all_screenshots,
     save_encryption_state,
     verify_password,
 )
@@ -94,9 +98,13 @@ def test_initialize_encryption_roundtrip(tmp_home):
     state = load_encryption_state()
     assert state is not None
     assert len(state.salt) == SALT_LENGTH
-    # Verifier decrypts back to the canonical plaintext under our derived key
-    from brn_daemon.encryption import VERIFIER_PLAINTEXT
-    assert decrypt_bytes(state.verifier, key) == VERIFIER_PLAINTEXT
+    # The verifier is under the password-derived key; screenshots use a separate
+    # random data key, stored wrapped with the password key.
+    password_key = derive_key("hunter22-long-enough", state.salt)
+    assert decrypt_bytes(state.verifier, password_key) == VERIFIER_PLAINTEXT
+    assert state.version == 2 and state.wrapped_key is not None
+    assert key != password_key
+    assert verify_password("hunter22-long-enough") == key
 
 
 def test_initialize_encryption_refuses_double_init(tmp_home):
@@ -173,48 +181,76 @@ def test_decrypt_all_screenshots(tmp_home):
     assert (d / "a.jpg").read_bytes() == b"contents-a"
 
 
-def test_re_encrypt_all_screenshots(tmp_home):
-    old_key = initialize_encryption("password-the-first")
-    _write_screenshot("a.jpg", b"contents-a")
+def test_change_password_keeps_screenshots_readable(tmp_home):
+    data_key = initialize_encryption("password-the-first")
+    p = _write_screenshot("a.jpg", b"contents-a")
+    encrypt_existing_screenshots(data_key)
+    blob = Path(p + ".enc").read_bytes()
+
+    save_encryption_state(change_password(load_encryption_state(), "password-the-first", "password-the-second"))
+    # No screenshot was rewritten, and the new password unlocks the same data key.
+    assert Path(p + ".enc").read_bytes() == blob
+    assert verify_password("password-the-first") is None
+    assert decrypt_bytes(blob, verify_password("password-the-second")) == b"contents-a"
+
+
+def test_change_password_refuses_the_wrong_old_password(tmp_home):
+    initialize_encryption("password-the-first")
+    assert change_password(load_encryption_state(), "not-the-password", "password-the-second") is None
+
+
+def test_change_password_on_version_1_state_keeps_its_screenshots(tmp_home):
+    # Before data keys, the password-derived key encrypted the screenshots directly.
+    salt = b"\xaa" * SALT_LENGTH
+    old_key = derive_key("password-the-first", salt)
+    save_encryption_state(EncryptionState(salt=salt, verifier=encrypt_bytes(VERIFIER_PLAINTEXT, old_key)))
+    p = _write_screenshot("a.jpg", b"contents-a")
     encrypt_existing_screenshots(old_key)
+    assert verify_password("password-the-first") == old_key
 
-    # New key, manually derived (would normally be done by change_password endpoint)
-    new_key = derive_key("password-the-second", b"\xbb" * SALT_LENGTH)
-    ok, fail = re_encrypt_all_screenshots(old_key, new_key)
-    assert ok == 1 and fail == 0
+    save_encryption_state(change_password(load_encryption_state(), "password-the-first", "password-the-second"))
+    state = load_encryption_state()
+    assert state is not None and state.version == 2
+    assert decrypt_bytes(Path(p + ".enc").read_bytes(), verify_password("password-the-second")) == b"contents-a"
 
-    from pathlib import Path
+
+def test_decrypt_all_leaves_a_file_it_cannot_decrypt(tmp_home):
+    key = initialize_encryption("aaaaaaaa12345")
+    _write_screenshot("a.jpg", b"contents-a")
+    _write_screenshot("b.jpg", b"contents-b")
+    encrypt_existing_screenshots(key)
     d = get_brn_home() / "screenshots" / "2026" / "05" / "23"
-    enc_path = d / "a.jpg.enc"
-    assert enc_path.exists()
-    # Old key must no longer work; new key must.
-    with pytest.raises(Exception):
-        decrypt_bytes(enc_path.read_bytes(), old_key)
-    assert decrypt_bytes(enc_path.read_bytes(), new_key) == b"contents-a"
+    (d / "b.jpg.enc").write_bytes(encrypt_bytes(b"other", os.urandom(32)))  # under another key
+
+    assert decrypt_all_screenshots(key) == (1, 1)
+    assert (d / "a.jpg").read_bytes() == b"contents-a"
+    assert (d / "b.jpg.enc").exists() and not (d / "b.jpg").exists()
 
 
-async def test_mark_captures_encrypted_decrypted(tmp_home):
+async def _capture_paths() -> list[str]:
+    async with aiosqlite.connect(get_db_path()) as conn:
+        cur = await conn.execute("SELECT file_path FROM captures ORDER BY id")
+        return [r[0] for r in await cur.fetchall()]
+
+
+async def test_mark_captures_follows_the_files_on_disk(tmp_home):
     await init_db()
+    a, b = _write_screenshot("a.jpg"), _write_screenshot("b.jpg")
     async with aiosqlite.connect(get_db_path()) as conn:
-        await conn.execute(
-            "INSERT INTO captures (captured_at, trigger, file_path) VALUES ('2026-01-01', 'heartbeat', ?)",
-            ("/path/a.jpg",),
-        )
-        await conn.execute(
-            "INSERT INTO captures (captured_at, trigger, file_path) VALUES ('2026-01-01', 'heartbeat', ?)",
-            ("/path/b.jpg",),
-        )
+        for path in (a, b):
+            await conn.execute(
+                "INSERT INTO captures (captured_at, trigger, file_path) VALUES ('2026-01-01', 'heartbeat', ?)",
+                (path,),
+            )
         await conn.commit()
-    rows = await mark_captures_encrypted()
-    assert rows == 2
-    async with aiosqlite.connect(get_db_path()) as conn:
-        cur = await conn.execute("SELECT file_path FROM captures ORDER BY id")
-        paths = [r[0] for r in await cur.fetchall()]
-    assert paths == ["/path/a.jpg.enc", "/path/b.jpg.enc"]
 
-    rows = await mark_captures_decrypted()
-    assert rows == 2
-    async with aiosqlite.connect(get_db_path()) as conn:
-        cur = await conn.execute("SELECT file_path FROM captures ORDER BY id")
-        paths = [r[0] for r in await cur.fetchall()]
-    assert paths == ["/path/a.jpg", "/path/b.jpg"]
+    # a was encrypted; b failed and is still plaintext.
+    Path(a + ".enc").write_bytes(b"ciphertext")
+    Path(a).unlink()
+    assert await mark_captures_encrypted() == 1
+    assert await _capture_paths() == [a + ".enc", b]
+
+    Path(a).write_bytes(b"plaintext")
+    Path(a + ".enc").unlink()
+    assert await mark_captures_decrypted() == 1
+    assert await _capture_paths() == [a, b]

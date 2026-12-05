@@ -9,13 +9,19 @@ from httpx import ASGITransport, AsyncClient
 from keyring.errors import KeyringError, PasswordDeleteError
 from PIL import Image
 
-from brn_daemon import config
+from brn_daemon import config, user_data
 from brn_daemon import main as main_mod
 from brn_daemon.db import get_db_path, init_db
 from brn_daemon.encryption import encrypt_bytes
 from brn_daemon.repository import create_device
 from brn_daemon.routes import data_routes
-from brn_daemon.user_data import is_safe_to_wipe, wipe_brn_home
+from brn_daemon.user_data import (
+    WIPE_MARKER,
+    finish_pending_wipe,
+    is_safe_to_wipe,
+    mark_wipe_pending,
+    wipe_brn_home,
+)
 
 _AUTH = {"Authorization": "Bearer secret-token"}
 
@@ -50,7 +56,7 @@ def fake_keyring(monkeypatch):
 @pytest.fixture
 def shutdown_calls(monkeypatch):
     calls = []
-    monkeypatch.setattr(data_routes, "_request_shutdown", lambda: calls.append(True))
+    monkeypatch.setattr(data_routes, "request_shutdown", lambda: calls.append(True))
     return calls
 
 
@@ -178,6 +184,38 @@ async def test_delete_all_removes_keychain_entries_and_schedules_wipe(tmp_home, 
     assert ctx.paused is True
     assert ctx.wipe_on_shutdown is True
     assert shutdown_calls == [True]
+    # Recorded on disk too, so an interrupted shutdown still ends in a wipe.
+    assert (tmp_home / WIPE_MARKER).is_file()
+
+
+async def test_an_interrupted_wipe_is_finished_at_the_next_start(tmp_home):
+    await init_db()
+    await _seed(tmp_home)
+    (tmp_home / "chroma").mkdir()
+    mark_wipe_pending()  # delete-all was confirmed, then the daemon stopped before wiping
+
+    assert finish_pending_wipe() is True
+    assert not tmp_home.exists()
+
+
+async def test_a_wipe_that_fails_part_way_keeps_its_marker(tmp_home, monkeypatch):
+    await init_db()
+    (tmp_home / "chroma").mkdir()
+    mark_wipe_pending()
+
+    def fail(path, *args, **kwargs):
+        raise OSError("busy")
+
+    monkeypatch.setattr(user_data.shutil, "rmtree", fail)
+    with pytest.raises(OSError):
+        wipe_brn_home()
+    assert (tmp_home / WIPE_MARKER).is_file(), "the next start must retry the wipe"
+
+
+async def test_nothing_is_wiped_without_the_marker(tmp_home):
+    await init_db()
+    assert finish_pending_wipe() is False
+    assert (tmp_home / "2brn.db").is_file()
 
 
 async def test_delete_all_stops_if_keychain_removal_fails(tmp_home, monkeypatch, shutdown_calls):

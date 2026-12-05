@@ -317,9 +317,10 @@ and exactly what it sends to your AI provider. The short version:
 
 ## Auto-start
 
-In the app, turn on **Settings → Capture → Launch 2brn at login**. It's a normal
-macOS login item, so capture starts when you log in (manage it in System Settings →
-General → Login Items too).
+In the app, turn on **Settings → Capture → Launch 2brn at login**, so capture starts
+when you log in. It's a normal login item on macOS (also listed in System Settings →
+General → Login Items) and on Windows (Task Manager → Startup apps). On Linux it's an
+autostart entry, `~/.config/autostart/2brn.desktop`.
 
 ### Developers: run the daemon from a clone with launchd (macOS)
 

@@ -306,7 +306,7 @@ function EmptyIcon({ name }: { name: IconName }) {
     : <Icon name={name} size={28} />
 }
 
-const SAFE_URL_RE = /^(https?:|mailto:|\/|#)/i
+const SAFE_URL_RE = /^(https?:|mailto:)/i
 
 /** Markdown body. Modern uses the simple `.k-prose` style; minimal uses the
  *  elaborate per-variant `.m-prose` reading style (a genuine per-skin leaf). */

@@ -71,9 +71,10 @@ def is_private_browser_window(app_name: str, window_title: str) -> bool:
 def shows_private_window(windows: Iterable[tuple[str, str]], excluded_apps: Collection[str]) -> bool:
     """True when any (app_name, window_title) on a monitor is from an excluded app or is a
     private browser window. The whole frame is then dropped: a screenshot shows every
-    window on screen, not only the largest."""
+    window on screen, not only the largest. Excluded names match case-insensitively."""
+    excluded = {name.casefold() for name in excluded_apps}
     return any(
-        app_name in excluded_apps or is_private_browser_window(app_name, title)
+        app_name.casefold() in excluded or is_private_browser_window(app_name, title)
         for app_name, title in windows
     )
 

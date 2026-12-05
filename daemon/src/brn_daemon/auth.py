@@ -17,7 +17,7 @@ import os
 import re
 import secrets
 
-from brn_daemon.db import get_brn_home
+from brn_daemon.db import ensure_brn_home, get_brn_home
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +87,7 @@ def load_or_create_token() -> str:
             existing = path.read_text().strip()
             if existing:
                 return existing
-        get_brn_home().mkdir(parents=True, exist_ok=True)
+        ensure_brn_home()
         token = secrets.token_urlsafe(32)
         path.write_text(token)
         try:

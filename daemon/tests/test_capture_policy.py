@@ -268,6 +268,14 @@ def test_a_small_excluded_window_drops_the_frame():
     assert not shows_private_window(windows, {"Slack"})
 
 
+def test_excluded_app_names_match_case_insensitively():
+    """Issue #296: an exclusion typed as "vscodium" must still drop "VSCodium"."""
+    from brn_daemon.capture_policy import shows_private_window
+    assert shows_private_window([("VSCodium", "main.py")], {"vscodium"})
+    assert shows_private_window([("1password", "Vault")], {"1Password"})
+    assert not shows_private_window([("VSCodium", "main.py")], {"VSCode"})
+
+
 def test_a_private_browser_window_anywhere_drops_the_frame():
     from brn_daemon.capture_policy import PRIVATE_WINDOW_MARKERS, shows_private_window
     app, marker = next(iter(PRIVATE_WINDOW_MARKERS.items()))

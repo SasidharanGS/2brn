@@ -20,7 +20,7 @@ vi.mock('../../api/client', () => ({
 import { api } from '../../api/client'
 
 const unconfigured = {
-  paused: false, purge_months: 3, has_chat_key: false, has_embed_key: false,
+  paused: false, purge_months: 3, has_chat_key: false, has_embed_key: false, secret_store_available: true,
   screenshot_encryption_enabled: false,
   chat_provider: { type: 'openai_compatible', base_url: '', model: '' },
   embed_provider: { type: 'custom', base_url: '', model: '' },
@@ -42,6 +42,7 @@ function mockBridge({ platform, screen: screenAccess, detected }: Bridge) {
     relaunchApp: vi.fn(() => Promise.resolve()),
     detectLocalAI: vi.fn(() => Promise.resolve(detected)),
     ollamaPull: vi.fn(() => Promise.resolve({ ok: true })),
+    onOllamaPullProgress: vi.fn(() => () => {}),
     getLaunchAtLogin: vi.fn(() => Promise.resolve(false)),
     setLaunchAtLogin: vi.fn((v: boolean) => Promise.resolve(v)),
     isDaemonOwned: vi.fn(() => Promise.resolve(true)),
@@ -172,6 +173,18 @@ describe('Setup wizard', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Go back' }))
     expect(screen.queryByText(/what goes to OpenAI/)).not.toBeInTheDocument()
     expect(api.updateSettings).not.toHaveBeenCalled()
+  })
+
+  it('Easiest: says what to install, and takes no key, when there is no secret store', async () => {
+    ;(api.getSettings as Mock).mockResolvedValue({ ...unconfigured, secret_store_available: false })
+    mockBridge({ ...mac, platform: 'linux' })
+    renderSetup()
+    fireEvent.click(await screen.findByRole('button', { name: 'Get started' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Easiest/ }))
+    expect(await screen.findByText(/No secret store is running/)).toBeInTheDocument()
+    expect(screen.getByText('gnome-keyring')).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('sk-…')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
   })
 
   it('Private & free: guides installing Ollama when nothing is running', async () => {

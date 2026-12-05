@@ -3,13 +3,13 @@ import io
 import logging
 import os
 import platform
-import re
 import struct
-import subprocess
+import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path, PureWindowsPath
-from typing import Any
+from typing import Any, NamedTuple
 
 import mss
 from PIL import Image
@@ -63,21 +63,43 @@ def get_active_app() -> tuple[str, str]:
         return "", ""
 
 
-# ── Windows and Linux: the foreground window only ────────────────────────────
+# ── Windows and Linux: every window that can be showing ──────────────────────
 #
-# Neither OS has a cheap equivalent of Quartz's "every on-screen window with its
-# owner and bounds", so off macOS the per-tick snapshot is just the foreground
-# window. It is attributed to the monitor that contains its centre; the other
-# monitors get no app info for that tick.
+# Off macOS the per-tick snapshot is a list of WindowInfo, front to back: every
+# top-level window that isn't hidden or minimised. App exclusion checks all of
+# them (windows_on_monitor). Each frame is labelled with the foreground window,
+# on the monitor that contains its centre; the other monitors get no label.
+#
+# Capture is held back (CaptureUnavailable) wherever that list can't be read:
+# a screenshot that may show an excluded app must not be saved.
+
+WAYLAND = "wayland"  # a Wayland session: no window list, and mss gets black frames
+NO_WINDOW_LIST = "no_window_list"  # the window list can't be read on this system
+
+
+class CaptureUnavailable(Exception):
+    """Capture must not run, because there is no way to see which windows are on screen
+    and so no way to keep excluded apps out of screenshots. ``reason`` (WAYLAND or
+    NO_WINDOW_LIST) is what /status reports."""
+
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
+
+def is_wayland_session() -> bool:
+    # XWayland sets DISPLAY as well, but X11 clients see only the XWayland windows there.
+    return os.environ.get("XDG_SESSION_TYPE") == "wayland" or bool(os.environ.get("WAYLAND_DISPLAY"))
 
 
 @dataclass(frozen=True)
-class ActiveWindow:
-    """The foreground window on Windows or Linux (X11)."""
+class WindowInfo:
+    """A top-level window on Windows or Linux (X11)."""
 
     app_name: str
     title: str
     rect: tuple[int, int, int, int]  # left, top, right, bottom in screen pixels (as mss uses)
+    active: bool = False  # the foreground window
 
 
 _logged_once: set[str] = set()
@@ -91,7 +113,7 @@ def _first_time(key: str) -> bool:
     return True
 
 
-def _active_window() -> ActiveWindow | None:
+def _active_window() -> WindowInfo | None:
     system = platform.system()
     if system == "Windows":
         return _active_window_windows()
@@ -100,15 +122,35 @@ def _active_window() -> ActiveWindow | None:
     return None
 
 
+class _Win32(NamedTuple):
+    user32: Any
+    kernel32: Any
+    version: Any
+    dwmapi: Any
+    WNDENUMPROC: Any  # the EnumWindows callback type
+
+
 @functools.cache
-def _win32() -> tuple[Any, Any, Any]:
-    """(user32, kernel32, version) DLLs with the signatures this module calls."""
+def _win32() -> _Win32:
+    """The DLLs this module calls, with their signatures declared."""
     import ctypes
     from ctypes import wintypes
 
     user32 = ctypes.WinDLL("user32")  # type: ignore[attr-defined]
     kernel32 = ctypes.WinDLL("kernel32")  # type: ignore[attr-defined]
     version = ctypes.WinDLL("version")  # type: ignore[attr-defined]
+    dwmapi = ctypes.WinDLL("dwmapi")  # type: ignore[attr-defined]
+    wndenumproc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)  # type: ignore[attr-defined]
+    user32.EnumWindows.argtypes = [wndenumproc, wintypes.LPARAM]
+    user32.EnumWindows.restype = wintypes.BOOL
+    user32.EnumChildWindows.argtypes = [wintypes.HWND, wndenumproc, wintypes.LPARAM]
+    user32.EnumChildWindows.restype = wintypes.BOOL
+    user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user32.GetClassNameW.restype = ctypes.c_int
+    user32.IsWindowVisible.argtypes = [wintypes.HWND]
+    user32.IsWindowVisible.restype = wintypes.BOOL
+    user32.IsIconic.argtypes = [wintypes.HWND]
+    user32.IsIconic.restype = wintypes.BOOL
     user32.GetForegroundWindow.argtypes = []
     user32.GetForegroundWindow.restype = wintypes.HWND
     user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
@@ -119,6 +161,8 @@ def _win32() -> tuple[Any, Any, Any]:
     user32.GetWindowRect.restype = wintypes.BOOL
     user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
     user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+    dwmapi.DwmGetWindowAttribute.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
+    dwmapi.DwmGetWindowAttribute.restype = ctypes.c_long  # HRESULT: 0 is success
     kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
     kernel32.OpenProcess.restype = wintypes.HANDLE
     kernel32.QueryFullProcessImageNameW.argtypes = [
@@ -138,45 +182,122 @@ def _win32() -> tuple[Any, Any, Any]:
         ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(wintypes.UINT),
     ]
     version.VerQueryValueW.restype = wintypes.BOOL
-    return user32, kernel32, version
+    return _Win32(user32, kernel32, version, dwmapi, wndenumproc)
 
 
 _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+_DWMWA_EXTENDED_FRAME_BOUNDS = 9
+_DWMWA_CLOAKED = 14
 
 
-def _active_window_windows() -> ActiveWindow | None:
-    """The foreground window's title, bounds and owning app, via user32 and kernel32.
+def _active_window_windows() -> WindowInfo | None:
+    """The foreground window's title, bounds and owning app."""
+    hwnd = _win32().user32.GetForegroundWindow()
+    return _window_info_windows(hwnd, active=True) if hwnd else None
 
-    The bounds are in physical pixels, like mss's monitor rects: mss makes the
-    process per-monitor DPI aware when it starts.
+
+def _visible_windows_windows() -> list[WindowInfo]:
+    """Every top-level window that can be showing, front to back (EnumWindows' order).
+
+    Skips hidden and minimised windows, and cloaked ones: windows on another virtual
+    desktop and suspended Store apps, which Windows keeps "visible" but doesn't draw.
     """
     import ctypes
     from ctypes import wintypes
 
-    user32, kernel32, _ = _win32()
-    hwnd = user32.GetForegroundWindow()
-    if not hwnd:
-        return None
+    api = _win32()
+    hwnds: list[int] = []
+    if not api.user32.EnumWindows(api.WNDENUMPROC(_collector(hwnds)), 0):
+        raise CaptureUnavailable(NO_WINDOW_LIST)
+    foreground = api.user32.GetForegroundWindow()
+    windows = []
+    for hwnd in hwnds:
+        if not api.user32.IsWindowVisible(hwnd) or api.user32.IsIconic(hwnd):
+            continue
+        cloaked = wintypes.DWORD()
+        if api.dwmapi.DwmGetWindowAttribute(
+            hwnd, _DWMWA_CLOAKED, ctypes.byref(cloaked), ctypes.sizeof(cloaked),
+        ) == 0 and cloaked.value:
+            continue
+        win = _window_info_windows(hwnd, active=hwnd == foreground)
+        if win:  # None: closed since the list was read
+            windows.append(win)
+    return windows
+
+
+def _window_info_windows(hwnd: int, *, active: bool) -> WindowInfo | None:
+    """A window's title, bounds and owning app, via user32, dwmapi and kernel32.
+
+    The bounds are in physical pixels, like mss's monitor rects: mss makes the
+    process per-monitor DPI aware when it starts. They are the frame DWM draws;
+    GetWindowRect also counts the invisible resize border, which spills a maximised
+    window a few pixels onto the next monitor, so it's used only if DWM can't say.
+    """
+    import ctypes
+    from ctypes import wintypes
+
+    api = _win32()
     rect = wintypes.RECT()
-    if not user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+    if api.dwmapi.DwmGetWindowAttribute(
+        hwnd, _DWMWA_EXTENDED_FRAME_BOUNDS, ctypes.byref(rect), ctypes.sizeof(rect),
+    ) != 0 and not api.user32.GetWindowRect(hwnd, ctypes.byref(rect)):
         return None
-    length = user32.GetWindowTextLengthW(hwnd)
+    length = api.user32.GetWindowTextLengthW(hwnd)
     title = ctypes.create_unicode_buffer(length + 1)
-    user32.GetWindowTextW(hwnd, title, length + 1)
-    pid = wintypes.DWORD()
-    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    api.user32.GetWindowTextW(hwnd, title, length + 1)
+    pid = _window_pid(hwnd)
+    window_class = ctypes.create_unicode_buffer(256)
+    api.user32.GetClassNameW(hwnd, window_class, 256)
+    if window_class.value == "ApplicationFrameWindow":
+        pid = _store_app_pid(hwnd, pid)
 
     app_name = ""
-    process = kernel32.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, pid.value)
+    process = api.kernel32.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
     if process:
         try:
             size = wintypes.DWORD(32768)
             path = ctypes.create_unicode_buffer(size.value)
-            if kernel32.QueryFullProcessImageNameW(process, 0, path, ctypes.byref(size)):
+            if api.kernel32.QueryFullProcessImageNameW(process, 0, path, ctypes.byref(size)):
                 app_name = _exe_app_name(path.value)
         finally:
-            kernel32.CloseHandle(process)
-    return ActiveWindow(app_name, title.value, (rect.left, rect.top, rect.right, rect.bottom))
+            api.kernel32.CloseHandle(process)
+    return WindowInfo(app_name, title.value, (rect.left, rect.top, rect.right, rect.bottom), active)
+
+
+def _collector(hwnds: list[int]) -> Callable[[int, int], bool]:
+    """An EnumWindows / EnumChildWindows callback that appends each window to ``hwnds``."""
+    def collect(hwnd: int, _lparam: int) -> bool:
+        hwnds.append(hwnd)
+        return True
+
+    return collect
+
+
+def _window_pid(hwnd: int) -> int:
+    import ctypes
+    from ctypes import wintypes
+
+    pid = wintypes.DWORD()
+    _win32().user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    return pid.value
+
+
+def _store_app_pid(frame: int, host_pid: int) -> int:
+    """The process of the Store (UWP) app in an ApplicationFrameWindow.
+
+    Windows draws a Store app's window frame in ApplicationFrameHost.exe, and the app
+    itself in a child window (Windows.UI.Core.CoreWindow) owned by the app's process.
+    A suspended or minimised app has no such child, and shows no content: the frame
+    host's process is kept then.
+    """
+    api = _win32()
+    children: list[int] = []
+    api.user32.EnumChildWindows(frame, api.WNDENUMPROC(_collector(children)), 0)
+    for child in children:
+        pid = _window_pid(child)
+        if pid != host_pid:
+            return pid
+    return host_pid
 
 
 @functools.lru_cache(maxsize=256)
@@ -186,7 +307,7 @@ def _exe_app_name(exe_path: str) -> str:
     import ctypes
     from ctypes import wintypes
 
-    _, _, version = _win32()
+    version = _win32().version
     size = version.GetFileVersionInfoSizeW(exe_path, None)
     if size:
         data = ctypes.create_string_buffer(size)
@@ -213,82 +334,134 @@ def _exe_app_name(exe_path: str) -> str:
     return PureWindowsPath(exe_path).stem
 
 
-def _active_window_x11() -> ActiveWindow | None:
-    """The active window on an X11 desktop, via the xprop and xwininfo tools.
+class _X11(NamedTuple):
+    display: Any  # an Xlib.display.Display
+    XError: type[Exception]  # Xlib.error.XError: the server refused one request (e.g. BadWindow)
+
+
+_x11_lock = threading.Lock()  # one request at a time on the shared connection
+_x11_conn: _X11 | None = None
+
+
+def _x11() -> _X11:
+    """The shared connection to the X server in $DISPLAY, opened on first use."""
+    global _x11_conn
+    if _x11_conn is None:
+        from Xlib import display, error  # pyright: ignore[reportMissingModuleSource]  (Linux only)
+
+        _x11_conn = _X11(display.Display(), error.XError)
+    return _x11_conn
+
+
+def _with_x11[T](read: Callable[[_X11], T]) -> T:
+    """Run ``read`` on the shared connection. If it fails other than by the server
+    refusing a request (the connection broke, say), drop the connection so the next
+    call opens a new one, and let the error through."""
+    global _x11_conn
+    with _x11_lock:
+        try:
+            return read(_x11())
+        except Exception as exc:
+            conn = _x11_conn
+            if conn is not None and not isinstance(exc, conn.XError):
+                _x11_conn = None
+                try:
+                    conn.display.close()
+                except Exception:
+                    pass
+            raise
+
+
+_X11_ANY_PROPERTY_TYPE = 0  # Xlib.X.AnyPropertyType
+_X11_IS_VIEWABLE = 2  # Xlib.X.IsViewable: mapped, and so are all its ancestors
+
+
+def _active_window_x11() -> WindowInfo | None:
+    """The active window on an X11 desktop.
 
     Wayland has no API for reading another app's window, so there is no app info there.
     """
-    if os.environ.get("XDG_SESSION_TYPE") == "wayland" or not os.environ.get("DISPLAY"):
+    if is_wayland_session() or not os.environ.get("DISPLAY"):
         if _first_time("no-x11"):
             logger.info("No X11 display (Wayland or none): captures will have no app name or window title")
         return None
-    try:
-        active = _run_x11_tool("xprop", "-root", "_NET_ACTIVE_WINDOW")
-        match = re.search(r"window id # (0x[0-9a-fA-F]+)", active)
-        if not match or int(match.group(1), 16) == 0:
+
+    def read(x: _X11) -> WindowInfo | None:
+        window_id = _x11_root_windows(x.display, "_NET_ACTIVE_WINDOW")
+        if not window_id or not window_id[0]:
             return None
-        window_id = match.group(1)
-        props = _parse_xprop(_run_x11_tool("xprop", "-id", window_id, "_NET_WM_NAME", "WM_NAME", "WM_CLASS"))
-        rect = _parse_xwininfo(_run_x11_tool("xwininfo", "-id", window_id))
-    except FileNotFoundError:
-        if _first_time("no-x11-tools"):
-            logger.info("xprop or xwininfo not found (install x11-utils): captures will have no app name or window title")
-        return None
-    if rect is None:
-        return None
-    title = (props.get("_NET_WM_NAME") or props.get("WM_NAME") or [""])[0]
-    wm_class = props.get("WM_CLASS", [])  # [instance name, class name]
-    app_name = wm_class[1] if len(wm_class) >= 2 else ""
-    return ActiveWindow(app_name, title, rect)
+        try:
+            return _x11_window(x.display, window_id[0], active=True)[0]
+        except x.XError:
+            return None  # closed meanwhile
+
+    return _with_x11(read)
 
 
-def _run_x11_tool(*args: str) -> str:
-    return subprocess.run(
-        args, capture_output=True, encoding="utf-8", errors="replace", timeout=2, check=True,
-    ).stdout
+def _visible_windows_x11() -> list[WindowInfo]:
+    """Every managed window that is showing, front to back, from the window manager's
+    stacking list. Skips windows that aren't viewable (minimised, or on another
+    workspace) and those the window manager marks hidden."""
+    if is_wayland_session():
+        raise CaptureUnavailable(WAYLAND)
+    if not os.environ.get("DISPLAY"):
+        raise CaptureUnavailable(NO_WINDOW_LIST)
+
+    def read(x: _X11) -> list[WindowInfo]:
+        stacking = _x11_root_windows(x.display, "_NET_CLIENT_LIST_STACKING")
+        if stacking is None:  # no EWMH window manager to ask
+            raise CaptureUnavailable(NO_WINDOW_LIST)
+        active = (_x11_root_windows(x.display, "_NET_ACTIVE_WINDOW") or [0])[0]
+        windows = []
+        for window_id in reversed(stacking):  # listed bottom first
+            try:
+                win, showing = _x11_window(x.display, window_id, active=window_id == active)
+            except x.XError:
+                continue  # closed since the list was read
+            if showing:
+                windows.append(win)
+        return windows
+
+    return _with_x11(read)
 
 
-_XPROP_LINE = re.compile(r"^(\w+)(?:\([^)]*\))? = (.*)$")
-_XPROP_STRING = re.compile(r'"((?:[^"\\]|\\.)*)"')
-_XPROP_ESCAPE = re.compile(rb"\\([0-7]{3}|.)", re.DOTALL)
+def _x11_root_windows(display: Any, name: str) -> list[int] | None:
+    """A window-list property of the root window, or None if it isn't set."""
+    prop = display.screen().root.get_full_property(display.intern_atom(name), _X11_ANY_PROPERTY_TYPE)
+    return None if prop is None else [int(w) for w in prop.value]
 
 
-def _parse_xprop(output: str) -> dict[str, list[str]]:
-    """Map each property in xprop output to its list of string values.
-
-    xprop prints ``NAME(TYPE) = "a", "b"``, escaping quotes and backslashes and,
-    outside a UTF-8 locale, non-ASCII bytes as octal (``\\342\\200\\224``).
-    Properties the window lacks print ``NAME:  not found.`` and are left out.
-    """
-    props: dict[str, list[str]] = {}
-    for line in output.splitlines():
-        match = _XPROP_LINE.match(line)
-        if match:
-            props[match.group(1)] = [_xprop_unescape(s) for s in _XPROP_STRING.findall(match.group(2))]
-    return props
-
-
-def _xprop_unescape(value: str) -> str:
-    def unescape(match: re.Match[bytes]) -> bytes:
-        escaped = match.group(1)
-        return bytes([int(escaped, 8)]) if len(escaped) == 3 else escaped
-
-    return _XPROP_ESCAPE.sub(unescape, value.encode("utf-8")).decode("utf-8", errors="replace")
+def _x11_window(display: Any, window_id: int, *, active: bool) -> tuple[WindowInfo, bool]:
+    """(the window, whether it is showing). Raises XError if the window is gone."""
+    root = display.screen().root
+    win = display.create_resource_object("window", window_id)
+    geometry = win.get_geometry()
+    origin = root.translate_coords(win, 0, 0)  # the window's top-left, in screen pixels
+    title = (
+        _x11_text(win.get_full_text_property(display.intern_atom("_NET_WM_NAME")))
+        or _x11_text(win.get_full_text_property(display.intern_atom("WM_NAME")))
+    )
+    wm_class = win.get_wm_class()  # (instance name, class name), or None
+    state = win.get_full_property(display.intern_atom("_NET_WM_STATE"), _X11_ANY_PROPERTY_TYPE)
+    hidden = state is not None and display.intern_atom("_NET_WM_STATE_HIDDEN") in state.value
+    showing = win.get_attributes().map_state == _X11_IS_VIEWABLE and not hidden
+    rect = (origin.x, origin.y, origin.x + geometry.width, origin.y + geometry.height)
+    return WindowInfo(wm_class[1] if wm_class else "", title, rect, active), showing
 
 
-def _parse_xwininfo(output: str) -> tuple[int, int, int, int] | None:
-    """(left, top, right, bottom) of the window in root-window coordinates."""
-    fields = dict(re.findall(r"^\s*(Absolute upper-left [XY]|Width|Height):\s+(-?\d+)", output, re.MULTILINE))
-    try:
-        left, top = int(fields["Absolute upper-left X"]), int(fields["Absolute upper-left Y"])
-        return left, top, left + int(fields["Width"]), top + int(fields["Height"])
-    except KeyError:
-        return None
+def _x11_text(value: str | bytes | None) -> str:
+    """A text property as str. python-xlib decodes STRING and UTF8_STRING; anything
+    else (COMPOUND_TEXT) comes back as bytes."""
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return value or ""
 
 
-def _foreground_app_for_monitor(monitor_rect: dict, windows: list) -> tuple[str, str]:
+def _foreground_app_for_monitor(monitor_rect: dict, windows: list[WindowInfo]) -> tuple[str, str]:
     """Windows/Linux: the foreground window's app info if its centre is on this monitor."""
     for win in windows:
+        if not win.active:
+            continue
         left, top, right, bottom = win.rect
         x, y = (left + right) // 2, (top + bottom) // 2
         if (
@@ -309,26 +482,36 @@ def _rect_overlap(w_bounds: dict, monitor: dict) -> float:
 
 
 def get_windows_snapshot() -> list:
-    """Fetch the windows get_app_for_monitor() needs, once per cycle. Returns [] on error.
-    On macOS that is every on-screen Quartz window; on Windows and Linux (X11) it is the
-    foreground window as an ActiveWindow, or [] when there is none or no way to ask.
-    Call once outside the monitor loop and pass the result to get_app_for_monitor().
+    """Fetch the windows get_app_for_monitor() and windows_on_monitor() need, once per
+    cycle: on macOS every on-screen Quartz window, on Windows and Linux (X11) every
+    window that can be showing, as WindowInfo.
+
+    Raises CaptureUnavailable when the list can't be read (Wayland, no window manager,
+    missing tools, an OS error): without it, excluded apps can't be kept out of a
+    screenshot, so the caller must not capture.
     """
-    if platform.system() != "Darwin":
-        try:
-            win = _active_window()
-        except Exception as exc:
-            logger.debug("Could not get active window: %s", exc)
-            return []
-        return [win] if win else []
     try:
-        import Quartz  # type: ignore[import-untyped]
-        return list(Quartz.CGWindowListCopyWindowInfo(  # type: ignore[attr-defined]
-            Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements,  # type: ignore[attr-defined]
-            Quartz.kCGNullWindowID,  # type: ignore[attr-defined]
-        ))
-    except Exception:
-        return []
+        system = platform.system()
+        if system == "Darwin":
+            import Quartz  # type: ignore[import-untyped]
+            return list(Quartz.CGWindowListCopyWindowInfo(  # type: ignore[attr-defined]
+                Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements,  # type: ignore[attr-defined]
+                Quartz.kCGNullWindowID,  # type: ignore[attr-defined]
+            ))
+        if system == "Windows":
+            return _visible_windows_windows()
+        if system == "Linux":
+            return _visible_windows_x11()
+    except CaptureUnavailable:
+        raise
+    except Exception as exc:
+        if _first_time("no-window-list"):
+            logger.warning(
+                "Can't read the list of open windows (%s: %s); capture is held back",
+                type(exc).__name__, exc,
+            )
+        raise CaptureUnavailable(NO_WINDOW_LIST) from exc
+    raise CaptureUnavailable(NO_WINDOW_LIST)
 
 
 # Quartz window layers: 0 is normal windows, up to 19 floating and utility panels;
@@ -340,11 +523,15 @@ _MIN_WINDOW_SIDE = 10  # px: smaller on-screen windows are invisible helpers
 
 def windows_on_monitor(monitor_rect: dict, windows: list) -> list[tuple[str, str]]:
     """(app_name, window_title) of every window showing on the monitor, not just the
-    largest, so a small window in front of a big one is seen too. On Windows and Linux
-    only the foreground window is known (see get_windows_snapshot)."""
+    largest, so a small window in front of a big one is seen too."""
     if platform.system() != "Darwin":
-        app_name, title = _foreground_app_for_monitor(monitor_rect, windows)
-        return [(app_name, title)] if app_name else []
+        found = []
+        for win in windows:
+            left, top, right, bottom = win.rect
+            bounds = {"X": left, "Y": top, "Width": right - left, "Height": bottom - top}
+            if min(bounds["Width"], bounds["Height"]) >= _MIN_WINDOW_SIDE and _rect_overlap(bounds, monitor_rect):
+                found.append((win.app_name, win.title))
+        return found
     found = []
     for w in windows:
         bounds = w.get("kCGWindowBounds")
@@ -368,7 +555,7 @@ def get_app_for_monitor(monitor_rect: dict, windows: list) -> tuple[str, str]:
     Skips desktop layers (< 0) and overlay/menu-bar layers (> 25).
     kCGWindowName may be None for Electron apps — returns "" for title in that case.
     Falls back to get_active_app() if windows is empty or no overlap is found.
-    On Windows and Linux only the foreground window is known: it goes to the monitor
+    On Windows and Linux the label is the foreground window: it goes to the monitor
     that contains its centre and every other monitor gets ("", "").
     """
     if platform.system() != "Darwin":

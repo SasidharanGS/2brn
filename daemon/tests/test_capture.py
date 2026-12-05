@@ -36,6 +36,7 @@ def test_save_screenshot_nested_by_date(tmp_home):
 
 # ── Per-monitor app detection tests ──────────────────────────────────────────
 
+@pytest.mark.skipif(sys.platform.startswith("linux"), reason="CI's Linux has no display: see test_active_window.py")
 def test_get_windows_snapshot_returns_list():
     from brn_daemon.capture import get_windows_snapshot
     result = get_windows_snapshot()

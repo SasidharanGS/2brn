@@ -1,21 +1,58 @@
 import os
+import platform
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 import aiosqlite
 
 # Seeded into app_exclusions when the database is first created, so password
-# managers are never captured out of the box. Names are the app names macOS
-# reports; users can remove any of them in Settings -> Excluded Apps.
-DEFAULT_EXCLUDED_APPS = (
-    "1Password",
-    "Bitwarden",
-    "KeePassXC",
-    "Keeper Password Manager",
-    "Proton Pass",
-    "Passwords",
-    "Keychain Access",
-)
+# managers are never captured out of the box. Each OS reports apps by a different
+# name (see capture.py), so each has its own list; users can remove any of them in
+# Settings -> Excluded Apps.
+DEFAULT_EXCLUDED_APPS_BY_OS = {
+    # The app's name (NSRunningApplication.localizedName).
+    "Darwin": (
+        "1Password",
+        "Bitwarden",
+        "KeePassXC",
+        "Keeper Password Manager",
+        "Proton Pass",
+        "Passwords",
+        "Keychain Access",
+    ),
+    # The exe's FileDescription. Windows has no password app of its own: Credential
+    # Manager is a Control Panel page inside File Explorer, which can't be excluded
+    # without excluding every Explorer window.
+    "Windows": (
+        "1Password",
+        "Bitwarden",
+        "KeePassXC",
+        "Keeper Password Manager",
+        "Proton Pass",
+    ),
+    # The X11 WM_CLASS class name. Electron apps (all but KeePassXC here) report their
+    # product name on older Electron versions; newer ones report their package.json
+    # desktopName or else a lower-case slug of the product name ("proton-pass").
+    # Exclusions match regardless of case (#296), so a name is listed twice only when
+    # the two forms differ by more than case.
+    "Linux": (
+        "1Password",
+        "Bitwarden",
+        "KeePassXC",
+        "Keeper Password Manager",
+        "keeper-password-manager",
+        "Proton Pass",
+        "proton-pass",
+        "Seahorse",  # GNOME Passwords and Keys
+        "kwalletmanager5",  # KDE Wallet Manager (KDE Gear 23.08 and earlier)
+        "kwalletmanager",  # KDE Wallet Manager (later)
+    ),
+}
+
+
+def default_excluded_apps() -> tuple[str, ...]:
+    """The excluded apps a new database starts with on this OS."""
+    return DEFAULT_EXCLUDED_APPS_BY_OS.get(platform.system(), ())
 
 
 def get_brn_home() -> Path:
@@ -74,7 +111,7 @@ async def init_db() -> None:
         if is_new_db:
             await conn.executemany(
                 "INSERT INTO app_exclusions (app_name) VALUES (?)",
-                [(name,) for name in DEFAULT_EXCLUDED_APPS],
+                [(name,) for name in default_excluded_apps()],
             )
             await conn.commit()
 

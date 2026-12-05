@@ -42,6 +42,9 @@ class AppContext:
     # the next tick (instead of waiting out the 30s TTL).
     exclusions_dirty: bool = True
     screenshot_key: bytes | None = None
+    # Why capture is held back on this system ("wayland" or "no_window_list", see
+    # capture.CaptureUnavailable), or None. Set by the capture loop on every tick.
+    capture_unavailable: str | None = None
     api_token: str | None = None
     # Dates with an in-flight journal/blog generation — guards against
     # concurrent duplicate generation for the same day.

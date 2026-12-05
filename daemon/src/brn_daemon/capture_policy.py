@@ -23,7 +23,7 @@ not need 1s sampling. Any detected change snaps the rate back to
 ``MIN_TICK_SECONDS``, and sleeps are clamped so heartbeats stay on cadence.
 """
 
-from collections.abc import Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 
 from PIL import Image
@@ -66,6 +66,16 @@ def is_private_browser_window(app_name: str, window_title: str) -> bool:
     """True when the window is a browser's private/incognito window."""
     marker = PRIVATE_WINDOW_MARKERS.get(app_name)
     return marker is not None and marker in window_title
+
+
+def shows_private_window(windows: Iterable[tuple[str, str]], excluded_apps: Collection[str]) -> bool:
+    """True when any (app_name, window_title) on a monitor is from an excluded app or is a
+    private browser window. The whole frame is then dropped: a screenshot shows every
+    window on screen, not only the largest."""
+    return any(
+        app_name in excluded_apps or is_private_browser_window(app_name, title)
+        for app_name, title in windows
+    )
 
 
 @dataclass(frozen=True)

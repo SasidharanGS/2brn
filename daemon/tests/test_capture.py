@@ -130,3 +130,30 @@ def test_capture_all_monitors_with_rects_returns_tuples():
         for key in ("left", "top", "width", "height"):
             assert key in rect
 
+
+
+# ── windows_on_monitor: every visible window, not only the largest ──────────
+
+@pytest.fixture
+def on_mac(monkeypatch):
+    from brn_daemon import capture
+    monkeypatch.setattr(capture.platform, "system", lambda: "Darwin")
+
+
+def test_windows_on_monitor_includes_a_small_window_in_front(on_mac):
+    from brn_daemon.capture import windows_on_monitor
+    monitor = {"left": 0, "top": 0, "width": 1920, "height": 1080}
+    editor = _make_window("Code", "main.py", 0, 0, 1920, 1080)
+    vault = _make_window("1Password", "Vault", 700, 300, 400, 300)
+    assert windows_on_monitor(monitor, [vault, editor]) == [("1Password", "Vault"), ("Code", "main.py")]
+
+
+def test_windows_on_monitor_skips_the_menu_bar_desktop_and_invisible_windows(on_mac):
+    from brn_daemon.capture import windows_on_monitor
+    monitor = {"left": 0, "top": 0, "width": 1920, "height": 1080}
+    status_item = _make_window("1Password", "", 1800, 0, 30, 24, layer=25)
+    desktop = _make_window("Finder", "Desktop", 0, 0, 1920, 1080, layer=-2147483630)
+    helper = _make_window("Helper", "", 10, 10, 1, 1)
+    transparent = {**_make_window("Ghost", "", 0, 0, 500, 500), "kCGWindowAlpha": 0}
+    elsewhere = _make_window("Mail", "Inbox", 2000, 0, 800, 600)  # on another monitor
+    assert windows_on_monitor(monitor, [status_item, desktop, helper, transparent, elsewhere]) == []

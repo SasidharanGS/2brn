@@ -257,3 +257,18 @@ def test_private_browser_windows_are_detected(app_name, window_title):
 ])
 def test_normal_windows_are_not_flagged_private(app_name, window_title):
     assert not is_private_browser_window(app_name, window_title)
+
+
+# ── shows_private_window: any window on the monitor counts ───────────────────
+
+def test_a_small_excluded_window_drops_the_frame():
+    from brn_daemon.capture_policy import shows_private_window
+    windows = [("Code", "main.py"), ("1Password", "Vault")]
+    assert shows_private_window(windows, {"1Password"})
+    assert not shows_private_window(windows, {"Slack"})
+
+
+def test_a_private_browser_window_anywhere_drops_the_frame():
+    from brn_daemon.capture_policy import PRIVATE_WINDOW_MARKERS, shows_private_window
+    app, marker = next(iter(PRIVATE_WINDOW_MARKERS.items()))
+    assert shows_private_window([("Code", "main.py"), (app, f"Bank — {marker}")], set())

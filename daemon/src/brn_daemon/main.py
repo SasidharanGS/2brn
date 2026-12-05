@@ -25,9 +25,10 @@ from brn_daemon.capture import (
     capture_all_monitors_with_rects,
     get_app_for_monitor,
     get_windows_snapshot,
+    windows_on_monitor,
 )
 from brn_daemon.capture_pipeline import CaptureRecorder, save_screenshot_off_loop
-from brn_daemon.capture_policy import CapturePolicy, Frame, is_private_browser_window
+from brn_daemon.capture_policy import CapturePolicy, Frame, shows_private_window
 from brn_daemon.chat import ChatService
 from brn_daemon.config import (
     BlogScheduleConfig,
@@ -398,13 +399,17 @@ async def _capture_loop(ctx: AppContext, cfg, inference_queue: InferenceQueue):
                 loop.run_in_executor(None, get_app_for_monitor, monitor_rect, windows)
                 for _, _, monitor_rect in monitors
             ])
+            # Drop a monitor's frame if any window on it is excluded or private, not
+            # only the largest one (which is what the frame is labelled with).
             frames = [
                 Frame(monitor_index=monitor_idx, image=img, monitor_rect=monitor_rect,
                       app_name=app_name, window_title=window_title)
                 for (monitor_idx, img, monitor_rect), (app_name, window_title)
                 in zip(monitors, app_results)
-                if app_name not in excluded_apps
-                and not is_private_browser_window(app_name, window_title)
+                if not shows_private_window(
+                    [(app_name, window_title), *windows_on_monitor(monitor_rect, windows)],
+                    excluded_apps,
+                )
             ]
 
             # Hash every frame (needed for change detection), but decide what to

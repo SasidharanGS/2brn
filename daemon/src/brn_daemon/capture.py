@@ -331,6 +331,35 @@ def get_windows_snapshot() -> list:
         return []
 
 
+# Quartz window layers: 0 is normal windows, up to 19 floating and utility panels;
+# 24 and 25 are the menu bar and its status items (which every menu-bar app has, so
+# counting them would block capture whenever, say, a password manager is running).
+_MENU_BAR_LAYER = 24
+_MIN_WINDOW_SIDE = 10  # px: smaller on-screen windows are invisible helpers
+
+
+def windows_on_monitor(monitor_rect: dict, windows: list) -> list[tuple[str, str]]:
+    """(app_name, window_title) of every window showing on the monitor, not just the
+    largest, so a small window in front of a big one is seen too. On Windows and Linux
+    only the foreground window is known (see get_windows_snapshot)."""
+    if platform.system() != "Darwin":
+        app_name, title = _foreground_app_for_monitor(monitor_rect, windows)
+        return [(app_name, title)] if app_name else []
+    found = []
+    for w in windows:
+        bounds = w.get("kCGWindowBounds")
+        if (
+            not bounds
+            or not 0 <= w.get("kCGWindowLayer", 0) < _MENU_BAR_LAYER
+            or w.get("kCGWindowAlpha", 1) == 0
+            or min(bounds["Width"], bounds["Height"]) < _MIN_WINDOW_SIDE
+            or _rect_overlap(bounds, monitor_rect) == 0
+        ):
+            continue
+        found.append((w.get("kCGWindowOwnerName") or "", w.get("kCGWindowName") or ""))
+    return found
+
+
 def get_app_for_monitor(monitor_rect: dict, windows: list) -> tuple[str, str]:
     """Return (app_name, window_title) of the dominant window on the given monitor.
 

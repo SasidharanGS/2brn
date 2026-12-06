@@ -47,17 +47,19 @@ export function useCalendarPanel() {
   // Is the calendar active on the current route?
   const isActive = CALENDAR_ROUTES.some(r => location.pathname === r)
 
-  // Days-with-data accent dots: which days in the visible month have activity.
+  // Which days in the visible month have recordings. Days without any are
+  // greyed out; until the answer arrives, no day counts as empty (no flash).
   const viewMonthStr = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}`
-  const { data: dataDates = [] } = useQuery({
+  const { data: dataDates, isSuccess: datesKnown } = useQuery({
     queryKey: queryKeys.activityDates(viewMonthStr),
     queryFn: () => api.getActivityDates(viewMonthStr),
     enabled: isActive,
   })
   const dataDays = useMemo(
-    () => new Set(dataDates.map(d => Number(d.slice(8, 10)))),
+    () => new Set((dataDates ?? []).map(d => Number(d.slice(8, 10)))),
     [dataDates],
   )
+  const isEmptyDay = (day: number) => datesKnown && !dataDays.has(day)
 
   const daysInMonth = getDaysInMonth(viewYear, viewMonth)
   const firstDay = getFirstDayOfMonth(viewYear, viewMonth)
@@ -113,7 +115,7 @@ export function useCalendarPanel() {
     prevMonth, nextMonth, selectDay, goToToday,
     selectedDate, today, todayDate,
     selDay, isSelectedInView, isAtCurrentMonth,
-    dataDays,
+    isEmptyDay,
     chatDateOverridden, setChatDateOverridden,
   }
 }

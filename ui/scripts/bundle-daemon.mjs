@@ -42,11 +42,36 @@ try {
   const lib = path.join(target, windows ? 'Lib' : 'lib')
 
   // 2. The daemon's locked runtime dependencies (hash-checked), then the daemon itself.
+  // The export is the complete locked set, so install exactly it (--no-deps): pip
+  // would otherwise re-resolve each package's own metadata and pull back what the lock
+  // excludes on purpose (pyproject.toml [tool.uv] exclude-dependencies).
   const requirements = path.join(tmp, 'requirements.txt')
   run('uv', ['export', '--project', daemon, '--frozen', '--no-dev', '--no-emit-project', '--quiet', '-o', requirements])
   const pip = ['pip', 'install', '--python', python, '--break-system-packages']
-  run('uv', [...pip, '--require-hashes', '-r', requirements])
+  run('uv', [...pip, '--require-hashes', '--no-deps', '-r', requirements])
   run('uv', [...pip, '--no-deps', daemon])
+
+  // Trim what the app never runs (#348), before precompiling so no .pyc is left behind:
+  // pip (python-build-standalone ships it; packages go in with uv), LiteLLM's proxy
+  // admin web UI, and the test suites that ship inside wheels.
+  const sitePackages = windows
+    ? path.join(lib, 'site-packages')
+    : path.join(lib, `python${PYTHON}`, 'site-packages')
+  const trimmed = [path.join(sitePackages, 'litellm', 'proxy', '_experimental', 'out')]
+  for (const entry of fs.readdirSync(sitePackages, { withFileTypes: true })) {
+    if (entry.name === 'pip' || /^pip-.*\.dist-info$/.test(entry.name)) trimmed.push(path.join(sitePackages, entry.name))
+  }
+  const findTests = dir => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.isSymbolicLink()) continue
+      const full = path.join(dir, entry.name)
+      if (entry.name === 'tests' || entry.name === 'test') trimmed.push(full)
+      else findTests(full)
+    }
+  }
+  findTests(sitePackages)
+  for (const p of trimmed) fs.rmSync(p, { recursive: true, force: true })
+  console.log(`Trimmed ${trimmed.length} paths (pip, LiteLLM admin UI, test suites)`)
 
   // 3. Precompile bytecode. The app runs Python with PYTHONDONTWRITEBYTECODE, because
   // writing into the signed bundle would break its signature, so without this every

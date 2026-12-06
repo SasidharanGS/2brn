@@ -79,3 +79,12 @@ exclude_lines = [
     "if TYPE_CHECKING:",
     "raise NotImplementedError",
 ]
+
+[tool.uv]
+# Transitive dependencies 2brn never loads, left out of the lock and so out of the
+# packaged app (#348, ~150 MB):
+# - scipy: imagehash imports it only for phash(); dedup uses whash() (pywt).
+# - sympy: onnxruntime uses it only in its tools/transformers scripts, never for inference.
+# - kubernetes: full chromadb's cluster client; PersistentClient never imports it.
+# tests/test_bundle_deps.py imports what the daemon uses with these blocked.
+exclude-dependencies = ["scipy", "sympy", "kubernetes"]

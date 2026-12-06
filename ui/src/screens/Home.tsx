@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAskNavigation } from '../hooks/useAskNavigation'
-import { Page, Heading, Caption, SectionLabel, AskBox, NavTile, type IconName } from '../ui-kit'
+import { Page, Heading, Caption, SectionLabel, AskBox, NavTile, useKit, type IconName } from '../ui-kit'
 
 // Unified Home — one component for both skins. Behaviour (ask → Chat, tile nav)
 // is identical; the look comes entirely from the `--k-*` token contract.
@@ -16,6 +16,7 @@ export default function Home() {
   const [question, setQuestion] = useState('')
   const navigate = useNavigate()
   const ask = useAskNavigation()
+  const { skin } = useKit()
 
   const submit = () => {
     if (!question.trim()) return
@@ -29,7 +30,8 @@ export default function Home() {
 
   return (
     <Page>
-      <Heading>your second brain</Heading>
+      {/* Minimal is lowercase by design; modern uses title case. */}
+      <Heading>{skin === 'minimal' ? 'your second brain' : 'Your Second Brain'}</Heading>
       <Caption style={{ marginTop: 'var(--k-space-2xs)' }}>{today}</Caption>
 
       <div style={{ marginTop: 'var(--k-space-lg)' }}>

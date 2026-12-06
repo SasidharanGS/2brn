@@ -30,6 +30,9 @@ function bandTint(rank: number, total: number): string {
 // share one row and stack only when the window is too narrow for both.
 const TOP_ROW_ITEM: CSSProperties = { flex: '1 1 340px', minWidth: 0, boxSizing: 'border-box' }
 
+// Category / State chips stay on one line and scroll sideways when they don't fit.
+const CHIP_SCROLL: CSSProperties = { display: 'flex', flexWrap: 'nowrap', overflowX: 'auto', minWidth: 0, scrollbarWidth: 'thin' }
+
 // ── Session visualisation: modern per-monitor lanes / minimal stacked bar ──────
 function SessionViz({ sessions }: { sessions: SessionsResponse }) {
   const { skin } = useKit()
@@ -268,13 +271,13 @@ function TimelineFilters({ skin, search, setSearch, categoryFilter, setCategoryF
           <input value={search} onChange={e => setSearch(e.target.value)} placeholder="search activities…"
             style={{ flex: 1, background: 'none', border: 'none', outline: 'none', color: 'var(--k-fg)', fontSize: 'var(--k-text-body)', fontWeight: 'var(--k-body-weight)' as CSSProperties['fontWeight'], fontFamily: 'var(--k-font)' }} />
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: 'var(--k-space-sm) var(--k-space-md)', alignItems: 'center' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', gap: 'var(--k-space-sm) var(--k-space-md)', alignItems: 'center' }}>
           <SectionLabel>Category</SectionLabel>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--k-space-xs)' }}>
+          <div role="group" aria-label="Category filters" style={{ ...CHIP_SCROLL, gap: 'var(--k-space-xs)' }}>
             {ALL_CATEGORIES.map(c => <MonoPill key={c} label={c} active={categoryFilter === c} present={presentCategories.has(c)} onClick={() => setCategoryFilter((categoryFilter === c ? null : c) as never)} />)}
           </div>
           <SectionLabel>State</SectionLabel>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--k-space-xs)' }}>
+          <div role="group" aria-label="State filters" style={{ ...CHIP_SCROLL, gap: 'var(--k-space-xs)' }}>
             {ALL_STATES.map(s => <MonoPill key={s} label={s === 'in-meeting' ? 'meeting' : s} dot level={stateInk(s)} active={stateFilter === s} present={presentStates.has(s)} onClick={() => setStateFilter((stateFilter === s ? null : s) as never)} />)}
           </div>
         </div>
@@ -297,21 +300,23 @@ function ChipRow({ label, items, active, present, onToggle, color, relabel, dot 
   relabel?: (v: string) => string; dot?: boolean
 }) {
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-      <span style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.1em', marginRight: 4, fontWeight: 500, color: 'var(--text-dim)' }}>{label}</span>
+    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+      <span style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.1em', marginRight: 4, fontWeight: 500, color: 'var(--text-dim)', flexShrink: 0 }}>{label}</span>
+      <div role="group" aria-label={`${label} filters`} style={{ ...CHIP_SCROLL, flex: 1, gap: 6 }}>
       {items.map(it => {
         const chip = color(it)
         const isActive = active === it
         const has = present.has(it)
         return (
           <button key={it} disabled={!has} onClick={() => onToggle(it)}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px', borderRadius: 999, fontSize: 11, fontWeight: 500, cursor: has ? 'pointer' : 'default', opacity: has ? 1 : 0.4,
+            style={{ display: 'inline-flex', flexShrink: 0, whiteSpace: 'nowrap', alignItems: 'center', gap: 6, padding: '4px 10px', borderRadius: 999, fontSize: 11, fontWeight: 500, cursor: has ? 'pointer' : 'default', opacity: has ? 1 : 0.4,
               background: isActive ? chip.bg : 'var(--bg-surface-2)', color: isActive ? chip.text : has ? 'var(--text-muted)' : 'var(--text-dim)', border: isActive ? `1px solid ${chip.text}40` : '1px solid var(--border)' }}>
             {dot && <span style={{ width: 6, height: 6, borderRadius: '50%', background: chip.dot }} />}
             {relabel ? relabel(it) : it}
           </button>
         )
       })}
+      </div>
     </div>
   )
 }
@@ -321,7 +326,7 @@ function MonoPill({ label, active, present, dot, level, onClick }: {
 }) {
   return (
     <button type="button" onClick={onClick} disabled={!present} className={active ? undefined : 'm-pill-btn'}
-      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: active ? 'var(--k-fg)' : 'none', color: active ? 'var(--k-bg)' : 'var(--k-muted)',
+      style={{ display: 'inline-flex', flexShrink: 0, whiteSpace: 'nowrap', alignItems: 'center', gap: 6, background: active ? 'var(--k-fg)' : 'none', color: active ? 'var(--k-bg)' : 'var(--k-muted)',
         border: `1px solid ${active ? 'var(--k-fg)' : 'var(--k-rule)'}`, borderRadius: 'var(--k-radius-pill)', padding: '3px 10px', cursor: present ? 'pointer' : 'default',
         fontSize: 'var(--k-text-meta)', fontWeight: 'var(--k-body-weight)' as CSSProperties['fontWeight'], fontFamily: 'var(--k-font)', opacity: present ? 1 : 0.4 }}>
       {dot && <span style={{ width: 6, height: 6, flex: '0 0 auto', background: active ? 'var(--k-bg)' : inkVar(level ?? 0) }} />}

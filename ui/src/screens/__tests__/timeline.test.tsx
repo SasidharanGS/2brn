@@ -61,4 +61,17 @@ describe('Timeline (unified screen)', () => {
     renderTimeline(skin)
     expect(await screen.findByText('VSCodium · main.py')).toBeInTheDocument()
   })
+
+  it.each<Skin>(['modern', 'minimal'])('keeps the Category and State chips on one scrollable line (%s)', async skin => {
+    ;(api.getActivities as Mock).mockResolvedValue([
+      { id: 1, started_at: '2026-06-14T09:30:00', summary: 'Wrote the report', task_category: 'work', productivity_state: 'focused' },
+    ])
+    renderTimeline(skin)
+    await screen.findByText('Wrote the report')
+    for (const name of ['Category filters', 'State filters']) {
+      const row = screen.getByRole('group', { name })
+      expect(row).toHaveStyle({ flexWrap: 'nowrap', overflowX: 'auto' })
+      expect(row.querySelectorAll('button').length).toBeGreaterThan(0)
+    }
+  })
 })

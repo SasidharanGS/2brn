@@ -64,8 +64,9 @@
   --leading-relaxed: 1.7; --leading-loose: 1.75;
   --measure: 560px; /* reading width for prose */
 
-  /* ── Spacing (whitespace is structural; xl is the signature gap) ── */
-  --space-xs: 0.5rem; --space-sm: 1rem; --space-md: 2rem; --space-lg: 4rem; --space-xl: 8rem;
+  /* ── Spacing (whitespace is structural; xl is the signature gap) ──
+     54% of the original 0.5/1/2/4/8rem scale (#325: it read too spaced out). */
+  --space-xs: 0.27rem; --space-sm: 0.54rem; --space-md: 1.08rem; --space-lg: 2.16rem; --space-xl: 4.32rem;
 
   /* ── Radius / pills — the ONLY radius in the system is the 3px pill ── */
   --radius-pill: 3px;
@@ -75,7 +76,7 @@
   --sidebar-w: clamp(168px, 13vw, 208px);
   --topbar-h: 56px;
   --panel-w: clamp(264px, 22vw, 320px);
-  --content-pad: clamp(1.5rem, 3.4vw, 3.5rem);
+  --content-pad: clamp(0.81rem, 1.836vw, 1.89rem);
 }
 
 :root[data-skin='minimal'][data-theme='dark'] {

@@ -13,7 +13,7 @@ export default function CalendarPanel() {
     prevMonth, nextMonth, selectDay, goToToday,
     selectedDate, today, todayDate,
     selDay, isSelectedInView, isAtCurrentMonth,
-    dataDays,
+    isEmptyDay,
     chatDateOverridden, setChatDateOverridden,
   } = useCalendarPanel()
 
@@ -90,6 +90,8 @@ export default function CalendarPanel() {
             const isToday = viewYear === now.getFullYear() && viewMonth === now.getMonth() && day === now.getDate()
             const isSelected = isActive && isSelectedInView && day === selDay
             const isInteractive = isActive && !isFuture
+            // Past days without recordings are greyed out (still clickable).
+            const isEmpty = !isFuture && !isToday && !isSelected && isEmptyDay(day)
 
             return (
               <button
@@ -111,10 +113,13 @@ export default function CalendarPanel() {
                     ? 'var(--text-dim)'
                     : isToday
                     ? 'var(--accent)'
+                    : isEmpty
+                    ? 'var(--text-dim)'
                     : 'var(--text-muted)',
                   fontWeight: isToday || isSelected ? 600 : 400,
-                  opacity: isFuture ? 0.3 : 1,
+                  opacity: isFuture ? 0.3 : isEmpty ? 0.55 : 1,
                 }}
+                title={isEmpty ? 'No recordings' : undefined}
                 onMouseEnter={e => {
                   if (isInteractive && !isSelected) {
                     (e.currentTarget as HTMLButtonElement).style.background = 'var(--bg-surface-3)'
@@ -127,13 +132,6 @@ export default function CalendarPanel() {
                 }}
               >
                 {day}
-                {/* Days-with-data dot */}
-                {dataDays.has(day) && !isSelected && (
-                  <span
-                    className="absolute bottom-0.5 left-1/2 w-1 h-1 rounded-full"
-                    style={{ background: 'var(--accent)', transform: 'translateX(-50%)' }}
-                  />
-                )}
               </button>
             )
           })}

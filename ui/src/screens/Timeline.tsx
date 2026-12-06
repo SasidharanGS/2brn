@@ -31,15 +31,17 @@ function bandTint(rank: number, total: number): string {
 const TOP_ROW_ITEM: CSSProperties = { flex: '1 1 340px', minWidth: 0, boxSizing: 'border-box' }
 
 // Category / State chips stay on one line and scroll sideways when they don't fit.
-const CHIP_SCROLL: CSSProperties = { display: 'flex', flexWrap: 'nowrap', overflowX: 'auto', minWidth: 0, scrollbarWidth: 'thin' }
+// No scrollbar: the arrows show the row continues, and they, the trackpad and
+// Shift + wheel scroll it.
+const CHIP_SCROLL: CSSProperties = { display: 'flex', flexWrap: 'nowrap', overflowX: 'auto', minWidth: 0, scrollbarWidth: 'none' }
 
 // Scroll-arrow look per skin. `fade` lists the background layers behind the row,
 // top first: modern's surface is a translucent tint over --bg-base, so fading into
-// the tint alone wouldn't hide the chips. The arrow is a small solid button in the
-// strongest text colour so it reads at a glance.
+// the tint alone wouldn't hide the chips. The arrow is a bare chevron in the
+// strongest text colour, over the solid end of the fade.
 const ARROW_LOOK = {
-  modern: { fade: ['var(--bg-surface)', 'var(--bg-base)'], ink: 'var(--text)', rule: 'var(--border-2)', radius: 999 },
-  minimal: { fade: ['var(--k-bg)'], ink: 'var(--k-fg)', rule: 'var(--k-rule)', radius: 'var(--k-radius-pill)' },
+  modern: { fade: ['var(--bg-surface)', 'var(--bg-base)'], ink: 'var(--text)' },
+  minimal: { fade: ['var(--k-bg)'], ink: 'var(--k-fg)' },
 } as const
 
 /** A one-line chip row that scrolls sideways, with an arrow at each end that has
@@ -75,7 +77,6 @@ function ChipScroller({ label, gap, children }: { label: string; gap: CSSPropert
     const side = dir > 0 ? 'right' : 'left'
     const ramp = `linear-gradient(to ${side}, transparent, black 45%)`
     const fade = look.fade.map(c => `linear-gradient(to ${side}, transparent, ${c} 65%)`).join(', ')
-    const solid = look.fade.map(c => `linear-gradient(${c}, ${c})`).join(', ')
     return (
       <button type="button" onClick={() => scroll(dir)} aria-label={`Scroll ${label.toLowerCase()} filters ${side}`}
         style={{ position: 'absolute', top: 0, bottom: 0, [side]: 0, width: 52, display: 'flex', alignItems: 'center',
@@ -83,9 +84,8 @@ function ChipScroller({ label, gap, children }: { label: string; gap: CSSPropert
         {/* Blur and fade the chips under the arrow, ramping in so there's no hard edge. */}
         <span aria-hidden="true" style={{ position: 'absolute', inset: 0, backdropFilter: 'blur(3px)', WebkitBackdropFilter: 'blur(3px)',
           background: fade, maskImage: ramp, WebkitMaskImage: ramp }} />
-        <span aria-hidden="true" style={{ position: 'relative', width: 22, height: 22, display: 'flex', alignItems: 'center', justifyContent: 'center',
-          borderRadius: look.radius, background: solid, border: `1px solid ${look.rule}`, color: look.ink, boxShadow: '0 1px 3px rgba(0,0,0,0.15)' }}>
-          <svg width="12" height="12" viewBox="0 0 10 10" fill="none">
+        <span aria-hidden="true" style={{ position: 'relative', width: 22, height: 22, display: 'flex', alignItems: 'center', justifyContent: 'center', color: look.ink }}>
+          <svg width="14" height="14" viewBox="0 0 10 10" fill="none">
             <path d={dir > 0 ? 'M3.5 2L6.5 5L3.5 8' : 'M6.5 2L3.5 5L6.5 8'} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </span>

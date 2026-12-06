@@ -63,9 +63,13 @@ extraResources:
   - from: build-daemon/python
     to: python
 
-# Everything in ui/ goes into the app's app.asar by default. Keep the bundled daemon
-# and the GNOME extension out of it: each ships once, via extraResources.
+# app.asar holds only the built app: Vite bundles the renderer and the main/preload
+# scripts into dist/ (main.js needs nothing but Node built-ins and electron), so
+# node_modules, sources, tests and configs stay out (29.9 MB -> ~2 MB, #349). The
+# bundled daemon and the GNOME extension ship once each, via extraResources.
 files:
-  - "**/*"
-  - "!build-daemon/**"
-  - "!gnome-extension/**"
+  - "dist/**/*"
+  - "package.json"
+  # electron-builder adds production dependencies' node_modules on its own; every
+  # one of them is already bundled into dist/ by Vite.
+  - "!node_modules/**"

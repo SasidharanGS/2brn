@@ -460,9 +460,9 @@ export function ChatMessage({ msg }: { msg: ChatMsg }) {
         <SectionLabel>{msg.role === 'user' ? 'you' : '2brn'}</SectionLabel>
         {msg.role === 'assistant'
           ? (msg.streaming && !msg.content
-              ? <p style={{ margin: 0, fontSize: 'var(--k-text-lg)', color: 'var(--k-muted)' }}>…</p>
+              ? <p style={{ margin: 0, fontSize: 'var(--k-text-body)', color: 'var(--k-muted)' }}>…</p>
               : <Markdown content={msg.content} variant="chat" />)
-          : <p style={{ margin: 0, fontSize: 'var(--k-text-lg)', lineHeight: 1.75, color: 'var(--k-fg)', whiteSpace: 'pre-wrap' }}>{msg.content}</p>}
+          : <p style={{ margin: 0, fontSize: 'var(--k-text-body)', lineHeight: 1.7, color: 'var(--k-fg)', whiteSpace: 'pre-wrap' }}>{msg.content}</p>}
       </div>
     )
   }

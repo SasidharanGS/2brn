@@ -255,18 +255,26 @@ html.macos[data-skin='minimal'] .m-titlebar::before {
   padding: 0;
   margin: 0 0 var(--space-lg);
 }
+/* The marker is positioned, not a grid column: react-markdown emits every text
+   run and <strong>/<em> as a separate child, and a grid would put each in its own
+   cell (#372). */
 :root[data-skin='minimal'] .m-prose li {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: var(--space-sm);
+  position: relative;
+  padding-left: 1.6em;
   margin-bottom: var(--space-sm);
   font-size: var(--text-base);
   line-height: var(--leading-normal);
 }
 :root[data-skin='minimal'] .m-prose li::before {
   content: '—';
+  position: absolute;
+  left: 0;
   color: var(--muted);
 }
+:root[data-skin='minimal'] .m-prose ol > li::before { content: counter(list-item) '.'; }
+:root[data-skin='minimal'] .m-prose li > p { margin: 0; }
+:root[data-skin='minimal'] .m-prose li ul,
+:root[data-skin='minimal'] .m-prose li ol { margin: var(--space-xs) 0 0; }
 :root[data-skin='minimal'] .m-prose--journal h1 {
   font-size: var(--text-2xs);
   letter-spacing: var(--tracking-wider);
@@ -282,10 +290,17 @@ html.macos[data-skin='minimal'] .m-titlebar::before {
   line-height: var(--leading-tight);
   margin: 0 0 var(--space-lg);
 }
-:root[data-skin='minimal'] .m-prose--chat { font-size: var(--text-lg); }
+/* Chat reads at the body size, like the composer and the rest of the chat screen,
+   with tighter gaps than a long-form journal (#372). */
+:root[data-skin='minimal'] .m-prose--chat { font-size: var(--text-base); line-height: var(--leading-relaxed); }
+:root[data-skin='minimal'] .m-prose--chat p,
+:root[data-skin='minimal'] .m-prose--chat ul,
+:root[data-skin='minimal'] .m-prose--chat ol { margin-bottom: var(--space-md); }
+:root[data-skin='minimal'] .m-prose--chat li { font-size: inherit; }
+:root[data-skin='minimal'] .m-prose--chat > :last-child { margin-bottom: 0; }
 :root[data-skin='minimal'] .m-prose--chat h1,
 :root[data-skin='minimal'] .m-prose--chat h2 {
-  font-size: var(--text-lg);
+  font-size: var(--text-md);
   color: var(--fg);
   font-weight: 400;
   letter-spacing: 0;

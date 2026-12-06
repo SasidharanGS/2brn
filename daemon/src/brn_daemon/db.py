@@ -396,5 +396,12 @@ async def _v1_baseline(conn: aiosqlite.Connection) -> None:
         await conn.commit()
 
 
-MIGRATIONS = [_v1_baseline]
+async def _v2_monitor_name(conn: aiosqlite.Connection) -> None:
+    """Version 2: the OS's name for the monitor each capture came from (#366), for the
+    Timeline's lane labels. NULL where the OS gives none, and on older captures: the
+    monitor layout may have changed since, so they can't be backfilled."""
+    await conn.execute("ALTER TABLE captures ADD COLUMN monitor_name TEXT")
+
+
+MIGRATIONS = [_v1_baseline, _v2_monitor_name]
 SCHEMA_VERSION = len(MIGRATIONS)

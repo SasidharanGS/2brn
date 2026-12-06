@@ -62,6 +62,7 @@ export interface SessionBlock {
   end: string
   duration_seconds: number
   monitor_index: number
+  monitor_name: string | null
   app_name: string | null
   task_category: string | null
   dominant_state: string | null

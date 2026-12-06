@@ -92,6 +92,7 @@ class Frame:
     monitor_rect: dict
     app_name: str
     window_title: str
+    monitor_name: str | None = None  # the OS's name for the monitor, where it gives one
 
 
 @dataclass(frozen=True)

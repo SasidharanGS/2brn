@@ -248,3 +248,18 @@ async def test_unchanged_heartbeat_without_landed_activity_falls_back(tmp_home, 
 
     queue.enqueue.assert_awaited_once()
     assert rec.ocr_memos[1].capture_id == pending_id  # root preserved for later clones
+
+
+async def test_record_stores_the_monitor_name(tmp_home, db):
+    rec = CaptureRecorder()
+    named = KeptFrame(
+        frame=Frame(monitor_index=2, image=_IMG, monitor_rect={"left": 0, "top": 0},
+                    app_name="Code", window_title="window", monitor_name="LG ULTRAFINE"),
+        trigger="heartbeat", phash="0" * 16, unchanged=False,
+    )
+
+    await rec.record(db, _queue(), named, "/tmp/x.jpg", READABLE, False)
+    await rec.record(db, _queue(), _kept(), "/tmp/y.jpg", READABLE, False)
+
+    cur = await db.execute("SELECT monitor_index, monitor_name FROM captures ORDER BY id")
+    assert [tuple(r) for r in await cur.fetchall()] == [(2, "LG ULTRAFINE"), (1, None)]

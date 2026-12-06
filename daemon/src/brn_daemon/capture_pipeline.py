@@ -118,9 +118,9 @@ class CaptureRecorder:
         now_iso = utc_now_iso()
         cur = await conn.execute(
             "INSERT INTO captures (captured_at, app_name, window_title, file_path, "
-            "ocr_text, phash, trigger, monitor_index) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "ocr_text, phash, trigger, monitor_index, monitor_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (now_iso, frame.app_name, frame.window_title, str(file_path),
-             ocr_text, item.phash, item.trigger, frame.monitor_index)
+             ocr_text, item.phash, item.trigger, frame.monitor_index, frame.monitor_name)
         )
         await conn.commit()
         capture_id: int = cur.lastrowid  # type: ignore[assignment]

@@ -120,8 +120,10 @@ async def test_old_schema_db_migrates_to_latest_and_keeps_data(tmp_path, monkeyp
         assert await _user_version(conn) == SCHEMA_VERSION
         assert await _schema(conn) == expected
 
-        cur = await conn.execute("SELECT captured_at, app_name, monitor_index FROM captures")
-        assert await cur.fetchall() == [("2026-01-05T09:00:00", "Editor", None)]
+        cur = await conn.execute(
+            "SELECT captured_at, app_name, monitor_index, monitor_name FROM captures"
+        )
+        assert await cur.fetchall() == [("2026-01-05T09:00:00", "Editor", None, None)]
         cur = await conn.execute(
             "SELECT capture_id, started_at, summary, task_category, app_name_override "
             "FROM activities"
@@ -140,12 +142,13 @@ async def test_old_schema_db_migrates_to_latest_and_keeps_data(tmp_path, monkeyp
 
 
 async def test_unversioned_current_schema_db_is_adopted(tmp_path, monkeypatch):
-    """A DB from just before versioning (current schema, user_version 0)."""
+    """A DB from just before versioning (the v1 schema, user_version 0)."""
     expected = await _fresh_schema(tmp_path, monkeypatch)
 
     monkeypatch.setenv("BRN_HOME", str(tmp_path / "current"))
     await init_db()
     async with aiosqlite.connect(get_db_path()) as conn:
+        await conn.execute("ALTER TABLE captures DROP COLUMN monitor_name")  # undo v2
         await conn.execute("PRAGMA user_version = 0")
         await conn.execute(
             "INSERT INTO captures (captured_at, app_name, monitor_index) "
@@ -158,8 +161,8 @@ async def test_unversioned_current_schema_db_is_adopted(tmp_path, monkeypatch):
     async with aiosqlite.connect(get_db_path()) as conn:
         assert await _user_version(conn) == SCHEMA_VERSION
         assert await _schema(conn) == expected
-        cur = await conn.execute("SELECT app_name, monitor_index FROM captures")
-        assert await cur.fetchall() == [("Browser", 2)]
+        cur = await conn.execute("SELECT app_name, monitor_index, monitor_name FROM captures")
+        assert await cur.fetchall() == [("Browser", 2, None)]
 
 
 async def test_init_db_twice_is_a_noop(tmp_home):
@@ -193,3 +196,23 @@ async def test_only_pending_migrations_run(tmp_home, monkeypatch):
         assert await _user_version(conn) == SCHEMA_VERSION + 1
         cur = await conn.execute("SELECT 1 FROM pragma_table_info('journals') WHERE name='mood'")
         assert await cur.fetchone() is not None
+
+
+async def test_v1_db_gains_a_null_monitor_name(tmp_home):
+    """A database at version 1 gets captures.monitor_name; its captures keep NULL."""
+    await init_db()
+    async with aiosqlite.connect(get_db_path()) as conn:
+        await conn.execute("ALTER TABLE captures DROP COLUMN monitor_name")
+        await conn.execute("PRAGMA user_version = 1")
+        await conn.execute(
+            "INSERT INTO captures (captured_at, app_name, monitor_index) "
+            "VALUES ('2026-11-01T08:00:00', 'Browser', 2)"
+        )
+        await conn.commit()
+
+    await init_db()
+
+    async with aiosqlite.connect(get_db_path()) as conn:
+        assert await _user_version(conn) == SCHEMA_VERSION
+        cur = await conn.execute("SELECT app_name, monitor_index, monitor_name FROM captures")
+        assert await cur.fetchall() == [("Browser", 2, None)]

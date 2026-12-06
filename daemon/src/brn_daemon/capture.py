@@ -938,6 +938,180 @@ def capture_all_monitors_with_rects() -> list[tuple[int, "Image.Image", dict]]:
     return results
 
 
+# ── Monitor names ────────────────────────────────────────────────────────────
+#
+# Best effort, for the Timeline's lane labels: the name the OS gives each monitor
+# (macOS: NSScreen's localized name; Windows: the model name in the monitor's EDID,
+# else its device string; X11: the EDID model, else the RandR output name). Each OS
+# screen is matched to an mss monitor by its rect, or failing that by its size alone.
+# None wherever there's no match or no name (Wayland, an old capture, a failed lookup).
+
+
+class _Screen(NamedTuple):
+    name: str | None
+    left: int  # top-left origin, in mss's coordinates
+    top: int
+    width: int
+    height: int
+
+
+_monitor_names_cache: tuple[tuple, list[str | None]] | None = None
+
+
+def monitor_names(rects: list[dict]) -> list[str | None]:
+    """The name of each monitor whose rect capture_all_monitors_with_rects returned, in
+    the same order. Looked up again only when the monitor layout changes. Never raises:
+    a failed lookup is logged once and gives no names."""
+    global _monitor_names_cache
+    layout = tuple((r["left"], r["top"], r["width"], r["height"]) for r in rects)
+    if _monitor_names_cache is None or _monitor_names_cache[0] != layout:
+        try:
+            screens = _screens()
+        except Exception:
+            if _first_time("monitor-names"):
+                logger.warning("Can't read monitor names: captures will have none", exc_info=True)
+            screens = []
+        _monitor_names_cache = (layout, [_screen_name(r, screens) for r in rects])
+    return _monitor_names_cache[1]
+
+
+def _screen_name(rect: dict, screens: list[_Screen]) -> str | None:
+    geometry = (rect["left"], rect["top"], rect["width"], rect["height"])
+    for screen in screens:
+        if screen[1:] == geometry:
+            return screen.name
+    same_size = {s.name for s in screens if (s.width, s.height) == geometry[2:]}
+    return same_size.pop() if len(same_size) == 1 else None
+
+
+def _screens() -> list[_Screen]:
+    system = platform.system()
+    if system == "Darwin":
+        return _screens_macos()
+    if system == "Windows":
+        return _screens_windows()
+    if system == "Linux" and not is_wayland_session() and os.environ.get("DISPLAY"):
+        return _screens_x11()
+    return []
+
+
+def _screens_macos() -> list[_Screen]:
+    from AppKit import NSScreen  # type: ignore
+
+    screens = NSScreen.screens()
+    if not screens:
+        return []
+    # NSScreen frames have a bottom-left origin on the primary screen (the first one);
+    # mss's have a top-left one, so flip y about the primary screen's height.
+    primary_height = screens[0].frame().size.height
+    result = []
+    for screen in screens:
+        frame = screen.frame()
+        result.append(_Screen(
+            str(screen.localizedName()) or None,
+            int(frame.origin.x),
+            int(primary_height - frame.origin.y - frame.size.height),
+            int(frame.size.width),
+            int(frame.size.height),
+        ))
+    return result
+
+
+_EDID_MONITOR_NAME = 0xFC  # the display descriptor tag that holds the model name
+
+
+def _edid_model(edid: bytes) -> str | None:
+    """The monitor name in an EDID base block, from its four 18-byte descriptors."""
+    for offset in (54, 72, 90, 108):
+        descriptor = edid[offset:offset + 18]
+        if len(descriptor) == 18 and descriptor[:3] == b"\0\0\0" and descriptor[3] == _EDID_MONITOR_NAME:
+            return descriptor[5:].split(b"\n")[0].decode("cp437").strip() or None
+    return None
+
+
+_EDD_GET_DEVICE_INTERFACE_NAME = 1  # EnumDisplayDevicesW: DeviceID is the monitor's device path
+
+
+def _screens_windows() -> list[_Screen]:
+    import ctypes
+    from ctypes import wintypes
+
+    class MONITORINFOEXW(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT),
+                    ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD),
+                    ("szDevice", wintypes.WCHAR * 32)]
+
+    class DISPLAY_DEVICEW(ctypes.Structure):
+        _fields_ = [("cb", wintypes.DWORD), ("DeviceName", wintypes.WCHAR * 32),
+                    ("DeviceString", wintypes.WCHAR * 128), ("StateFlags", wintypes.DWORD),
+                    ("DeviceID", wintypes.WCHAR * 128), ("DeviceKey", wintypes.WCHAR * 128)]
+
+    user32 = ctypes.WinDLL("user32")  # type: ignore[attr-defined]
+    monitorenumproc = ctypes.WINFUNCTYPE(  # type: ignore[attr-defined]
+        wintypes.BOOL, wintypes.HMONITOR, wintypes.HDC, ctypes.POINTER(wintypes.RECT), wintypes.LPARAM,
+    )
+    user32.EnumDisplayMonitors.argtypes = [wintypes.HDC, ctypes.c_void_p, monitorenumproc, wintypes.LPARAM]
+    user32.GetMonitorInfoW.argtypes = [wintypes.HMONITOR, ctypes.POINTER(MONITORINFOEXW)]
+    user32.EnumDisplayDevicesW.argtypes = [
+        wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(DISPLAY_DEVICEW), wintypes.DWORD,
+    ]
+
+    handles: list[int] = []
+
+    def collect(handle: int, *_: Any) -> bool:
+        handles.append(handle)
+        return True
+
+    user32.EnumDisplayMonitors(None, None, monitorenumproc(collect), 0)
+    result = []
+    for handle in handles:
+        info = MONITORINFOEXW(cbSize=ctypes.sizeof(MONITORINFOEXW))
+        if not user32.GetMonitorInfoW(handle, ctypes.byref(info)):
+            continue
+        device = DISPLAY_DEVICEW(cb=ctypes.sizeof(DISPLAY_DEVICEW))
+        name = None
+        if user32.EnumDisplayDevicesW(info.szDevice, 0, ctypes.byref(device), _EDD_GET_DEVICE_INTERFACE_NAME):
+            name = _edid_model(_edid_windows(device.DeviceID)) or device.DeviceString or None
+        r = info.rcMonitor
+        result.append(_Screen(name, r.left, r.top, r.right - r.left, r.bottom - r.top))
+    return result
+
+
+def _edid_windows(device_id: str) -> bytes:
+    r"""A monitor's EDID from the registry, found by its device path
+    (``\\?\DISPLAY#GSM5B09#5&1234&0&UID4353#{...}``); empty if it isn't there."""
+    import winreg
+
+    parts = device_id.split("#")
+    if len(parts) < 3:
+        return b""
+    path = rf"SYSTEM\CurrentControlSet\Enum\DISPLAY\{parts[1]}\{parts[2]}\Device Parameters"
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, path) as key:  # type: ignore[attr-defined]
+            return bytes(winreg.QueryValueEx(key, "EDID")[0])  # type: ignore[attr-defined]
+    except OSError:
+        return b""
+
+
+def _screens_x11() -> list[_Screen]:
+    def read(x: _X11) -> list[_Screen]:
+        display = x.display
+        resources = display.screen().root.xrandr_get_screen_resources_current()
+        edid_atom = display.intern_atom("EDID")
+        result = []
+        for output in resources.outputs:
+            info = display.xrandr_get_output_info(output, resources.config_timestamp)
+            if not info.crtc:
+                continue  # not lit
+            crtc = display.xrandr_get_crtc_info(info.crtc, resources.config_timestamp)
+            edid = display.xrandr_get_output_property(output, edid_atom, _X11_ANY_PROPERTY_TYPE, 0, 64)
+            name = _edid_model(bytes(edid.value or [])) or _x11_text(info.name) or None
+            result.append(_Screen(name, crtc.x, crtc.y, crtc.width, crtc.height))
+        return result
+
+    return _with_x11(read)
+
+
 def save_screenshot(image: Image.Image, *, key: bytes | None = None, monitor_index: int = 0) -> Path:
     """Save screenshot as JPEG under ``~/.2brn/screenshots/YYYY/MM/DD/<ts>_m<n>.jpg``.
 

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { useDebugLogs, useDebugStatus } from '../../hooks/useDebugData'
 import type { LogLine } from '../../api/types'
+import { SectionLabel } from '../../ui-kit'
 
 interface Props {
   onClose: () => void
@@ -16,12 +17,6 @@ const MAX_LOG_ROWS = 200
 
 /* ── Helpers for imperative log rendering ─────────────────────── */
 
-function levelColour(level: string): string {
-  if (level === 'ERROR') return 'var(--red)'
-  if (level === 'WARNING') return 'var(--amber)'
-  return 'var(--text-dim)'
-}
-
 /** Content-based fingerprint: two lines are the same iff ts+level+msg match. */
 function logFingerprint(line: LogLine): string {
   return `${line.ts}|${line.level}|${line.msg}`
@@ -34,23 +29,22 @@ function hasSelectionIn(container: HTMLElement): boolean {
   return container.contains(sel.anchorNode)
 }
 
-/** Create a DOM element for a single log row. */
+/** Create a DOM element for a single log row (styled by .k-debug-* in kit.css). */
 function createLogRowEl(line: LogLine): HTMLDivElement {
   const row = document.createElement('div')
-  row.className = 'flex gap-1.5 mb-0.5 font-mono text-[10px] leading-[1.5]'
-  row.style.cssText = 'min-height:0'
+  row.className = 'k-debug-line'
 
   const tsSpan = document.createElement('span')
-  tsSpan.style.cssText = 'color:var(--text-dim);flex-shrink:0'
+  tsSpan.className = 'k-debug-ts'
   tsSpan.textContent = line.ts
 
   const levelSpan = document.createElement('span')
-  levelSpan.style.cssText = `color:${levelColour(line.level)};flex-shrink:0;width:26px;font-weight:700`
+  levelSpan.className = 'k-debug-lvl'
+  levelSpan.dataset.level = line.level
   levelSpan.textContent = line.level.slice(0, 3)
 
   const msgSpan = document.createElement('span')
-  msgSpan.className = 'break-all'
-  msgSpan.style.cssText = 'color:var(--text-muted)'
+  msgSpan.className = 'k-debug-msg'
   msgSpan.textContent = line.msg
 
   row.appendChild(tsSpan)
@@ -101,7 +95,8 @@ export default function DebugPanel({ onClose }: Props) {
   }, [width])
 
   const logsData   = useDebugLogs(tab === 'logs')
-  const statusData = useDebugStatus(tab === 'status')
+  // Always on while the panel is open: the header dot shows daemon health on both tabs.
+  const statusData = useDebugStatus(true)
 
   // ── Imperatively sync log rows into the DOM ───────────────────
   // React re-rendering destroys all DOM nodes and kills the browser's
@@ -217,170 +212,103 @@ export default function DebugPanel({ onClose }: Props) {
     })
   }
 
-  // ── Header dot colour based on daemon status ──────────────────
+  // ── Header dot: daemon health ─────────────────────────────────
   const daemonStatus = statusData?.daemon?.status
   const dotColour = daemonStatus === 'capturing'
-    ? 'var(--green)'
+    ? 'var(--k-health-ok)'
     : daemonStatus === 'paused'
-    ? 'var(--amber)'
-    : 'var(--red)'
+    ? 'var(--k-health-warn)'
+    : 'var(--k-health-err)'
 
   return (
-    <div
-      className="flex flex-col shrink-0 border-l overflow-hidden relative"
-      style={{ width, background: 'var(--bg-base)', borderColor: 'var(--border)' }}
-    >
+    <aside className="k-side-panel k-debug" style={{ width }} aria-label="Debug">
       {/* Drag handle — left edge */}
-      <div
-        onMouseDown={handleDragMouseDown}
-        className="absolute top-0 left-0 h-full z-10"
-        style={{
-          width: 4,
-          cursor: 'col-resize',
-          background: 'transparent',
-        }}
-        title="Drag to resize"
-      />
+      <div onMouseDown={handleDragMouseDown} className="k-debug-resize" title="Drag to resize" />
+
       {/* Header */}
-      <div
-        className="flex items-center justify-between px-3 shrink-0 border-b"
-        style={{ height: 34, borderColor: 'var(--border)' }}
-      >
-        <div className="flex items-center gap-1.5">
-          <span
-            className="w-1.5 h-1.5 rounded-full"
-            style={{ background: dotColour }}
-          />
-          <span
-            className="text-[11px] font-mono font-medium"
-            style={{ color: 'var(--accent)' }}
-          >
-            ⬡ debug
-          </span>
-        </div>
-        <button
-          onClick={onClose}
-          className="text-[10px] font-mono hover:opacity-80 transition-opacity"
-          style={{ color: 'var(--text-dim)' }}
-        >
-          ✕ close
-        </button>
+      <div className="k-debug-bar">
+        <span aria-hidden="true" style={{ width: 6, height: 6, borderRadius: '50%', background: dotColour }} />
+        <span className="k-debug-title">debug</span>
+        <button type="button" onClick={onClose} className="k-debug-quiet">close</button>
       </div>
 
       {/* Tabs */}
-      <div className="flex shrink-0 border-b" style={{ borderColor: 'var(--border)' }}>
+      <div className="k-debug-tabs" role="tablist">
         {(['logs', 'status'] as Tab[]).map(t => (
-          <button
-            key={t}
-            onClick={() => setTab(t)}
-            className="px-3 py-1.5 text-[11px] font-mono transition-colors"
-            style={{
-              color: tab === t ? 'var(--accent)' : 'var(--text-dim)',
-              borderBottom: tab === t ? '2px solid var(--accent)' : '2px solid transparent',
-            }}
-          >
+          <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className="k-debug-tab">
             {t}
           </button>
         ))}
       </div>
 
       {/* Body */}
-      <div className="flex-1 overflow-hidden">
-        {tab === 'logs' && (
-          <div
-            ref={scrollRef}
-            onScroll={handleScroll}
-            className="h-full overflow-y-auto p-2"
-          >
-            {/* Log rows are imperatively managed — see useEffect above.
-                React never touches the children of this div. */}
-          </div>
-        )}
-
-        {tab === 'status' && (
-          <div className="h-full overflow-y-auto p-2.5">
-            {!statusData ? (
-              <p className="text-[10px] font-mono" style={{ color: 'var(--text-dim)' }}>loading…</p>
-            ) : (
-              <>
-                <StatusSection label="daemon">
-                  <StatusRow k="status" v={statusData.daemon.status}
-                    colour={statusData.daemon.status === 'capturing' ? 'var(--green)' : 'var(--amber)'} />
-                  <StatusRow k="captures today" v={String(statusData.daemon.capture_count_today)}
-                    colour="var(--accent)" />
-                  <StatusRow k="last capture"
-                    v={statusData.daemon.last_captured_at
-                      ? statusData.daemon.last_captured_at.slice(11, 19)
-                      : '—'} />
-                  <StatusRow k="paused" v={String(statusData.daemon.paused)} />
-                </StatusSection>
-
-                <StatusSection label="gateway">
-                  <StatusRow k="url" v={statusData.gateway.url} />
-                  <StatusRow k="reachable"
-                    v={statusData.gateway.reachable ? '● yes' : '● no'}
-                    colour={statusData.gateway.reachable ? 'var(--green)' : 'var(--red)'} />
-                  <StatusRow k="model" v={statusData.gateway.model} />
-                </StatusSection>
-
-                <StatusSection label="chroma">
-                  <StatusRow k="activity_memories"
-                    v={statusData.chroma.activity_memories.toLocaleString()}
-                    colour="var(--accent)" />
-                  <StatusRow k="note_memories"
-                    v={statusData.chroma.note_memories.toLocaleString()}
-                    colour="var(--accent)" />
-                </StatusSection>
-
-                <StatusSection label="last error">
-                  {statusData.last_error ? (
-                    <>
-                      <StatusRow k="msg" v={statusData.last_error.msg} colour="var(--red)" />
-                      <StatusRow k="at" v={statusData.last_error.ts} />
-                    </>
-                  ) : (
-                    <StatusRow k="none" v="—" />
-                  )}
-                </StatusSection>
-              </>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Footer — only on logs tab */}
       {tab === 'logs' && (
-        <div
-          className="flex items-center gap-1.5 px-2 shrink-0 border-t"
-          style={{ height: 28, borderColor: 'var(--border)' }}
-        >
+        // Log rows are imperatively managed — see useEffect above.
+        // React never touches the children of this div.
+        <div ref={scrollRef} onScroll={handleScroll} className="k-debug-body" />
+      )}
+
+      {tab === 'status' && (
+        <div className="k-debug-body">
+          {!statusData ? (
+            <p style={{ margin: 0, color: 'var(--k-dim)' }}>loading…</p>
+          ) : (
+            <>
+              <StatusSection label="daemon">
+                <StatusRow k="status" v={statusData.daemon.status} tone={statusData.daemon.status === 'capturing' ? 'ok' : 'warn'} />
+                <StatusRow k="captures today" v={String(statusData.daemon.capture_count_today)} tone="strong" />
+                <StatusRow k="last capture" v={statusData.daemon.last_captured_at ? statusData.daemon.last_captured_at.slice(11, 19) : '—'} />
+                <StatusRow k="paused" v={String(statusData.daemon.paused)} />
+              </StatusSection>
+
+              <StatusSection label="gateway">
+                <StatusRow k="url" v={statusData.gateway.url} />
+                <StatusRow k="reachable" v={statusData.gateway.reachable ? '● yes' : '● no'} tone={statusData.gateway.reachable ? 'ok' : 'err'} />
+                <StatusRow k="model" v={statusData.gateway.model} />
+              </StatusSection>
+
+              <StatusSection label="chroma">
+                <StatusRow k="activity memories" v={statusData.chroma.activity_memories.toLocaleString()} tone="strong" />
+                <StatusRow k="note memories" v={statusData.chroma.note_memories.toLocaleString()} tone="strong" />
+              </StatusSection>
+
+              <StatusSection label="last error">
+                {statusData.last_error ? (
+                  <>
+                    <StatusRow k="msg" v={statusData.last_error.msg} tone="err" />
+                    <StatusRow k="at" v={statusData.last_error.ts} />
+                  </>
+                ) : (
+                  <StatusRow k="none" v="—" />
+                )}
+              </StatusSection>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Footer — level filters and clear, logs tab only */}
+      {tab === 'logs' && (
+        <div className="k-debug-foot">
           {(['INFO', 'WARNING', 'ERROR'] as LevelFilter[]).map(f => (
-            <button
-              key={f}
-              onClick={() => toggleFilter(f)}
-              className="text-[9px] font-mono px-1.5 py-0.5 rounded transition-colors"
-              style={filters.has(f)
-                ? { background: 'var(--accent-glow)', color: 'var(--accent)', border: '1px solid var(--border-focus)' }
-                : { background: 'transparent', color: 'var(--text-dim)', border: '1px solid var(--border)' }
-              }
-            >
+            <button key={f} type="button" onClick={() => toggleFilter(f)} aria-pressed={filters.has(f)} className="k-debug-level">
               {f === 'INFO' ? 'inf' : f === 'WARNING' ? 'wrn' : 'err'}
             </button>
           ))}
           <button
+            type="button"
             onClick={() => {
               setCleared(true)
               if (clearedTimerRef.current) clearTimeout(clearedTimerRef.current)
               clearedTimerRef.current = setTimeout(() => setCleared(false), 2100)
             }}
-            className="text-[9px] font-mono ml-auto hover:opacity-80"
-            style={{ color: 'var(--text-dim)' }}
+            className="k-debug-quiet"
           >
             clear
           </button>
         </div>
       )}
-    </div>
+    </aside>
   )
 }
 
@@ -388,26 +316,18 @@ export default function DebugPanel({ onClose }: Props) {
 
 function StatusSection({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="mb-3">
-      <div
-        className="text-[9px] font-mono uppercase tracking-widest mb-1"
-        style={{ color: 'var(--text-dim)' }}
-      >
-        {label}
-      </div>
+    <div className="k-debug-section">
+      <SectionLabel style={{ marginBottom: 4 }}>{label}</SectionLabel>
       {children}
     </div>
   )
 }
 
-function StatusRow({ k, v, colour }: { k: string; v: string; colour?: string }) {
+function StatusRow({ k, v, tone }: { k: string; v: string; tone?: 'strong' | 'ok' | 'warn' | 'err' }) {
   return (
-    <div
-      className="flex justify-between items-center py-0.5 font-mono text-[10px]"
-      style={{ borderBottom: '1px solid var(--border)' }}
-    >
-      <span style={{ color: 'var(--text-muted)' }}>{k}</span>
-      <span style={{ color: colour ?? 'var(--text-dim)' }}>{v}</span>
+    <div className="k-debug-row" data-tone={tone}>
+      <span>{k}</span>
+      <span>{v}</span>
     </div>
   )
 }

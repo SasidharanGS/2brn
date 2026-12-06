@@ -301,11 +301,6 @@ html.macos[data-skin='minimal'] .m-titlebar::before {
   gap: var(--space-sm);
 }
 
-/* ≤1024: right-side panels would crowd the content — drop them, keep full measure. */
-@media (max-width: 1024px) {
-  :root[data-skin='minimal'] .m-panel { display: none !important; }
-}
-
 /* ≤820: two-up grids stack before the sidebar collapses, so cards keep their width. */
 @media (max-width: 820px) {
   :root[data-skin='minimal'] .m-grid2 { grid-template-columns: 1fr; }

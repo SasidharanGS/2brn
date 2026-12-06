@@ -2,15 +2,16 @@ import { useState, type ReactNode } from 'react'
 import Sidebar from './chrome/Sidebar'
 import TitleBar from './chrome/TitleBar'
 import TopBar from './chrome/TopBar'
-import CalendarPanel from './chrome/CalendarPanel'
-import DebugPanel from './chrome/DebugPanel'
+import CalendarPanel from '../../components/shared/CalendarPanel'
+import DebugPanel from '../../components/shared/DebugPanel'
 
 // Minimal app chrome: full-width 38px title bar (wordmark + window drag region),
 // then a fixed sidebar, a 40px status strip spanning the area right of it,
-// routed content, optional 300px right panels.
+// routed content, and the shared calendar / debug side panels.
 
 export default function Shell({ calendarApplies, children }: { calendarApplies: boolean; children: ReactNode }) {
-  const [calendarOpen, setCalendarOpen] = useState(false)
+  // Open by default, as in modern: it's how you pick the day being viewed.
+  const [calendarOpen, setCalendarOpen] = useState(true)
   const [debugOpen, setDebugOpen] = useState(false)
   const calOpen = calendarApplies && calendarOpen
 

@@ -46,7 +46,7 @@ async def test_init_db_creates_all_tables(tmp_home):
     assert tables == {
         "activities", "app_exclusions", "captures", "journals", "blog_posts",
         "user_instructions", "plugins", "plugin_rules", "plugin_rule_executions",
-        "shared_notes", "devices",
+        "shared_notes", "devices", "chat_conversations", "chat_messages",
     }
 
 async def test_init_db_idempotent(tmp_home):
@@ -337,6 +337,8 @@ async def test_init_db_drops_legacy_ended_at_column(tmp_home):
     await init_db()
     async with aiosqlite.connect(get_db_path()) as conn:
         await conn.execute("ALTER TABLE activities ADD COLUMN ended_at DATETIME")
+        await conn.execute("DROP TABLE chat_messages")
+        await conn.execute("DROP TABLE chat_conversations")
         await conn.execute("ALTER TABLE captures DROP COLUMN monitor_name")
         await conn.execute("PRAGMA user_version = 0")
         await conn.commit()

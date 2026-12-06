@@ -100,6 +100,8 @@
   --k-ok-fg: var(--green);
   --k-ok-border: rgba(52, 211, 153, 0.2);
   --k-health-ok: #22c55e;
+  --k-health-warn: var(--amber);
+  --k-cal-w: 216px;               /* calendar side panel */
   --k-health-err: var(--red);
   --k-badge-ok-bg: rgba(34, 197, 94, 0.12);
   --k-badge-ok-fg: #22c55e;
@@ -201,6 +203,8 @@
   --k-ok-fg: var(--fg);
   --k-ok-border: var(--rule);
   --k-health-ok: var(--fg);
+  --k-health-warn: var(--muted);
+  --k-cal-w: var(--panel-w);
   --k-health-err: var(--accent);
   --k-badge-ok-bg: var(--pill-bg);
   --k-badge-ok-fg: var(--muted);

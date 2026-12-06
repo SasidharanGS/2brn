@@ -1,4 +1,9 @@
 import { useCalendarPanel } from '../../hooks/useCalendarPanel'
+import { Icon, SectionLabel } from '../../ui-kit'
+
+// The calendar side panel, for both skins: one month grid with the selected
+// day, today, and greyed-out past days without recordings. The look comes from
+// the .k-cal-* classes in ui-kit/kit.css (casing too, via --k-text-transform).
 
 const MONTHS = [
   'January','February','March','April','May','June',
@@ -6,7 +11,7 @@ const MONTHS = [
 ]
 const DAYS = ['Su','Mo','Tu','We','Th','Fr','Sa']
 
-export default function CalendarPanel() {
+export default function CalendarPanel({ onClose }: { onClose: () => void }) {
   const {
     isChat, isActive,
     viewYear, viewMonth, cells,
@@ -18,190 +23,85 @@ export default function CalendarPanel() {
   } = useCalendarPanel()
 
   const now = new Date()
+  const allDates = isChat && chatDateOverridden
 
   return (
-    <div
-      className="flex flex-col shrink-0 border-l"
-      style={{
-        width: 216,
-        background: 'var(--bg-surface)',
-        borderColor: 'var(--border)',
-      }}
-    >
+    <aside className="k-side-panel k-cal" aria-label="Calendar">
       {/* Month navigator */}
-      <div className="px-3 pt-3 pb-1 shrink-0">
-        <div className="flex items-center justify-between mb-2.5">
-          <button
-            onClick={prevMonth}
-            className="w-6 h-6 flex items-center justify-center rounded-md transition-all duration-100 hover:opacity-80"
-            style={{ color: 'var(--text-muted)', background: 'var(--bg-surface-2)' }}
-          >
-            <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
-              <path d="M6.5 2L3.5 5L6.5 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-            </svg>
-          </button>
-
-          <button
-            onClick={goToToday}
-            className="text-[12px] font-semibold tracking-tight transition-colors hover:opacity-80"
-            style={{ color: 'var(--text)' }}
-            title="Go to today"
-          >
-            {MONTHS[viewMonth].slice(0, 3)} {viewYear}
-          </button>
-
-          <button
-            onClick={nextMonth}
-            className="w-6 h-6 flex items-center justify-center rounded-md transition-all duration-100 hover:opacity-80"
-            style={{
-              color: isAtCurrentMonth ? 'var(--text-dim)' : 'var(--text-muted)',
-              background: 'var(--bg-surface-2)',
-              opacity: isAtCurrentMonth ? 0.3 : 1,
-              cursor: isAtCurrentMonth ? 'default' : 'pointer',
-            }}
-            disabled={isAtCurrentMonth}
-          >
-            <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
-              <path d="M3.5 2L6.5 5L3.5 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-            </svg>
-          </button>
-        </div>
-
-        {/* Day-of-week headers */}
-        <div className="grid grid-cols-7 mb-1">
-          {DAYS.map(d => (
-            <div
-              key={d}
-              className="text-center text-[10px] font-medium py-0.5"
-              style={{ color: 'var(--text-dim)' }}
-            >
-              {d}
-            </div>
-          ))}
-        </div>
-
-        {/* Day grid */}
-        <div className="grid grid-cols-7 gap-y-0.5">
-          {cells.map((day, i) => {
-            if (!day) return <div key={`empty-${i}`} />
-
-            const cellDate = new Date(viewYear, viewMonth, day)
-            const isFuture = cellDate > todayDate
-            const isToday = viewYear === now.getFullYear() && viewMonth === now.getMonth() && day === now.getDate()
-            const isSelected = isActive && isSelectedInView && day === selDay
-            const isInteractive = isActive && !isFuture
-            // Past days without recordings are greyed out (still clickable).
-            const isEmpty = !isFuture && !isToday && !isSelected && isEmptyDay(day)
-
-            return (
-              <button
-                key={day}
-                onClick={() => selectDay(day)}
-                disabled={!isInteractive}
-                className="relative flex items-center justify-center rounded-md text-[12px] font-medium transition-all duration-100"
-                style={{
-                  height: 26,
-                  cursor: isInteractive ? 'pointer' : 'default',
-                  background: isSelected
-                    ? 'var(--accent)'
-                    : isToday && !isSelected
-                    ? 'var(--accent-glow)'
-                    : 'transparent',
-                  color: isSelected
-                    ? 'var(--toggle-knob)'
-                    : isFuture
-                    ? 'var(--text-dim)'
-                    : isToday
-                    ? 'var(--accent)'
-                    : isEmpty
-                    ? 'var(--text-dim)'
-                    : 'var(--text-muted)',
-                  fontWeight: isToday || isSelected ? 600 : 400,
-                  opacity: isFuture ? 0.3 : isEmpty ? 0.55 : 1,
-                }}
-                title={isEmpty ? 'No recordings' : undefined}
-                onMouseEnter={e => {
-                  if (isInteractive && !isSelected) {
-                    (e.currentTarget as HTMLButtonElement).style.background = 'var(--bg-surface-3)'
-                  }
-                }}
-                onMouseLeave={e => {
-                  if (isInteractive && !isSelected) {
-                    (e.currentTarget as HTMLButtonElement).style.background = 'transparent'
-                  }
-                }}
-              >
-                {day}
-              </button>
-            )
-          })}
-        </div>
+      <div className="k-cal-nav">
+        <button type="button" className="k-icon-btn" onClick={prevMonth} title="Previous month" aria-label="Previous month">
+          <Icon name="chevronL" size={14} />
+        </button>
+        <button type="button" className="k-cal-title" onClick={goToToday} title="Go to today" aria-label="Go to today">
+          {MONTHS[viewMonth]} {viewYear}
+        </button>
+        <button type="button" className="k-icon-btn" onClick={nextMonth} disabled={isAtCurrentMonth} title="Next month" aria-label="Next month">
+          <Icon name="chevronR" size={14} />
+        </button>
       </div>
 
-      {/* Selected date display */}
-      <div
-        className="mx-3 mt-2 mb-3 px-2.5 py-2 rounded-[9px] shrink-0"
-        style={{ background: 'var(--bg-surface-2)', borderColor: 'var(--border)' }}
-      >
+      {/* Day grid */}
+      <div className="k-cal-grid">
+        {DAYS.map(d => <div key={d} className="k-cal-dow">{d}</div>)}
+        {cells.map((day, i) => {
+          if (!day) return <div key={`empty-${i}`} />
+          const isFuture = new Date(viewYear, viewMonth, day) > todayDate
+          const isToday = viewYear === now.getFullYear() && viewMonth === now.getMonth() && day === now.getDate()
+          const isSelected = isActive && isSelectedInView && day === selDay
+          // Past days without recordings are greyed out (still clickable).
+          const isEmpty = !isFuture && !isToday && !isSelected && isEmptyDay(day)
+          return (
+            <button
+              key={day} type="button" className="k-cal-day" onClick={() => selectDay(day)}
+              disabled={!isActive || isFuture} aria-pressed={isSelected}
+              data-today={isToday || undefined} data-empty={isEmpty || undefined} data-future={isFuture || undefined}
+              title={isEmpty ? 'No recordings' : undefined}
+            >
+              {day}
+            </button>
+          )
+        })}
+      </div>
+
+      {/* Viewing card */}
+      <div className="k-cal-card">
         {isActive ? (
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="text-[10px] uppercase tracking-widest font-medium mb-0.5" style={{ color: 'var(--text-dim)' }}>
-                {isChat && chatDateOverridden ? 'All dates' : 'Viewing'}
-              </div>
-              <div className="text-[12px] font-semibold" style={{ color: isChat && chatDateOverridden ? 'var(--text-muted)' : 'var(--accent)' }}>
-                {isChat && chatDateOverridden
+          <>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
+              <SectionLabel>{allDates ? 'All dates' : 'Viewing'}</SectionLabel>
+              <span className="k-cal-value" data-muted={allDates || undefined}>
+                {allDates
                   ? 'No date filter'
-                  : new Date(selectedDate + 'T00:00:00').toLocaleDateString('en-GB', {
-                      day: 'numeric', month: 'short', year: 'numeric'
-                    })
-                }
-              </div>
+                  : new Date(selectedDate + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+              </span>
             </div>
-            <div className="flex items-center gap-1.5">
-              {/* ✕ to clear date filter — Chat only */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flex: '0 0 auto' }}>
               {isChat && !chatDateOverridden && (
-                <button
-                  onClick={() => setChatDateOverridden(true)}
-                  className="text-[10px] w-5 h-5 flex items-center justify-center rounded-full transition-all hover:opacity-80"
-                  style={{ background: 'rgba(255,255,255,0.08)', color: 'var(--text-dim)' }}
-                  title="Remove date filter — search all history"
-                >
-                  ✕
+                <button type="button" className="k-cal-action" onClick={() => setChatDateOverridden(true)}
+                  title="Remove date filter — search all history" aria-label="Remove date filter — search all history">
+                  All dates
                 </button>
               )}
-              {/* Restore date filter when overridden in Chat */}
-              {isChat && chatDateOverridden && (
-                <button
-                  onClick={() => setChatDateOverridden(false)}
-                  className="text-[10px] px-2 py-1 rounded-[6px] transition-colors hover:opacity-80"
-                  style={{ background: 'var(--accent-glow)', color: 'var(--accent)', border: '1px solid rgba(129,140,248,0.2)' }}
-                >
-                  Restore
-                </button>
+              {allDates && (
+                <button type="button" className="k-cal-action" onClick={() => setChatDateOverridden(false)}>Restore</button>
               )}
-              {/* Today shortcut — non-Chat only (or when override is active) */}
               {(!isChat || chatDateOverridden) && selectedDate !== today && (
-                <button
-                  onClick={goToToday}
-                  className="text-[10px] px-2 py-1 rounded-[6px] transition-colors hover:opacity-80"
-                  style={{ background: 'var(--accent-glow)', color: 'var(--accent)', border: '1px solid rgba(129,140,248,0.2)' }}
-                >
-                  Today
-                </button>
+                <button type="button" className="k-cal-action" onClick={goToToday}>Today</button>
               )}
+              <button type="button" className="k-icon-btn" onClick={onClose} title="Close calendar" aria-label="Close calendar">
+                <Icon name="close" size={12} />
+              </button>
             </div>
-          </div>
+          </>
         ) : (
-          <p className="text-[10px] text-center" style={{ color: 'var(--text-dim)' }}>
-            Navigate to a section to use the calendar
-          </p>
+          <>
+            <p className="k-cal-hint">Navigate to a section to use the calendar</p>
+            <button type="button" className="k-icon-btn" onClick={onClose} title="Close calendar" aria-label="Close calendar">
+              <Icon name="close" size={12} />
+            </button>
+          </>
         )}
       </div>
-
-      {/* Spacer to push content up */}
-      <div className="flex-1" />
-
-    </div>
+    </aside>
   )
 }

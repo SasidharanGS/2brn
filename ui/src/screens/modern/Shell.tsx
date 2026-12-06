@@ -112,7 +112,7 @@ export default function Shell({ calendarApplies, children }: { calendarApplies: 
             <main className="flex-1 overflow-auto">
               {children}
             </main>
-            {calendarApplies && calendarOpen && <CalendarPanel />}
+            {calendarApplies && calendarOpen && <CalendarPanel onClose={() => setCalendarOpen(false)} />}
             {debugOpen && <DebugPanel onClose={() => setDebugOpen(false)} />}
           </div>
         </div>

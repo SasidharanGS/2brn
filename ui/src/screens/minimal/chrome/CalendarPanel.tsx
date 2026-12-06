@@ -4,8 +4,8 @@ import { Label } from '../primitives'
 import Icon from '../Icon'
 
 // 300px right panel, 1px left rule. Month grid (Su-first), selected day =
-// --fg block / --bg text, future days faint, today carries the accent dot
-// (the live "now" cue). Lowercase everywhere, set in content.
+// --fg block / --bg text, future days faint, past days without recordings
+// greyed out. Lowercase everywhere, set in content.
 
 const MONTHS = [
   'january','february','march','april','may','june',
@@ -25,7 +25,7 @@ export default function CalendarPanel({ onClose }: { onClose: () => void }) {
     prevMonth, nextMonth, selectDay, goToToday,
     selectedDate, today, todayDate,
     selDay, isSelectedInView, isAtCurrentMonth,
-    dataDays,
+    isEmptyDay,
     chatDateOverridden, setChatDateOverridden,
   } = useCalendarPanel()
 
@@ -85,6 +85,7 @@ export default function CalendarPanel({ onClose }: { onClose: () => void }) {
           const selected = isActive && isSelectedInView && d === selDay
           const isToday = viewYear === now.getFullYear() && viewMonth === now.getMonth() && d === now.getDate()
           const interactive = isActive && !future
+          const empty = !future && !isToday && !selected && isEmptyDay(d)
           return (
             <button
               key={i} type="button" disabled={!interactive} onClick={() => selectDay(d)}
@@ -95,16 +96,11 @@ export default function CalendarPanel({ onClose }: { onClose: () => void }) {
                 background: selected ? 'var(--fg)' : 'none',
                 color: selected ? 'var(--bg)' : future ? 'var(--rule)' : 'var(--muted)',
                 fontWeight: isToday && !selected ? 400 : 300,
-                position: 'relative',
+                opacity: empty ? 0.45 : 1,
               }}
+              title={empty ? 'no recordings' : undefined}
             >
               {d}
-              {dataDays.has(d) && !selected && (
-                <span style={{
-                  position: 'absolute', bottom: 3, width: 3, height: 3,
-                  borderRadius: '50%', background: 'var(--accent)',
-                }} />
-              )}
             </button>
           )
         })}

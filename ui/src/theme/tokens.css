@@ -163,7 +163,7 @@
   --k-page-pad: var(--content-pad);
   --k-page-max: 760px;
   --k-page-align: 0;
-  --k-space-2xs: 0.25rem;
+  --k-space-2xs: 0.135rem;
   --k-space-xs: var(--space-xs);
   --k-space-sm: var(--space-sm);
   --k-space-md: var(--space-md);

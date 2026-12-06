@@ -26,8 +26,8 @@ function bandTint(rank: number, total: number): string {
   return `color-mix(in oklab, var(--fg) ${pct}%, var(--bg))`
 }
 
-// Modern: the Blocks box and the filter box share one row (equal height) and
-// stack only when the window is too narrow for both.
+// The session viz (modern Blocks box / minimal category bar) and the filters
+// share one row and stack only when the window is too narrow for both.
 const TOP_ROW_ITEM: CSSProperties = { flex: '1 1 340px', minWidth: 0, boxSizing: 'border-box' }
 
 // ── Session visualisation: modern per-monitor lanes / minimal stacked bar ──────
@@ -88,7 +88,7 @@ function CategoryBar({ sessions }: { sessions: SessionsResponse }) {
   if (cats.length === 0 || observed_seconds <= 0) return null
   const tint = (i: number) => bandTint(i, cats.length)
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--k-space-sm)' }}>
+    <div style={{ ...TOP_ROW_ITEM, display: 'flex', flexDirection: 'column', gap: 'var(--k-space-sm)' }}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 'var(--k-space-sm)' }}>
         <SectionLabel>By category</SectionLabel>
         <span style={{ fontSize: 'var(--k-text-meta)', color: 'var(--k-muted)', fontFamily: 'var(--k-font-mono)' }}>{fmtDur(observed_seconds)} on screen</span>
@@ -206,13 +206,8 @@ export default function Timeline() {
           title="Timeline" subtitle={subtitle}
           right={hasFilters ? <Button onClick={clearFilters}>Clear filters</Button> : undefined}
         />
-        {skin === 'minimal' ? (
-          <>
-            {!loading && sessions && <div style={{ marginBottom: 'var(--k-space-md)' }}><SessionViz sessions={sessions} /></div>}
-            {filters}
-          </>
-        ) : !loading && (
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'stretch', gap: 16, marginBottom: 20 }}>
+        {!loading && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'stretch', gap: skin === 'minimal' ? 'var(--k-space-lg)' : 16, marginBottom: skin === 'minimal' ? 'var(--k-space-lg)' : 20 }}>
             {sessions && <SessionViz sessions={sessions} />}
             {filters}
           </div>
@@ -267,7 +262,7 @@ function TimelineFilters({ skin, search, setSearch, categoryFilter, setCategoryF
 }) {
   if (skin === 'minimal') {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--k-space-md)', marginBottom: 'var(--k-space-lg)' }}>
+      <div style={{ ...TOP_ROW_ITEM, display: 'flex', flexDirection: 'column', gap: 'var(--k-space-md)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--k-space-sm)', border: '1px solid var(--k-rule)', padding: 'var(--k-space-sm) var(--k-space-md)' }}>
           <span style={{ color: 'var(--k-muted)' }}><Icon name="search" size={15} /></span>
           <input value={search} onChange={e => setSearch(e.target.value)} placeholder="search activities…"

@@ -74,7 +74,7 @@
 
   /* ── App chrome layout ── */
   --sidebar-w: clamp(168px, 13vw, 208px);
-  --topbar-h: 56px;
+  --topbar-h: 40px;
   --panel-w: clamp(264px, 22vw, 320px);
   --content-pad: clamp(0.81rem, 1.836vw, 1.89rem);
 }
@@ -166,14 +166,18 @@
 }
 :root[data-skin='minimal'] .m-quiet:hover { color: var(--fg); }
 
-/* ── Electron window dragging (no separate drag bar in the minimal layout:
-     the 52px top bar and the sidebar wordmark act as grab regions) ── */
+/* ── Electron window dragging: the full-width title bar (as in modern) and the
+     status strip act as grab regions ── */
+:root[data-skin='minimal'] .m-titlebar { -webkit-app-region: drag; }
 :root[data-skin='minimal'] .m-topbar { -webkit-app-region: drag; }
 :root[data-skin='minimal'] .m-topbar button { -webkit-app-region: no-drag; }
-:root[data-skin='minimal'] .m-wordmark { -webkit-app-region: drag; }
 
-/* macOS: clear the traffic-light buttons that overlay the sidebar's top-left */
-html.macos[data-skin='minimal'] .m-sidebar { padding-top: 44px; }
+/* macOS: keep the title bar's left 80px clear for the traffic-light buttons */
+html.macos[data-skin='minimal'] .m-titlebar { padding-left: 88px !important; }
+html.macos[data-skin='minimal'] .m-titlebar::before {
+  content: ''; position: absolute; top: 0; left: 0; width: 80px; height: 100%;
+  -webkit-app-region: no-drag;
+}
 
 /* ── Screen-level interactive states ── */
 :root[data-skin='minimal'] .m-navcard {
@@ -314,8 +318,7 @@ html.macos[data-skin='minimal'] .m-sidebar { padding-top: 44px; }
   :root[data-skin='minimal'] .m-sidebar { align-items: center; padding-left: 6px !important; padding-right: 6px !important; }
   :root[data-skin='minimal'] .m-navlabel,
   :root[data-skin='minimal'] .m-rail-label,
-  :root[data-skin='minimal'] .m-cap-label,
-  :root[data-skin='minimal'] .m-wm-accent { display: none !important; }
+  :root[data-skin='minimal'] .m-cap-label { display: none !important; }
   :root[data-skin='minimal'] .m-sidebar .m-nav-link { justify-content: center; padding-left: 0 !important; gap: 0 !important; }
   :root[data-skin='minimal'] .m-rail-btn { justify-content: center; gap: 0 !important; }
 }

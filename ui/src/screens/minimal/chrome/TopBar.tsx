@@ -3,7 +3,7 @@ import { useTheme, type ThemeMode } from '../../../theme/ThemeContext'
 import { useTopBarStats } from '../../../hooks/useTopBarStats'
 import Icon, { type IconName } from '../Icon'
 
-// 52px status strip: now · top · focused% on the left, theme control right.
+// 40px status strip (--topbar-h): now · top · focused% on the left, theme control right.
 // The live "now" dot is the one accent — a live, important cue.
 
 const THEME_SEGMENTS: { mode: ThemeMode; icon: IconName; label: string }[] = [

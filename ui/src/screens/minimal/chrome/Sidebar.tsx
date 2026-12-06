@@ -3,8 +3,9 @@ import { ROUTES } from '../../../theme/routes'
 import { useDaemonStatus } from '../../../hooks/useDaemonStatus'
 import Icon, { type IconName } from '../Icon'
 
-// Fixed left rail (180px, 1px right rule): wordmark, 9-item lowercase nav,
-// calendar/debug toggles, live capturing footer (mono + accent dot).
+// Fixed left rail (180px, 1px right rule): 9-item lowercase nav, calendar/debug
+// toggles, live capturing footer (mono + accent dot). The wordmark is in the
+// title bar.
 
 function RailButton({ icon, label, active, onClick }: {
   icon: IconName; label: string; active: boolean; onClick: () => void
@@ -48,16 +49,6 @@ export default function Sidebar({ calendarApplies, calendarOpen, onToggleCalenda
         borderRight: '1px solid var(--rule)',
       }}
     >
-      <div
-        className="m-wordmark"
-        style={{
-          fontSize: 'var(--text-xl)', fontWeight: 400, letterSpacing: 'var(--tracking-name)',
-          color: 'var(--fg)', padding: 'var(--space-xs) 0 var(--space-md)',
-        }}
-      >
-        2<span className="m-wm-accent" style={{ color: 'var(--accent)' }}>brn</span>
-      </div>
-
       <nav style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
         {ROUTES.map(({ to, screen, end }) => (
           <NavLink

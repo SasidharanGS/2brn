@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { KitProvider } from '../../ui-kit'
 import { DateProvider } from '../../context/DateContext'
@@ -116,5 +116,112 @@ describe('Timeline (unified screen)', () => {
     renderTimeline('modern')
     await screen.findByText('Wrote the report')
     expect(screen.queryByRole('button', { name: /^Scroll .* filters (left|right)$/ })).toBeNull()
+  })
+})
+
+// Themes change only the look (#367): every behaviour below must hold, with the
+// same assertions, under both skins.
+describe('Timeline behaves the same in both themes', () => {
+  const report = { id: 1, started_at: '2026-06-14T09:30:00', summary: 'Wrote the report', app_name: 'Pages', window_title: 'Q3.pages', task_category: 'work', productivity_state: 'focused' }
+  const block = (monitor_index: number, start: string, end: string, app_name: string) => ({
+    start, end, duration_seconds: (Date.parse(end) - Date.parse(start)) / 1000, monitor_index,
+    app_name, task_category: 'work', productivity_state: 'focused', summary: null,
+  })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    ;(api.getCaptures as Mock).mockResolvedValue([])
+    ;(api.getActivities as Mock).mockResolvedValue([report])
+  })
+
+  it.each<Skin>(['modern', 'minimal'])('draws one session lane per monitor, labelled (%s)', async skin => {
+    ;(api.getSessions as Mock).mockResolvedValue({
+      blocks: [
+        block(1, '2026-06-14T09:00:00', '2026-06-14T09:30:00', 'Pages'),
+        block(2, '2026-06-14T09:10:00', '2026-06-14T09:40:00', 'Safari'),
+      ],
+      totals: { observed_seconds: 3600, by_category: { work: 3600 } },
+    })
+    renderTimeline(skin)
+    const lanes = await screen.findByRole('region', { name: 'Sessions' })
+    expect(lanes).toHaveTextContent('1h on screen')
+    for (const m of [1, 2]) {
+      const lane = screen.getByRole('group', { name: `Monitor ${m}` })
+      expect(lane).toHaveTextContent(`Monitor ${m}`)
+      expect(lane.querySelectorAll('[title]').length).toBe(1)
+    }
+    expect(screen.getByTitle(/^Safari · work · 30m/)).toBeInTheDocument()
+  })
+
+  it.each<Skin>(['modern', 'minimal'])('labels lanes with the monitor name, else "Monitor N" (%s)', async skin => {
+    ;(api.getSessions as Mock).mockResolvedValue({
+      blocks: [
+        { ...block(1, '2026-06-14T09:00:00', '2026-06-14T09:30:00', 'Pages'), monitor_name: 'Built-in Retina Display' },
+        // An older capture on the same monitor has no name; the most common name wins.
+        { ...block(1, '2026-06-14T09:30:00', '2026-06-14T09:40:00', 'Pages'), monitor_name: null },
+        { ...block(2, '2026-06-14T09:10:00', '2026-06-14T09:40:00', 'Safari'), monitor_name: null },
+      ],
+      totals: { observed_seconds: 3600, by_category: { work: 3600 } },
+    })
+    renderTimeline(skin)
+    expect(await screen.findByRole('group', { name: 'Built-in Retina Display' })).toHaveTextContent('Built-in Retina Display')
+    expect(screen.getByRole('group', { name: 'Monitor 2' })).toHaveTextContent('Monitor 2')
+  })
+
+  it.each<Skin>(['modern', 'minimal'])('omits the lane label with a single monitor (%s)', async skin => {
+    ;(api.getSessions as Mock).mockResolvedValue({
+      blocks: [block(1, '2026-06-14T09:00:00', '2026-06-14T09:30:00', 'Pages')],
+      totals: { observed_seconds: 1800, by_category: { work: 1800 } },
+    })
+    renderTimeline(skin)
+    await screen.findByRole('group', { name: 'Monitor 1' })
+    expect(screen.queryByText('Monitor 1')).toBeNull()
+  })
+
+  it.each<Skin>(['modern', 'minimal'])('expands a row to show the app and window (%s)', async skin => {
+    ;(api.getSessions as Mock).mockResolvedValue(emptySessions)
+    renderTimeline(skin)
+    const row = await screen.findByRole('button', { name: /Wrote the report/ })
+    expect(row).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText('Pages · Q3.pages')).toBeNull()
+    fireEvent.click(row)
+    expect(row).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('Pages · Q3.pages')).toBeInTheDocument()
+    fireEvent.click(row)
+    expect(screen.queryByText('Pages · Q3.pages')).toBeNull()
+  })
+
+  it.each<Skin>(['modern', 'minimal'])("shades an hour tick by that hour's most productive state (%s)", async skin => {
+    ;(api.getSessions as Mock).mockResolvedValue(emptySessions)
+    ;(api.getActivities as Mock).mockResolvedValue([
+      report,
+      // The active hour is accent-lit (first or last, depending on scroll), so
+      // check a middle hour: 11:00 shows its own shade.
+      { ...report, id: 2, started_at: '2026-06-14T11:15:00', summary: 'Scrolled', productivity_state: 'distracted' },
+      { ...report, id: 3, started_at: '2026-06-14T11:45:00', summary: 'Fixed the bug', productivity_state: 'productive' },
+      { ...report, id: 4, started_at: '2026-06-14T13:15:00', summary: 'Lunch', productivity_state: 'idle' },
+    ])
+    renderTimeline(skin)
+    await screen.findByText('Scrolled')
+    const tick = screen.getAllByTitle(/11:00 am/i).find(el => el.tagName === 'BUTTON')!
+    expect(tick.querySelector('span')!.style.background).toBe('var(--k-state-productive)')
+  })
+
+  it.each<Skin>(['modern', 'minimal'])('toggles a filter chip and filters the list (%s)', async skin => {
+    ;(api.getSessions as Mock).mockResolvedValue(emptySessions)
+    ;(api.getActivities as Mock).mockResolvedValue([
+      report,
+      { ...report, id: 2, summary: 'Watched a video', task_category: 'play', productivity_state: 'chilling' },
+    ])
+    renderTimeline(skin)
+    await screen.findByText('Watched a video')
+    const play = within(screen.getByRole('group', { name: 'Category filters' })).getByRole('button', { name: 'play' })
+    expect(play).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(play)
+    expect(play).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByText('Wrote the report')).toBeNull()
+    expect(screen.getByText('Watched a video')).toBeInTheDocument()
+    // Categories with no activity today can't be picked.
+    expect(within(screen.getByRole('group', { name: 'Category filters' })).getByRole('button', { name: 'admin' })).toBeDisabled()
   })
 })

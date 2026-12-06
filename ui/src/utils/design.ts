@@ -39,6 +39,19 @@ export function stateChip(state: string | null | undefined) {
   return STATE_CHIP[state ?? 'idle'] ?? STATE_CHIP.idle
 }
 
+// Skin-aware colour: the --k-cat-* / --k-state-* token for a value, so each
+// skin picks hue or intensity. Unknown values fall back like the chips above.
+const CAT_TOKENS = new Set(Object.keys(CATEGORY_CHIP))
+const STATE_TOKENS = new Set(['focused', 'productive', 'in-meeting', 'chilling', 'distracted', 'procrastinating', 'idle'])
+
+export function catVar(cat: string | null | undefined): string {
+  return `var(--k-cat-${cat && CAT_TOKENS.has(cat) ? cat : 'other'})`
+}
+
+export function stateVar(state: string | null | undefined): string {
+  return `var(--k-state-${state && STATE_TOKENS.has(state) ? state : 'idle'})`
+}
+
 /** Inline style object for a coloured dot */
 export function dotStyle(cat: string | null | undefined): React.CSSProperties {
   return { background: categoryChip(cat).dot }

@@ -86,7 +86,7 @@ function ChipScroller({ label, gap, children }: { label: string; gap: CSSPropert
           background: fade, maskImage: ramp, WebkitMaskImage: ramp }} />
         <span aria-hidden="true" style={{ position: 'relative', width: 22, height: 22, display: 'flex', alignItems: 'center', justifyContent: 'center', color: look.ink }}>
           <svg width="14" height="14" viewBox="0 0 10 10" fill="none">
-            <path d={dir > 0 ? 'M3.5 2L6.5 5L3.5 8' : 'M6.5 2L3.5 5L6.5 8'} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+            <path d={dir > 0 ? 'M3.5 2L6.5 5L3.5 8' : 'M6.5 2L3.5 5L6.5 8'} stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </span>
       </button>

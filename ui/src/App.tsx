@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { Routes, Route, useLocation, useNavigate } from 'react-router-dom'
 import ErrorBoundary from './components/shared/ErrorBoundary'
 import { DateProvider } from './context/DateContext'
+import { ChatSessionProvider } from './context/ChatContext'
 import { useTheme } from './theme/ThemeContext'
 import { KitProvider } from './ui-kit'
 import { getScreen, getShell } from './theme/registry'
@@ -42,16 +43,18 @@ export default function App() {
   return (
     <KitProvider skin={skin}>
       <DateProvider>
-        <Shell calendarApplies={calendarApplies}>
-          <ErrorBoundary>
-            <Routes>
-              {ROUTES.map(({ to, screen }) => {
-                const Screen = getScreen(screen)
-                return <Route key={to} path={to} element={<Screen />} />
-              })}
-            </Routes>
-          </ErrorBoundary>
-        </Shell>
+        <ChatSessionProvider>
+          <Shell calendarApplies={calendarApplies}>
+            <ErrorBoundary>
+              <Routes>
+                {ROUTES.map(({ to, screen }) => {
+                  const Screen = getScreen(screen)
+                  return <Route key={to} path={to} element={<Screen />} />
+                })}
+              </Routes>
+            </ErrorBoundary>
+          </Shell>
+        </ChatSessionProvider>
       </DateProvider>
     </KitProvider>
   )

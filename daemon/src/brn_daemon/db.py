@@ -403,5 +403,34 @@ async def _v2_monitor_name(conn: aiosqlite.Connection) -> None:
     await conn.execute("ALTER TABLE captures ADD COLUMN monitor_name TEXT")
 
 
-MIGRATIONS = [_v1_baseline, _v2_monitor_name]
+async def _v3_chat_history(conn: aiosqlite.Connection) -> None:
+    """Version 3: saved chat conversations (#373), so a conversation survives leaving
+    the Chat screen or restarting the app and can be reopened from its history.
+
+    Conversation ids are UUIDs minted by the client, so it can address a conversation
+    before its first answer arrives. ``error`` marks a failed or cut-off reply: shown,
+    but never sent back to the model as conversation history."""
+    await conn.executescript("""
+        CREATE TABLE chat_conversations (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE chat_messages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            conversation_id TEXT NOT NULL REFERENCES chat_conversations(id) ON DELETE CASCADE,
+            role TEXT NOT NULL CHECK(role IN ('user', 'assistant')),
+            content TEXT NOT NULL,
+            error INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL
+        );
+
+        CREATE INDEX idx_chat_conversations_updated_at ON chat_conversations(updated_at DESC);
+        CREATE INDEX idx_chat_messages_conversation_id ON chat_messages(conversation_id, id);
+    """)
+
+
+MIGRATIONS = [_v1_baseline, _v2_monitor_name, _v3_chat_history]
 SCHEMA_VERSION = len(MIGRATIONS)

@@ -3,7 +3,7 @@ import type {
   InsightsSummary, InsightsPeriod, SessionsResponse,
   AppSettings, SettingsUpdateRequest, ProviderTestResult, AppExclusion, BackfillResponse, UserInstruction, LogLine, DebugStatus,
   Plugin, PluginRule, PluginTool, RuleExecution, PluginCreate, PluginUpdate, RuleCreate, RuleUpdate,
-  DeviceRecord, CreatedDevice, ConnectionInfo,
+  DeviceRecord, CreatedDevice, ConnectionInfo, ChatConversationSummary, ChatConversation,
 } from './types'
 import type { ChatTurn } from '../lib/chatHistory'
 
@@ -208,13 +208,19 @@ export const api = {
   /** Irreversible: the daemon wipes everything and restarts. `confirm` must be the typed "DELETE". */
   deleteAllData: (confirm: string) => post<{ ok: boolean }>('/data/delete-all', { confirm }),
 
+  /** Saved chat conversations, most recently active first (#373). */
+  listChatConversations: () => get<ChatConversationSummary[]>('/chat/conversations'),
+  getChatConversation: (id: string) => get<ChatConversation>(`/chat/conversations/${encodeURIComponent(id)}`),
+  deleteChatConversation: (id: string) => del<{ ok: boolean }>(`/chat/conversations/${encodeURIComponent(id)}`),
+
   chatStream: async function* (
     question: string, date_filter?: string, categories?: string[], signal?: AbortSignal, history?: ChatTurn[],
+    conversation_id?: string,
   ) {
     const res = await authedFetch('/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question, date_filter, category_filters: categories, history: history?.length ? history : undefined }),
+      body: JSON.stringify({ question, date_filter, category_filters: categories, history: history?.length ? history : undefined, conversation_id }),
       signal,
     })
     if (!res.ok) throw new ApiError(res.status, `POST /chat failed: ${res.status}`)

@@ -132,3 +132,102 @@ async def plugin_env_keys() -> list[tuple[str, str]]:
         cur = await conn.execute("SELECT name, env_keys FROM plugins WHERE env_keys != '[]'")
         rows = await cur.fetchall()
     return [(name, key) for name, env_keys in rows for key in json.loads(env_keys or "[]")]
+
+
+# ── Chat history (#373) ──────────────────────────────────────────────────────
+
+CHAT_TITLE_CHARS = 80
+CHAT_PREVIEW_CHARS = 160
+
+
+def _chat_title(question: str) -> str:
+    """A conversation's title: its first question on one line, cut at a word."""
+    title = " ".join(question.split())
+    if len(title) <= CHAT_TITLE_CHARS:
+        return title
+    return title[:CHAT_TITLE_CHARS].rsplit(" ", 1)[0] + "…"
+
+
+async def add_chat_message(
+    conversation_id: str, role: str, content: str, *, error: bool = False
+) -> None:
+    """Append a turn to a conversation, creating the conversation on its first question
+    (titled after it). Bumps ``updated_at`` so the history lists it first."""
+    now = datetime.now(UTC).isoformat()
+    async with get_conn() as conn:
+        await conn.execute(
+            "INSERT INTO chat_conversations (id, title, created_at, updated_at) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(id) DO UPDATE SET updated_at = excluded.updated_at",
+            (conversation_id, _chat_title(content) or "untitled", now, now),
+        )
+        await conn.execute(
+            "INSERT INTO chat_messages (conversation_id, role, content, error, created_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (conversation_id, role, content, int(error), now),
+        )
+        await conn.commit()
+
+
+async def list_chat_conversations(limit: int = 200) -> list[dict]:
+    """Saved conversations, most recently active first, each with a short preview of
+    its latest successful reply (or its last question when it has none)."""
+    async with get_conn() as conn:
+        cur = await conn.execute(
+            """
+            SELECT c.id, c.title, c.created_at, c.updated_at,
+                   (SELECT COUNT(*) FROM chat_messages m WHERE m.conversation_id = c.id),
+                   COALESCE(
+                     (SELECT content FROM chat_messages m
+                       WHERE m.conversation_id = c.id AND m.role = 'assistant' AND m.error = 0
+                       ORDER BY m.id DESC LIMIT 1),
+                     (SELECT content FROM chat_messages m
+                       WHERE m.conversation_id = c.id AND m.role = 'user'
+                       ORDER BY m.id DESC LIMIT 1),
+                     '')
+              FROM chat_conversations c
+             ORDER BY c.updated_at DESC
+             LIMIT ?
+            """,
+            (limit,),
+        )
+        rows = await cur.fetchall()
+    return [
+        {
+            "id": r[0], "title": r[1], "created_at": r[2], "updated_at": r[3],
+            "message_count": r[4], "preview": " ".join(r[5].split())[:CHAT_PREVIEW_CHARS],
+        }
+        for r in rows
+    ]
+
+
+async def get_chat_conversation(conversation_id: str) -> dict | None:
+    """One conversation with every turn, oldest first; ``None`` if there is no such id."""
+    async with get_conn() as conn:
+        cur = await conn.execute(
+            "SELECT id, title, created_at, updated_at FROM chat_conversations WHERE id = ?",
+            (conversation_id,),
+        )
+        conv = await cur.fetchone()
+        if conv is None:
+            return None
+        cur = await conn.execute(
+            "SELECT id, role, content, error, created_at FROM chat_messages "
+            "WHERE conversation_id = ? ORDER BY id",
+            (conversation_id,),
+        )
+        rows = await cur.fetchall()
+    return {
+        "id": conv[0], "title": conv[1], "created_at": conv[2], "updated_at": conv[3],
+        "messages": [
+            {"id": r[0], "role": r[1], "content": r[2], "error": bool(r[3]), "created_at": r[4]}
+            for r in rows
+        ],
+    }
+
+
+async def delete_chat_conversation(conversation_id: str) -> bool:
+    """Delete a conversation and its turns. Returns ``True`` if it existed."""
+    async with get_conn() as conn:
+        cur = await conn.execute("DELETE FROM chat_conversations WHERE id = ?", (conversation_id,))
+        await conn.commit()
+        return (cur.rowcount or 0) > 0

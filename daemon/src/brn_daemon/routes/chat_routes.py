@@ -1,12 +1,15 @@
 import asyncio
 import json
 import logging
-from typing import Literal
+from collections.abc import Coroutine
+from typing import Any, Literal
+from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from brn_daemon import repository
 from brn_daemon.chat import MAX_HISTORY_CHARS
 from brn_daemon.content_generator import load_active_instruction_bodies
 from brn_daemon.context import AppContext, get_context
@@ -14,6 +17,17 @@ from brn_daemon.context import AppContext, get_context
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+# Saves started after the client hung up. A cancelled request can't await anything
+# more, so the cut-off reply is written by a task of its own; keeping a reference
+# stops it being garbage-collected before it finishes.
+_background_saves: set[asyncio.Task] = set()
+
+
+def _save_in_background(coro: Coroutine[Any, Any, None]) -> None:
+    task = asyncio.get_running_loop().create_task(coro)
+    _background_saves.add(task)
+    task.add_done_callback(_background_saves.discard)
 
 
 class ChatTurn(BaseModel):
@@ -32,12 +46,31 @@ class ChatRequest(BaseModel):
     # Prior turns of the visible conversation (optional; older clients omit it). The
     # service keeps only the most recent ones; this cap just bounds the request body.
     history: list[ChatTurn] | None = Field(default=None, max_length=50)
+    # When set, the question and its reply are saved to this conversation (created on
+    # its first question). Clients that omit it (the phone) get nothing saved.
+    conversation_id: UUID | None = None
+
 
 @router.post("/chat")
 async def chat_endpoint(body: ChatRequest, ctx: AppContext = Depends(get_context)):
     service = ctx.chat_service
+    conversation_id = str(body.conversation_id) if body.conversation_id else None
+
+    async def save_reply(content: str, error: bool) -> None:
+        if conversation_id is None:
+            return
+        try:
+            await repository.add_chat_message(conversation_id, "assistant", content, error=error)
+        except Exception:
+            logger.exception("Could not save the chat reply")
+
+    # The question is saved before anything streams, so it is kept even if the reply fails.
+    if conversation_id is not None:
+        await repository.add_chat_message(conversation_id, "user", body.question)
+
     if not service:
         async def error_stream():
+            await save_reply("Chat service unavailable.", error=True)
             yield "data: " + json.dumps({"error": "Chat service unavailable."}) + "\n\n"
             yield "data: [DONE]\n\n"
         return StreamingResponse(error_stream(), media_type="text/event-stream")
@@ -48,6 +81,7 @@ async def chat_endpoint(body: ChatRequest, ctx: AppContext = Depends(get_context
     history = [turn.model_dump() for turn in body.history] if body.history else None
 
     async def event_stream():
+        reply: list[str] = []
         try:
             async for chunk in service.chat(
                 question=body.question,
@@ -56,18 +90,74 @@ async def chat_endpoint(body: ChatRequest, ctx: AppContext = Depends(get_context
                 instructions=instructions,
                 history=history,
             ):
+                reply.append(chunk)
                 yield "data: " + json.dumps({"chunk": chunk}) + "\n\n"
-            yield "data: [DONE]\n\n"
         except asyncio.CancelledError:
+            # The client went away mid-answer: keep what arrived, marked as cut off.
             logger.debug("Chat SSE client disconnected")
+            if conversation_id is not None:
+                _save_in_background(save_reply("".join(reply), error=True))
             return
         except RuntimeError as exc:
             logger.exception("Chat stream error")
+            await save_reply(str(exc), error=True)
             yield "data: " + json.dumps({"error": str(exc)}) + "\n\n"
             yield "data: [DONE]\n\n"
+            return
         except Exception as exc:
             logger.exception("Chat stream error")
+            await save_reply(f"Error: {exc}", error=True)
             yield "data: " + json.dumps({"error": f"Error: {exc}"}) + "\n\n"
             yield "data: [DONE]\n\n"
+            return
+        await save_reply("".join(reply), error=False)
+        yield "data: [DONE]\n\n"
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
+
+
+# ── Saved conversations (desktop only: not in auth.DEVICE_ROUTES) ─────────────
+
+class ChatConversationSummary(BaseModel):
+    id: str
+    title: str
+    created_at: str
+    updated_at: str
+    message_count: int
+    preview: str
+
+
+class ChatStoredMessage(BaseModel):
+    id: int
+    role: Literal["user", "assistant"]
+    content: str
+    error: bool
+    created_at: str
+
+
+class ChatConversation(BaseModel):
+    id: str
+    title: str
+    created_at: str
+    updated_at: str
+    messages: list[ChatStoredMessage]
+
+
+@router.get("/chat/conversations", response_model=list[ChatConversationSummary])
+async def list_conversations():
+    return await repository.list_chat_conversations()
+
+
+@router.get("/chat/conversations/{conversation_id}", response_model=ChatConversation)
+async def get_conversation(conversation_id: UUID):
+    conv = await repository.get_chat_conversation(str(conversation_id))
+    if conv is None:
+        raise HTTPException(404, "No such conversation")
+    return conv
+
+
+@router.delete("/chat/conversations/{conversation_id}")
+async def delete_conversation(conversation_id: UUID):
+    if not await repository.delete_chat_conversation(str(conversation_id)):
+        raise HTTPException(404, "No such conversation")
+    return {"ok": True}

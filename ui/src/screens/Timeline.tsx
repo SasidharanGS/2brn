@@ -33,12 +33,21 @@ const TOP_ROW_ITEM: CSSProperties = { flex: '1 1 340px', minWidth: 0, boxSizing:
 // Category / State chips stay on one line and scroll sideways when they don't fit.
 const CHIP_SCROLL: CSSProperties = { display: 'flex', flexWrap: 'nowrap', overflowX: 'auto', minWidth: 0, scrollbarWidth: 'thin' }
 
+// Scroll-arrow look per skin. `fade` lists the background layers behind the row,
+// top first: modern's surface is a translucent tint over --bg-base, so fading into
+// the tint alone wouldn't hide the chips. The arrow is a small solid button in the
+// strongest text colour so it reads at a glance.
+const ARROW_LOOK = {
+  modern: { fade: ['var(--bg-surface)', 'var(--bg-base)'], ink: 'var(--text)', rule: 'var(--border-2)', radius: 999 },
+  minimal: { fade: ['var(--k-bg)'], ink: 'var(--k-fg)', rule: 'var(--k-rule)', radius: 'var(--k-radius-pill)' },
+} as const
+
 /** A one-line chip row that scrolls sideways, with an arrow at each end that has
  *  more chips (macOS hides the scrollbar, so nothing else shows the row continues).
- *  Clicking an arrow scrolls the row. `fade` is the background behind the row. */
-function ChipScroller({ label, gap, fade, ink, children }: {
-  label: string; gap: CSSProperties['gap']; fade: string; ink: string; children: ReactNode
-}) {
+ *  Clicking an arrow scrolls the row. */
+function ChipScroller({ label, gap, children }: { label: string; gap: CSSProperties['gap']; children: ReactNode }) {
+  const { skin } = useKit()
+  const look = ARROW_LOOK[skin === 'minimal' ? 'minimal' : 'modern']
   const ref = useRef<HTMLDivElement>(null)
   const [more, setMore] = useState({ left: false, right: false })
   const update = useCallback(() => {
@@ -62,16 +71,27 @@ function ChipScroller({ label, gap, fade, ink, children }: {
     const el = ref.current
     el?.scrollBy({ left: dir * el.clientWidth * 0.7, behavior: 'smooth' })
   }
-  const arrow = (dir: 1 | -1) => (
-    <button type="button" onClick={() => scroll(dir)} aria-label={`Scroll ${label.toLowerCase()} filters ${dir > 0 ? 'right' : 'left'}`}
-      style={{ position: 'absolute', top: 0, bottom: 0, [dir > 0 ? 'right' : 'left']: 0, width: 28, display: 'flex', alignItems: 'center',
-        justifyContent: dir > 0 ? 'flex-end' : 'flex-start', padding: 0, border: 'none', cursor: 'pointer', color: ink,
-        background: `linear-gradient(to ${dir > 0 ? 'right' : 'left'}, transparent, ${fade} 55%)` }}>
-      <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
-        <path d={dir > 0 ? 'M3.5 2L6.5 5L3.5 8' : 'M6.5 2L3.5 5L6.5 8'} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    </button>
-  )
+  const arrow = (dir: 1 | -1) => {
+    const side = dir > 0 ? 'right' : 'left'
+    const ramp = `linear-gradient(to ${side}, transparent, black 45%)`
+    const fade = look.fade.map(c => `linear-gradient(to ${side}, transparent, ${c} 65%)`).join(', ')
+    const solid = look.fade.map(c => `linear-gradient(${c}, ${c})`).join(', ')
+    return (
+      <button type="button" onClick={() => scroll(dir)} aria-label={`Scroll ${label.toLowerCase()} filters ${side}`}
+        style={{ position: 'absolute', top: 0, bottom: 0, [side]: 0, width: 52, display: 'flex', alignItems: 'center',
+          justifyContent: dir > 0 ? 'flex-end' : 'flex-start', padding: 0, border: 'none', background: 'none', cursor: 'pointer' }}>
+        {/* Blur and fade the chips under the arrow, ramping in so there's no hard edge. */}
+        <span aria-hidden="true" style={{ position: 'absolute', inset: 0, backdropFilter: 'blur(3px)', WebkitBackdropFilter: 'blur(3px)',
+          background: fade, maskImage: ramp, WebkitMaskImage: ramp }} />
+        <span aria-hidden="true" style={{ position: 'relative', width: 22, height: 22, display: 'flex', alignItems: 'center', justifyContent: 'center',
+          borderRadius: look.radius, background: solid, border: `1px solid ${look.rule}`, color: look.ink, boxShadow: '0 1px 3px rgba(0,0,0,0.15)' }}>
+          <svg width="12" height="12" viewBox="0 0 10 10" fill="none">
+            <path d={dir > 0 ? 'M3.5 2L6.5 5L3.5 8' : 'M6.5 2L3.5 5L6.5 8'} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </span>
+      </button>
+    )
+  }
   return (
     <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
       <div ref={ref} role="group" aria-label={`${label} filters`} onScroll={update} style={{ ...CHIP_SCROLL, gap }}>
@@ -323,11 +343,11 @@ function TimelineFilters({ skin, search, setSearch, categoryFilter, setCategoryF
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', gap: 'var(--k-space-sm) var(--k-space-md)', alignItems: 'center' }}>
           <SectionLabel>Category</SectionLabel>
-          <ChipScroller label="Category" gap="var(--k-space-xs)" fade="var(--k-bg)" ink="var(--k-muted)">
+          <ChipScroller label="Category" gap="var(--k-space-xs)">
             {ALL_CATEGORIES.map(c => <MonoPill key={c} label={c} active={categoryFilter === c} present={presentCategories.has(c)} onClick={() => setCategoryFilter((categoryFilter === c ? null : c) as never)} />)}
           </ChipScroller>
           <SectionLabel>State</SectionLabel>
-          <ChipScroller label="State" gap="var(--k-space-xs)" fade="var(--k-bg)" ink="var(--k-muted)">
+          <ChipScroller label="State" gap="var(--k-space-xs)">
             {ALL_STATES.map(s => <MonoPill key={s} label={s === 'in-meeting' ? 'meeting' : s} dot level={stateInk(s)} active={stateFilter === s} present={presentStates.has(s)} onClick={() => setStateFilter((stateFilter === s ? null : s) as never)} />)}
           </ChipScroller>
         </div>
@@ -352,7 +372,7 @@ function ChipRow({ label, items, active, present, onToggle, color, relabel, dot 
   return (
     <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
       <span style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.1em', marginRight: 4, fontWeight: 500, color: 'var(--text-dim)', flexShrink: 0 }}>{label}</span>
-      <ChipScroller label={label} gap={6} fade="var(--bg-surface)" ink="var(--text-muted)">
+      <ChipScroller label={label} gap={6}>
       {items.map(it => {
         const chip = color(it)
         const isActive = active === it

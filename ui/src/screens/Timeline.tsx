@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { categoryChip, stateChip } from '../utils/design'
 import { fmtDur } from '../utils/time'
 import { activityTitle, fmtHour } from '../utils/timeline'
@@ -32,6 +32,56 @@ const TOP_ROW_ITEM: CSSProperties = { flex: '1 1 340px', minWidth: 0, boxSizing:
 
 // Category / State chips stay on one line and scroll sideways when they don't fit.
 const CHIP_SCROLL: CSSProperties = { display: 'flex', flexWrap: 'nowrap', overflowX: 'auto', minWidth: 0, scrollbarWidth: 'thin' }
+
+/** A one-line chip row that scrolls sideways, with an arrow at each end that has
+ *  more chips (macOS hides the scrollbar, so nothing else shows the row continues).
+ *  Clicking an arrow scrolls the row. `fade` is the background behind the row. */
+function ChipScroller({ label, gap, fade, ink, children }: {
+  label: string; gap: CSSProperties['gap']; fade: string; ink: string; children: ReactNode
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [more, setMore] = useState({ left: false, right: false })
+  const update = useCallback(() => {
+    const el = ref.current
+    if (!el) return
+    const left = el.scrollLeft > 1
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1
+    setMore(m => (m.left === left && m.right === right ? m : { left, right }))
+  }, [])
+  useEffect(() => {
+    update()
+    const el = ref.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    // The row's own width and the chips' widths (e.g. once fonts load) both matter.
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    for (const chip of el.children) ro.observe(chip)
+    return () => ro.disconnect()
+  }, [update])
+  const scroll = (dir: 1 | -1) => {
+    const el = ref.current
+    el?.scrollBy({ left: dir * el.clientWidth * 0.7, behavior: 'smooth' })
+  }
+  const arrow = (dir: 1 | -1) => (
+    <button type="button" onClick={() => scroll(dir)} aria-label={`Scroll ${label.toLowerCase()} filters ${dir > 0 ? 'right' : 'left'}`}
+      style={{ position: 'absolute', top: 0, bottom: 0, [dir > 0 ? 'right' : 'left']: 0, width: 28, display: 'flex', alignItems: 'center',
+        justifyContent: dir > 0 ? 'flex-end' : 'flex-start', padding: 0, border: 'none', cursor: 'pointer', color: ink,
+        background: `linear-gradient(to ${dir > 0 ? 'right' : 'left'}, transparent, ${fade} 55%)` }}>
+      <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+        <path d={dir > 0 ? 'M3.5 2L6.5 5L3.5 8' : 'M6.5 2L3.5 5L6.5 8'} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </button>
+  )
+  return (
+    <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
+      <div ref={ref} role="group" aria-label={`${label} filters`} onScroll={update} style={{ ...CHIP_SCROLL, gap }}>
+        {children}
+      </div>
+      {more.left && arrow(-1)}
+      {more.right && arrow(1)}
+    </div>
+  )
+}
 
 // ── Session visualisation: modern per-monitor lanes / minimal stacked bar ──────
 function SessionViz({ sessions }: { sessions: SessionsResponse }) {
@@ -273,13 +323,13 @@ function TimelineFilters({ skin, search, setSearch, categoryFilter, setCategoryF
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', gap: 'var(--k-space-sm) var(--k-space-md)', alignItems: 'center' }}>
           <SectionLabel>Category</SectionLabel>
-          <div role="group" aria-label="Category filters" style={{ ...CHIP_SCROLL, gap: 'var(--k-space-xs)' }}>
+          <ChipScroller label="Category" gap="var(--k-space-xs)" fade="var(--k-bg)" ink="var(--k-muted)">
             {ALL_CATEGORIES.map(c => <MonoPill key={c} label={c} active={categoryFilter === c} present={presentCategories.has(c)} onClick={() => setCategoryFilter((categoryFilter === c ? null : c) as never)} />)}
-          </div>
+          </ChipScroller>
           <SectionLabel>State</SectionLabel>
-          <div role="group" aria-label="State filters" style={{ ...CHIP_SCROLL, gap: 'var(--k-space-xs)' }}>
+          <ChipScroller label="State" gap="var(--k-space-xs)" fade="var(--k-bg)" ink="var(--k-muted)">
             {ALL_STATES.map(s => <MonoPill key={s} label={s === 'in-meeting' ? 'meeting' : s} dot level={stateInk(s)} active={stateFilter === s} present={presentStates.has(s)} onClick={() => setStateFilter((stateFilter === s ? null : s) as never)} />)}
-          </div>
+          </ChipScroller>
         </div>
       </div>
     )
@@ -302,7 +352,7 @@ function ChipRow({ label, items, active, present, onToggle, color, relabel, dot 
   return (
     <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
       <span style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.1em', marginRight: 4, fontWeight: 500, color: 'var(--text-dim)', flexShrink: 0 }}>{label}</span>
-      <div role="group" aria-label={`${label} filters`} style={{ ...CHIP_SCROLL, flex: 1, gap: 6 }}>
+      <ChipScroller label={label} gap={6} fade="var(--bg-surface)" ink="var(--text-muted)">
       {items.map(it => {
         const chip = color(it)
         const isActive = active === it
@@ -316,7 +366,7 @@ function ChipRow({ label, items, active, present, onToggle, color, relabel, dot 
           </button>
         )
       })}
-      </div>
+      </ChipScroller>
     </div>
   )
 }

@@ -153,6 +153,21 @@ describe('Timeline behaves the same in both themes', () => {
     expect(screen.getByTitle(/^Safari · work · 30m/)).toBeInTheDocument()
   })
 
+  it.each<Skin>(['modern', 'minimal'])('labels lanes with the monitor name, else "Monitor N" (%s)', async skin => {
+    ;(api.getSessions as Mock).mockResolvedValue({
+      blocks: [
+        { ...block(1, '2026-06-14T09:00:00', '2026-06-14T09:30:00', 'Pages'), monitor_name: 'Built-in Retina Display' },
+        // An older capture on the same monitor has no name; the most common name wins.
+        { ...block(1, '2026-06-14T09:30:00', '2026-06-14T09:40:00', 'Pages'), monitor_name: null },
+        { ...block(2, '2026-06-14T09:10:00', '2026-06-14T09:40:00', 'Safari'), monitor_name: null },
+      ],
+      totals: { observed_seconds: 3600, by_category: { work: 3600 } },
+    })
+    renderTimeline(skin)
+    expect(await screen.findByRole('group', { name: 'Built-in Retina Display' })).toHaveTextContent('Built-in Retina Display')
+    expect(screen.getByRole('group', { name: 'Monitor 2' })).toHaveTextContent('Monitor 2')
+  })
+
   it.each<Skin>(['modern', 'minimal'])('omits the lane label with a single monitor (%s)', async skin => {
     ;(api.getSessions as Mock).mockResolvedValue({
       blocks: [block(1, '2026-06-14T09:00:00', '2026-06-14T09:30:00', 'Pages')],

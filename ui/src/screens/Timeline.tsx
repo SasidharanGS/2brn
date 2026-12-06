@@ -91,6 +91,17 @@ function ChipScroller({ label, gap, children }: { label: string; gap: CSSPropert
 }
 
 // ── Session lanes: one lane per monitor, blocks at their real times ───────────
+/** The monitor's name as the OS reported it (most common across its blocks),
+ *  else "Monitor N" — older captures and some systems record no name. */
+function laneName(blocks: SessionsResponse['blocks'], monitor: number): string {
+  const counts = new Map<string, number>()
+  for (const b of blocks) {
+    if (b.monitor_index === monitor && b.monitor_name) counts.set(b.monitor_name, (counts.get(b.monitor_name) ?? 0) + 1)
+  }
+  const [name] = [...counts].sort((a, b) => b[1] - a[1])[0] ?? []
+  return name ?? `Monitor ${monitor}`
+}
+
 function SessionLanes({ sessions }: { sessions: SessionsResponse }) {
   const { blocks, totals } = sessions
   if (blocks.length === 0) return null
@@ -106,8 +117,8 @@ function SessionLanes({ sessions }: { sessions: SessionsResponse }) {
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {monitors.map(m => (
-          <div key={m} role="group" aria-label={`Monitor ${m}`}>
-            {monitors.length > 1 && <div className="k-tl-lane-label">Monitor {m}</div>}
+          <div key={m} role="group" aria-label={laneName(blocks, m)}>
+            {monitors.length > 1 && <div className="k-tl-lane-label">{laneName(blocks, m)}</div>}
             <div className="k-tl-lane">
               {blocks.filter(b => b.monitor_index === m).map((b, i) => {
                 const left = ((Date.parse(b.start) - t0) / span) * 100

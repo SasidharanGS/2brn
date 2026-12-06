@@ -21,7 +21,9 @@ dependencies = [
     "pyobjc-framework-Cocoa>=10.0; sys_platform == 'darwin'",
     "pyobjc-framework-Quartz>=10.0; sys_platform == 'darwin'",
     "rapidocr>=3.10.0",
-    "onnxruntime>=1.24.4",
+    # 1.32 floor: on Apple Silicon, 1.24.x leaks memory in its KleidiAI conv
+    # kernel for every new input shape, which OCR hits on nearly every frame (#347).
+    "onnxruntime>=1.32.0",
     "python-xlib>=0.33; sys_platform == 'linux'",
     "jeepney>=0.8; sys_platform == 'linux'",
 ]

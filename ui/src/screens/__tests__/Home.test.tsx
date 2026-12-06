@@ -27,6 +27,11 @@ function renderHome(skin: Skin) {
 }
 
 describe('Home (unified screen)', () => {
+  it.each<[Skin, string]>([['modern', 'Your Second Brain'], ['minimal', 'your second brain']])('shows the %s title as "%s"', (skin, title) => {
+    renderHome(skin)
+    expect(screen.getByRole('heading', { name: title })).toBeInTheDocument()
+  })
+
   it.each<Skin>(['modern', 'minimal'])('renders heading, ask box and the 4 nav tiles in %s skin', skin => {
     renderHome(skin)
     expect(screen.getByRole('heading', { name: /your second brain/i })).toBeInTheDocument()

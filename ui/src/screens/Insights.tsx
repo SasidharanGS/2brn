@@ -70,7 +70,7 @@ function deltaColor(pct: number | null, positiveGood: boolean): string {
 
 function MCard({ title, wide, children }: { title: string; wide?: boolean; children: ReactNode }) {
   return (
-    <div style={{ gridColumn: wide ? '1 / -1' : undefined, background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 12, padding: 20 }}>
+    <div style={{ gridColumn: wide ? '1 / -1' : undefined, minWidth: 0, background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 12, padding: 20 }}>
       <h2 style={{ margin: '0 0 16px', fontSize: 12, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--text-dim)' }}>{title}</h2>
       {children}
     </div>
@@ -99,7 +99,9 @@ function ModernCharts({ summary }: { summary: InsightsSummary }) {
   const [pieSegment, setPieSegment] = useState(-1)
   const max = Math.max(1, ...summary.hourly_heatmap.map(c => c.pct))
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 16 }} className="page-enter">
+    // minmax(0, 1fr): a plain 1fr column won't shrink below its content, and
+    // recharts' ResponsiveContainer and the one-line summaries would widen it.
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 16 }} className="page-enter">
       <MCard title="Time by Category">
         <ResponsiveContainer width="100%" height={200}>
           <BarChart data={summary.categories} barSize={14} barGap={4}

@@ -26,6 +26,10 @@ function bandTint(rank: number, total: number): string {
   return `color-mix(in oklab, var(--fg) ${pct}%, var(--bg))`
 }
 
+// The session viz (modern Blocks box / minimal category bar) and the filters
+// share one row and stack only when the window is too narrow for both.
+const TOP_ROW_ITEM: CSSProperties = { flex: '1 1 340px', minWidth: 0, boxSizing: 'border-box' }
+
 // ── Session visualisation: modern per-monitor lanes / minimal stacked bar ──────
 function SessionViz({ sessions }: { sessions: SessionsResponse }) {
   const { skin } = useKit()
@@ -41,9 +45,8 @@ function SessionLanes({ sessions }: { sessions: SessionsResponse }) {
   const monitors = [...new Set(blocks.map(b => b.monitor_index))].sort((a, b) => a - b)
   const catTotals = Object.entries(totals.by_category).sort((a, b) => b[1] - a[1])
   return (
-    <div style={{ background: 'var(--k-surface)', border: '1px solid var(--k-rule)', borderRadius: 'var(--k-radius)', padding: 16, marginBottom: 20 }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-        <SectionLabel>Blocks</SectionLabel>
+    <div style={{ ...TOP_ROW_ITEM, background: 'var(--k-surface)', border: '1px solid var(--k-rule)', borderRadius: 'var(--k-radius)', padding: 16 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', marginBottom: 12 }}>
         <span style={{ fontSize: 11, fontFamily: 'var(--k-font-mono)', color: 'var(--k-dim)' }}>{fmtDur(totals.observed_seconds)} on screen</span>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -85,7 +88,7 @@ function CategoryBar({ sessions }: { sessions: SessionsResponse }) {
   if (cats.length === 0 || observed_seconds <= 0) return null
   const tint = (i: number) => bandTint(i, cats.length)
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--k-space-sm)' }}>
+    <div style={{ ...TOP_ROW_ITEM, display: 'flex', flexDirection: 'column', gap: 'var(--k-space-sm)' }}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 'var(--k-space-sm)' }}>
         <SectionLabel>By category</SectionLabel>
         <span style={{ fontSize: 'var(--k-text-meta)', color: 'var(--k-muted)', fontFamily: 'var(--k-font-mono)' }}>{fmtDur(observed_seconds)} on screen</span>
@@ -183,6 +186,15 @@ export default function Timeline() {
     return bucket ? Math.max(...bucket.map(a => stateInk(a.productivity_state))) : 0
   }
 
+  const filters = !loading && activities.length > 0 && (
+    <TimelineFilters
+      skin={skin} search={search} setSearch={setSearch}
+      categoryFilter={categoryFilter} setCategoryFilter={setCategoryFilter}
+      stateFilter={stateFilter} setStateFilter={setStateFilter}
+      presentCategories={presentCategories} presentStates={presentStates}
+    />
+  )
+
   const subtitle = hasFilters
     ? `${filtered.length} of ${activities.length} activities · ${captures.length} captures`
     : `${captures.length} captures · ${activities.length} activities`
@@ -194,14 +206,11 @@ export default function Timeline() {
           title="Timeline" subtitle={subtitle}
           right={hasFilters ? <Button onClick={clearFilters}>Clear filters</Button> : undefined}
         />
-        {!loading && sessions && <div style={{ marginBottom: 'var(--k-space-md)' }}><SessionViz sessions={sessions} /></div>}
-        {!loading && activities.length > 0 && (
-          <TimelineFilters
-            skin={skin} search={search} setSearch={setSearch}
-            categoryFilter={categoryFilter} setCategoryFilter={setCategoryFilter}
-            stateFilter={stateFilter} setStateFilter={setStateFilter}
-            presentCategories={presentCategories} presentStates={presentStates}
-          />
+        {!loading && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'stretch', gap: skin === 'minimal' ? 'var(--k-space-lg)' : 16, marginBottom: skin === 'minimal' ? 'var(--k-space-lg)' : 20 }}>
+            {sessions && <SessionViz sessions={sessions} />}
+            {filters}
+          </div>
         )}
       </div>
 
@@ -253,7 +262,7 @@ function TimelineFilters({ skin, search, setSearch, categoryFilter, setCategoryF
 }) {
   if (skin === 'minimal') {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--k-space-md)', marginBottom: 'var(--k-space-lg)' }}>
+      <div style={{ ...TOP_ROW_ITEM, display: 'flex', flexDirection: 'column', gap: 'var(--k-space-md)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--k-space-sm)', border: '1px solid var(--k-rule)', padding: 'var(--k-space-sm) var(--k-space-md)' }}>
           <span style={{ color: 'var(--k-muted)' }}><Icon name="search" size={15} /></span>
           <input value={search} onChange={e => setSearch(e.target.value)} placeholder="search activities…"
@@ -273,7 +282,7 @@ function TimelineFilters({ skin, search, setSearch, categoryFilter, setCategoryF
     )
   }
   return (
-    <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 12, padding: 12, marginBottom: 20, display: 'flex', flexDirection: 'column', gap: 10 }}>
+    <div style={{ ...TOP_ROW_ITEM, background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 12, padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
       <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search activities…"
         style={{ width: '100%', borderRadius: 8, border: `1px solid ${search ? 'var(--accent)' : 'var(--border-2)'}`, padding: '6px 12px', fontSize: 13, outline: 'none', background: 'var(--bg-input)', color: 'var(--text)' }} />
       <ChipRow label="Category" items={ALL_CATEGORIES} active={categoryFilter} present={presentCategories} onToggle={c => setCategoryFilter((categoryFilter === c ? null : c) as never)} color={categoryChip} />

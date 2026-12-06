@@ -54,6 +54,7 @@ async def get_sessions(date: str = Query(..., description="Local day, YYYY-MM-DD
                 "end": _iso_z(b.end),
                 "duration_seconds": b.duration_seconds,
                 "monitor_index": b.monitor_index,
+                "monitor_name": b.monitor_name,
                 "app_name": b.app_name,
                 "task_category": b.task_category,
                 "dominant_state": b.dominant_state,

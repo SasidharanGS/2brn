@@ -21,7 +21,7 @@ UNCLASSIFIED = "unclassified"
 _CLASSIFIED_SQL = """
     SELECT a.started_at, a.summary, a.task_category, a.productivity_state,
            COALESCE(a.app_name_override, c.app_name) AS app_name,
-           COALESCE(c.monitor_index, 0) AS monitor_index
+           COALESCE(c.monitor_index, 0) AS monitor_index, c.monitor_name
     FROM activities a
     LEFT JOIN captures c ON a.capture_id = c.id
     WHERE a.started_at >= ? AND a.started_at <= ?
@@ -33,7 +33,7 @@ _CLASSIFIED_SQL = """
 _UNCLASSIFIED_SQL = """
     SELECT c.captured_at AS started_at, c.window_title AS summary,
            ? AS task_category, NULL AS productivity_state,
-           c.app_name, COALESCE(c.monitor_index, 0) AS monitor_index
+           c.app_name, COALESCE(c.monitor_index, 0) AS monitor_index, c.monitor_name
     FROM captures c
     LEFT JOIN activities a ON a.capture_id = c.id
     WHERE a.id IS NULL AND c.captured_at >= ? AND c.captured_at <= ?
@@ -73,6 +73,7 @@ class Block:
     start: datetime
     end: datetime
     monitor_index: int
+    monitor_name: str | None
     app_name: str | None
     task_category: str | None
     dominant_state: str | None
@@ -98,10 +99,12 @@ def _run_to_block(run: list[dict], end: datetime) -> Block:
     states = Counter(s["productivity_state"] for s in run if s.get("productivity_state"))
     total_stated = sum(states.values())
     summary = next((s["summary"] for s in reversed(run) if s.get("summary")), None)
+    names = Counter(s["monitor_name"] for s in run if s.get("monitor_name"))
     return Block(
         start=run[0]["_ts"],
         end=end,
         monitor_index=int(run[0].get("monitor_index") or 0),
+        monitor_name=names.most_common(1)[0][0] if names else None,
         app_name=run[0].get("app_name"),
         task_category=run[0].get("task_category"),
         dominant_state=states.most_common(1)[0][0] if states else None,
@@ -119,7 +122,8 @@ def sessionize(
     """Group activity samples into duration blocks, one lane per monitor.
 
     Each sample dict needs ``started_at`` plus optional ``app_name``,
-    ``task_category``, ``productivity_state``, ``summary``, ``monitor_index``.
+    ``task_category``, ``productivity_state``, ``summary``, ``monitor_index``,
+    ``monitor_name``.
 
     A new block starts when the app changes, the task category changes, or the
     gap since the previous sample exceeds the split threshold. A block ends one

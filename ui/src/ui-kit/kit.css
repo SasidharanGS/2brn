@@ -388,3 +388,98 @@
 
 /* Inline link to an external page (opens in the browser) */
 .k-link { color: var(--k-accent); text-decoration: underline; }
+
+/* ── Category / state marks ───────────────────────────────────────────────────
+   Colour comes from --c, set inline to a --k-cat-* / --k-state-* token, so the
+   skin only decides hue (modern) or intensity (minimal). */
+.k-dot { width: 6px; height: 6px; flex: 0 0 auto; border-radius: 50%; background: var(--c); }
+:root[data-skin='minimal'] .k-dot { border-radius: 0; }
+
+/* Read-only tag: a tinted pill in modern, a neutral pill in minimal */
+.k-tag {
+  display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; white-space: nowrap;
+  padding: 2px 8px; border-radius: var(--k-radius-pill);
+  font-size: var(--k-text-label); font-weight: var(--k-emphasis-weight);
+  background: color-mix(in srgb, var(--c) 12%, transparent); color: var(--c);
+}
+:root[data-skin='minimal'] .k-tag { background: var(--k-pill-bg); color: var(--k-muted); font-size: var(--k-text-meta); font-weight: var(--k-body-weight); }
+
+/* Toggleable filter chip */
+.k-fchip {
+  display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; white-space: nowrap;
+  padding: 4px 10px; border-radius: var(--k-radius-pill); cursor: pointer;
+  font-family: var(--k-font); font-size: var(--k-text-label); font-weight: var(--k-emphasis-weight);
+  background: var(--k-surface-2); color: var(--k-muted); border: 1px solid var(--k-rule);
+  transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+}
+.k-fchip:disabled { opacity: 0.4; cursor: default; color: var(--k-dim); }
+.k-fchip[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--c) 12%, transparent); color: var(--c);
+  border-color: color-mix(in srgb, var(--c) 25%, transparent);
+}
+:root[data-skin='minimal'] .k-fchip { background: none; padding: 3px 10px; font-size: var(--k-text-meta); font-weight: var(--k-body-weight); }
+:root[data-skin='minimal'] .k-fchip:not([aria-pressed='true']):hover:not(:disabled) { color: var(--k-fg); border-color: var(--k-muted); }
+:root[data-skin='minimal'] .k-fchip[aria-pressed='true'] { background: var(--k-fg); color: var(--k-bg); border-color: var(--k-fg); }
+:root[data-skin='minimal'] .k-fchip[aria-pressed='true'] .k-dot { background: var(--k-bg); }
+
+/* ── Timeline ─────────────────────────────────────────────────────────────────
+   One tree for both skins: modern boxes and cards, minimal rules and rows. */
+.k-tl-panel {
+  background: var(--k-surface); border: 1px solid var(--k-rule); border-radius: var(--k-radius);
+  padding: 12px; display: flex; flex-direction: column; gap: 10px;
+}
+:root[data-skin='minimal'] .k-tl-panel { border: none; padding: 0; gap: var(--k-space-md); }
+
+.k-tl-search {
+  display: flex; align-items: center; gap: var(--k-space-sm); color: var(--k-muted);
+  padding: 6px 12px; border: 1px solid var(--k-rule-strong); border-radius: 8px; background: var(--k-input-bg);
+}
+.k-tl-search:focus-within, .k-tl-search[data-active='true'] { border-color: var(--k-accent); }
+.k-tl-search input {
+  flex: 1; min-width: 0; padding: 0; background: none; border: none; outline: none;
+  color: var(--k-fg); font-family: var(--k-font); font-size: 13px; font-weight: var(--k-body-weight);
+}
+.k-tl-search input::placeholder { color: var(--k-muted); text-transform: var(--k-text-transform); }
+:root[data-skin='minimal'] .k-tl-search { padding: var(--k-space-sm) var(--k-space-md); border-color: var(--k-rule); border-radius: 0; }
+:root[data-skin='minimal'] .k-tl-search:focus-within, :root[data-skin='minimal'] .k-tl-search[data-active='true'] { border-color: var(--k-muted); }
+:root[data-skin='minimal'] .k-tl-search input { font-size: var(--k-text-body); }
+
+.k-tl-filters { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 10px; align-items: center; }
+:root[data-skin='minimal'] .k-tl-filters { gap: var(--k-space-sm) var(--k-space-md); }
+
+/* Per-monitor session lanes */
+.k-tl-lane-label {
+  margin-bottom: 4px; font-family: var(--k-font-mono); font-size: 10px; color: var(--k-dim);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.k-tl-lane { position: relative; height: 24px; overflow: hidden; border-radius: 6px; background: var(--k-surface-2); }
+:root[data-skin='minimal'] .k-tl-lane { border-radius: 0; background: none; box-shadow: inset 0 0 0 1px var(--k-rule); }
+.k-tl-block { position: absolute; top: 0; height: 100%; background: var(--c); opacity: 0.85; }
+.k-tl-axis { display: flex; justify-content: space-between; margin-top: 6px; font-family: var(--k-font-mono); font-size: 10px; color: var(--k-dim); }
+
+/* Activity list: modern cards with gaps, minimal ruled rows */
+.k-tl-list { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; }
+:root[data-skin='minimal'] .k-tl-list { gap: 0; }
+.k-tl-row {
+  display: block; width: 100%; text-align: left; cursor: pointer; color: var(--k-fg); font-family: var(--k-font);
+  padding: 12px 16px; background: var(--k-surface); border: 1px solid var(--k-rule); border-radius: var(--k-radius-sm);
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.k-tl-row[aria-expanded='true'] { background: var(--k-surface-2); border-color: rgba(129, 140, 248, 0.4); box-shadow: 0 0 0 1px rgba(129, 140, 248, 0.2); }
+:root[data-skin='minimal'] .k-tl-row { padding: var(--k-space-sm) 0; background: none; border: none; border-top: 1px solid var(--k-rule); border-radius: 0; }
+:root[data-skin='minimal'] .k-tl-row[aria-expanded='true'] { background: none; box-shadow: none; }
+.k-tl-row-main { display: flex; align-items: center; gap: 12px; }
+:root[data-skin='minimal'] .k-tl-row-main { gap: var(--k-space-md); }
+.k-tl-row .k-dot { width: 8px; height: 8px; }
+/* 8ch fits "09:30 AM" and "14:30" alike, so rows line up */
+.k-tl-row-time { flex: 0 0 auto; width: 8ch; font-family: var(--k-font-mono); font-size: 11px; color: var(--k-dim); white-space: nowrap; }
+:root[data-skin='minimal'] .k-tl-row-time { font-size: var(--k-text-meta); color: var(--k-muted); }
+.k-tl-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.k-tl-row-title { font-size: var(--k-text-title); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.k-tl-row[aria-expanded='true'] .k-tl-row-title { white-space: normal; }
+/* A wrapped title keeps the time, dot and tags on its first line */
+.k-tl-row[aria-expanded='true'] .k-tl-row-main { align-items: first baseline; }
+.k-tl-row-tags { display: flex; align-items: center; gap: var(--k-space-xs); flex-shrink: 0; }
+/* Under an expanded summary: the app and window it came from */
+.k-tl-row-detail { font-size: 12px; line-height: 1.5; color: var(--k-muted); overflow-wrap: anywhere; }
+:root[data-skin='minimal'] .k-tl-row-detail { font-size: var(--k-text-meta); }

@@ -27,6 +27,7 @@ def sample(
     state: str = "focused",
     summary: str | None = "coding",
     monitor: int = 1,
+    monitor_name: str | None = None,
 ) -> dict:
     return {
         "started_at": (T0 + timedelta(seconds=offset_seconds)).isoformat(),
@@ -35,6 +36,7 @@ def sample(
         "productivity_state": state,
         "summary": summary,
         "monitor_index": monitor,
+        "monitor_name": monitor_name,
     }
 
 
@@ -129,6 +131,21 @@ def test_summary_is_most_recent_non_empty():
     assert b.summary == "latest"
 
 
+def test_block_takes_the_most_common_monitor_name():
+    [b] = sessionize([
+        sample(0, monitor_name="LG ULTRAFINE"),
+        sample(60, monitor_name=None),  # captured before names were recorded
+        sample(120, monitor_name="LG ULTRAFINE"),
+        sample(180, monitor_name="DELL U2720Q"),
+    ], POLICY)
+    assert b.monitor_name == "LG ULTRAFINE"
+
+
+def test_block_without_monitor_names_has_none():
+    [b] = sessionize([sample(0), sample(60)], POLICY)
+    assert b.monitor_name is None
+
+
 def test_z_suffixed_timestamps_are_accepted():
     [b] = sessionize([{**sample(0), "started_at": T0.isoformat() + "Z"}], POLICY)
     assert b.start == T0
@@ -142,6 +159,7 @@ def _block(start_s: int, end_s: int, category: str = "work", app: str = "Code") 
         start=T0 + timedelta(seconds=start_s),
         end=T0 + timedelta(seconds=end_s),
         monitor_index=1,
+        monitor_name=None,
         app_name=app,
         task_category=category,
         dominant_state="focused",
@@ -222,9 +240,9 @@ async def sessions_client(tmp_home):
         ):
             ts = (base + timedelta(seconds=offset)).isoformat()
             await conn.execute(
-                "INSERT INTO captures (id, captured_at, app_name, trigger, monitor_index) "
-                "VALUES (?, ?, ?, 'heartbeat', 1)",
-                (i, ts, app),
+                "INSERT INTO captures (id, captured_at, app_name, trigger, monitor_index, monitor_name) "
+                "VALUES (?, ?, ?, 'heartbeat', 1, ?)",
+                (i, ts, app, "LG ULTRAFINE" if app == "Code" else None),
             )
             await conn.execute(
                 "INSERT INTO activities (capture_id, started_at, summary, task_category, "
@@ -250,6 +268,8 @@ async def test_sessions_route_groups_by_app(sessions_client):
     assert code["app_name"] == "Code"
     assert code["sample_count"] == 2
     assert safari["app_name"] == "Safari"
+    assert code["monitor_name"] == "LG ULTRAFINE"
+    assert safari["monitor_name"] is None
     assert code["start"].endswith("Z") and code["end"].endswith("Z")
     assert data["totals"]["observed_seconds"] > 0
     assert "work" in data["totals"]["by_category"]
@@ -297,8 +317,8 @@ async def unclassified_client(tmp_home):
         for i, offset in enumerate([120, 180], start=3):
             ts = (base + timedelta(seconds=offset)).isoformat()
             await conn.execute(
-                "INSERT INTO captures (id, captured_at, app_name, window_title, trigger, monitor_index) "
-                "VALUES (?, ?, 'VLC', 'movie.mkv', 'heartbeat', 1)",
+                "INSERT INTO captures (id, captured_at, app_name, window_title, trigger, monitor_index, "
+                "monitor_name) VALUES (?, ?, 'VLC', 'movie.mkv', 'heartbeat', 1, 'Built-in Retina Display')",
                 (i, ts),
             )
         await conn.commit()
@@ -321,6 +341,7 @@ async def test_activityless_captures_become_unclassified_blocks(unclassified_cli
     assert unclassified["summary"] == "movie.mkv"  # window title stands in
     assert unclassified["dominant_state"] is None
     assert unclassified["sample_count"] == 2
+    assert unclassified["monitor_name"] == "Built-in Retina Display"
     assert "unclassified" in data["totals"]["by_category"]
     # Observed time covers the classified AND unclassified span
     assert data["totals"]["observed_seconds"] == 240

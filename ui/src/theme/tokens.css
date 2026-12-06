@@ -114,6 +114,34 @@
   --k-chat-msg-gap: 1rem;
   --k-chat-measure: none;
   --k-chat-msg-align: 0;
+
+  /* Category and productivity-state colour: one token per value. Components set
+     the token as --c (utils/design catVar/stateVar), so a skin only decides the
+     colour itself: hue here, intensity in minimal. */
+  --k-cat-work: #60a5fa;
+  --k-cat-research: #c084fc;
+  --k-cat-play: #34d399;
+  --k-cat-learning: #fbbf24;
+  --k-cat-communication: #2dd4bf;
+  --k-cat-creative: #f472b6;
+  --k-cat-admin: #94a3b8;
+  --k-cat-other: #64748b;
+  --k-cat-unclassified: #475569;
+  --k-state-focused: #34d399;
+  --k-state-productive: #34d399;
+  --k-state-in-meeting: #c084fc;
+  --k-state-chilling: #60a5fa;
+  --k-state-distracted: #fb923c;
+  --k-state-procrastinating: #f87171;
+  --k-state-idle: #64748b;
+
+  /* Layers behind a fading scroll edge, top first: modern's surface is a
+     translucent tint over the base, so the fade needs both. */
+  --k-fade-1: var(--bg-surface);
+  --k-fade-2: var(--bg-base);
+
+  /* timeline: gap between the top-row panels and above the list */
+  --k-tl-gap: 16px;
 }
 
 :root[data-skin='minimal'] {
@@ -217,4 +245,28 @@
   --k-chat-msg-gap: var(--space-lg);
   --k-chat-measure: var(--measure);
   --k-chat-msg-align: auto;
+
+  /* Categories as distinct greys; states on the productivity ink ramp
+     (darker = more focus). Never hue. */
+  --k-cat-work: color-mix(in oklab, var(--fg) 85%, var(--bg));
+  --k-cat-research: color-mix(in oklab, var(--fg) 74%, var(--bg));
+  --k-cat-learning: color-mix(in oklab, var(--fg) 64%, var(--bg));
+  --k-cat-creative: color-mix(in oklab, var(--fg) 55%, var(--bg));
+  --k-cat-communication: color-mix(in oklab, var(--fg) 47%, var(--bg));
+  --k-cat-play: color-mix(in oklab, var(--fg) 40%, var(--bg));
+  --k-cat-admin: color-mix(in oklab, var(--fg) 33%, var(--bg));
+  --k-cat-other: color-mix(in oklab, var(--fg) 26%, var(--bg));
+  --k-cat-unclassified: var(--rule);
+  --k-state-focused: var(--ink-4);
+  --k-state-productive: var(--ink-3);
+  --k-state-in-meeting: var(--ink-2);
+  --k-state-chilling: var(--ink-1);
+  --k-state-distracted: var(--ink-1);
+  --k-state-procrastinating: var(--ink-1);
+  --k-state-idle: var(--ink-0);
+
+  --k-fade-1: var(--bg);
+  --k-fade-2: var(--bg);
+
+  --k-tl-gap: var(--k-space-lg);
 }

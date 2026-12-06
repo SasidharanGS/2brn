@@ -26,11 +26,6 @@ export const STATE_CHIP: Record<string, { bg: string; text: string }> = {
   idle:            { bg: 'rgba(100,116,139,0.12)', text: '#64748b' },
 }
 
-// Re-export flat hex map for recharts Cell fill compatibility
-export const STATE_COLORS: Record<string, string> = Object.fromEntries(
-  Object.entries(STATE_CHIP).map(([k, v]) => [k, v.text])
-)
-
 export function categoryChip(cat: string | null | undefined) {
   return CATEGORY_CHIP[cat ?? 'other'] ?? CATEGORY_CHIP.other
 }

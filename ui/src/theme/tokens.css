@@ -142,6 +142,14 @@
 
   /* timeline: gap between the top-row panels and above the list */
   --k-tl-gap: 16px;
+
+  /* charts: tooltip, good/bad deltas, the single-series bar */
+  --k-tip-bg: var(--tooltip-bg);
+  --k-tip-fg: var(--tooltip-text);
+  --k-good: var(--accent);
+  --k-bad: var(--red);
+  --k-ins-bar: color-mix(in srgb, var(--accent) 65%, transparent);
+  --k-ins-gap: 16px;
 }
 
 :root[data-skin='minimal'] {
@@ -269,4 +277,11 @@
   --k-fade-2: var(--bg);
 
   --k-tl-gap: var(--k-space-lg);
+
+  --k-tip-bg: var(--fg);
+  --k-tip-fg: var(--bg);
+  --k-good: var(--muted);
+  --k-bad: var(--accent);
+  --k-ins-bar: var(--ink-3);
+  --k-ins-gap: var(--space-sm);
 }

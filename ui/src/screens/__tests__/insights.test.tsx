@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { KitProvider } from '../../ui-kit'
 import { DateProvider } from '../../context/DateContext'
@@ -46,18 +46,52 @@ describe('Insights (unified screen)', () => {
     expect(screen.getByRole('button', { name: /^week$/i })).toBeInTheDocument()
   })
 
-  it('renders the minimal monochrome charts when data is present', async () => {
+  // Themes change only the look (#367): the same charts and interactions in both.
+  it.each<Skin>(['modern', 'minimal'])('renders every chart section (%s)', async skin => {
     ;(api.getInsightsSummary as Mock).mockResolvedValue(fullSummary)
-    renderInsights('minimal')
-    expect(await screen.findByText('time by category')).toBeInTheDocument()
-    expect(screen.getByText('top apps')).toBeInTheDocument()
-    expect(screen.getByText('hour-of-day activity')).toBeInTheDocument()
+    renderInsights(skin)
+    for (const name of ['Time by category', 'Productivity split', 'Top apps', 'Hour-of-day activity', 'vs last week', 'Recurring activities']) {
+      expect(await screen.findByRole('region', { name })).toBeInTheDocument()
+    }
+    expect(screen.getByText('No recurring patterns detected.')).toBeInTheDocument()
   })
 
-  it('renders the modern card sections when data is present', async () => {
+  it.each<Skin>(['modern', 'minimal'])('labels every chart mark for hover, focus and screen readers (%s)', async skin => {
     ;(api.getInsightsSummary as Mock).mockResolvedValue(fullSummary)
-    renderInsights('modern')
-    expect(await screen.findByText('Time by Category')).toBeInTheDocument()
-    expect(screen.getByText('Top Apps')).toBeInTheDocument()
+    renderInsights(skin)
+    const bar = await screen.findByRole('img', { name: 'work: 50.0% of captures' })
+    expect(bar).toHaveAttribute('data-tip', 'work · 50.0%')
+    expect(bar).toHaveAttribute('tabindex', '0')
+    expect(screen.getByRole('img', { name: '09:00 · 50.0% · focused' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: '10:00 · no activity' })).toBeInTheDocument()
+  })
+
+  it.each<Skin>(['modern', 'minimal'])('names the hovered or focused donut segment in its centre (%s)', async skin => {
+    ;(api.getInsightsSummary as Mock).mockResolvedValue({
+      ...fullSummary,
+      productivity_states: [{ productivity_state: 'focused', pct: 60 }, { productivity_state: 'chilling', pct: 40 }],
+    })
+    renderInsights(skin)
+    const donut = await screen.findByRole('region', { name: 'Productivity split' })
+    const centre = () => donut.querySelector('.k-ins-donut-center')!
+    // The biggest state shows by default.
+    expect(centre()).toHaveTextContent('60.0%focused')
+    fireEvent.mouseEnter(within(donut).getByRole('img', { name: 'chilling: 40.0%' }))
+    expect(centre()).toHaveTextContent('40.0%chilling')
+    fireEvent.mouseLeave(donut.querySelector('svg')!)
+    expect(centre()).toHaveTextContent('60.0%focused')
+    fireEvent.focus(within(donut).getByRole('img', { name: 'chilling: 40.0%' }))
+    expect(centre()).toHaveTextContent('40.0%chilling')
+  })
+
+  it.each<Skin>(['modern', 'minimal'])('marks a better and a worse change against the baseline (%s)', async skin => {
+    ;(api.getInsightsSummary as Mock).mockResolvedValue(fullSummary)
+    renderInsights(skin)
+    const cmp = await screen.findByRole('region', { name: 'vs last week' })
+    // 50% vs 40%: up 25%. Good for Active, bad for Distracted.
+    const deltas = cmp.querySelectorAll('.k-ins-delta')
+    expect(deltas[0]).toHaveTextContent('▲ 25%')
+    expect(deltas[0]).toHaveAttribute('data-tone', 'good')
+    expect(deltas[2]).toHaveAttribute('data-tone', 'bad')
   })
 })

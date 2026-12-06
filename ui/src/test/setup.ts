@@ -5,8 +5,8 @@ import '@testing-library/jest-dom/vitest'
 import { afterEach } from 'vitest'
 import { cleanup } from '@testing-library/react'
 
-// jsdom lacks ResizeObserver, which recharts' ResponsiveContainer needs — stub it
-// so chart-bearing screens (Insights) can be rendered in tests.
+// jsdom lacks ResizeObserver, which the Timeline's chip-row arrows use — stub it
+// so those screens can be rendered in tests.
 if (!('ResizeObserver' in globalThis)) {
   globalThis.ResizeObserver = class {
     observe() {}

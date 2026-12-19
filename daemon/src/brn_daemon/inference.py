@@ -213,7 +213,8 @@ class InferenceQueue:
         time, and sessions surface such captures as *unclassified* blocks.
         This sweep finds them within the last ``days`` days and runs them
         through the normal inference queue, oldest first. Runs at startup and
-        via POST /activities/backfill.
+        via POST /activities/backfill. Both sweeps skip captures permanently
+        rejected by the provider (HTTP 400), even after a restart.
 
         Captures younger than ``grace_minutes`` are left alone: they may
         legitimately still be waiting in the queue, and re-enqueueing them
@@ -235,6 +236,7 @@ class InferenceQueue:
         candidates_sql = """
             FROM captures c LEFT JOIN activities a ON a.capture_id = c.id
             WHERE a.id IS NULL
+              AND NOT EXISTS (SELECT 1 FROM rejected_captures WHERE capture_id = c.id)
               AND length(trim(COALESCE(c.ocr_text, ''))) >= 20
               AND c.captured_at >= ? AND c.captured_at < ?
         """
@@ -287,6 +289,7 @@ class InferenceQueue:
                           COALESCE(c.ocr_text, '') AS ocr_text
                    FROM captures c LEFT JOIN activities a ON a.capture_id = c.id
                    WHERE a.id IS NULL
+                     AND NOT EXISTS (SELECT 1 FROM rejected_captures WHERE capture_id = c.id)
                      AND length(trim(COALESCE(c.ocr_text, ''))) < 20
                      AND (COALESCE(c.app_name, '') != '' OR COALESCE(c.window_title, '') != '')
                      AND c.captured_at >= ? AND c.captured_at < ?
@@ -422,10 +425,29 @@ class InferenceQueue:
             active_instructions = await self._load_instructions()
             system_prompt = _build_inference_system_prompt(active_instructions)
             user_prompt = build_inference_prompt(app_name, window_title, ocr_text)
-            raw = await self._chat_fn([
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ])
+            try:
+                raw = await self._chat_fn(
+                    [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt},
+                    ]
+                )
+            except Exception as exc:
+                from brn_daemon.llm import is_provider_rejection
+
+                if not is_provider_rejection(exc):
+                    raise
+                # The capture may have been deleted while the request was in flight.
+                async with get_conn(self._db_path_fn()) as conn:
+                    await conn.execute(
+                        "INSERT OR IGNORE INTO rejected_captures (capture_id) "
+                        "SELECT id FROM captures WHERE id = ?",
+                        (capture_id,),
+                    )
+                    await conn.commit()
+                self._failed_captures.add(capture_id)
+                logger.warning("Capture #%d rejected by provider (HTTP 400)", capture_id)
+                return
             result = parse_inference_response(raw)
             if result is None:
                 # No activity row: the capture stays unclassified. It is not

@@ -403,5 +403,14 @@ async def _v2_monitor_name(conn: aiosqlite.Connection) -> None:
     await conn.execute("ALTER TABLE captures ADD COLUMN monitor_name TEXT")
 
 
-MIGRATIONS = [_v1_baseline, _v2_monitor_name]
+async def _v3_rejected_captures(conn: aiosqlite.Connection) -> None:
+    """Keep permanent provider rejections out of future classification sweeps."""
+    await conn.execute(
+        """CREATE TABLE IF NOT EXISTS rejected_captures (
+               capture_id INTEGER PRIMARY KEY REFERENCES captures(id) ON DELETE CASCADE
+           )"""
+    )
+
+
+MIGRATIONS = [_v1_baseline, _v2_monitor_name, _v3_rejected_captures]
 SCHEMA_VERSION = len(MIGRATIONS)

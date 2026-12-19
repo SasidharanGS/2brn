@@ -1,5 +1,10 @@
 import json
+import logging
+from functools import partial
 from unittest.mock import AsyncMock, MagicMock, patch
+
+import httpx
+import pytest
 
 from brn_daemon.inference import (
     InferenceQueue,
@@ -103,6 +108,95 @@ async def test_backfill_queues_readable_unclassified_captures(tmp_home, db):
 async def _captured_at(conn, capture_id: int) -> str:
     cur = await conn.execute("SELECT captured_at FROM captures WHERE id = ?", (capture_id,))
     return (await cur.fetchone())[0]
+
+
+@pytest.mark.parametrize("text", [READABLE, "x"])
+async def test_provider_rejection_survives_backfill_and_restart(tmp_home, db, caplog, text):
+    from brn_daemon.llm import chat_complete
+
+    capture_id = await _insert_capture(db, captured_at=_ts(hours=2), ocr_text=text)
+    chat = partial(
+        chat_complete,
+        provider_type="openai",
+        base_url="",
+        api_key="",
+        model="test",
+        extra_headers={},
+    )
+    queue = InferenceQueue(chat_fn=chat, db_path_fn=lambda: str(tmp_home / "2brn.db"))
+    await queue.backfill_unclassified(include_sparse=True)
+    rejection = httpx.HTTPStatusError(
+        "private provider message",
+        request=httpx.Request("POST", "https://example.org"),
+        response=httpx.Response(400),
+    )
+    caplog.clear()
+    with (
+        patch("brn_daemon.llm.litellm.acompletion", side_effect=rejection) as provider,
+        patch("brn_daemon.llm.asyncio.sleep", new_callable=AsyncMock) as sleep,
+    ):
+        await queue._process_one(*queue._queue.get_nowait())
+    provider.assert_awaited_once()
+    sleep.assert_not_awaited()
+    assert queue.failed_capture_ids == [capture_id]
+    records = [
+        r
+        for r in caplog.records
+        if r.name.startswith("brn_daemon.") and r.levelno >= logging.WARNING
+    ]
+    assert len(records) == 1
+    record = records[0]
+    assert record.levelno == logging.WARNING and record.exc_info is None
+    assert f"#{capture_id}" in record.getMessage() and "400" in record.getMessage()
+    assert "private" not in record.getMessage() and "\n" not in record.getMessage()
+    for current in (queue, _queue(tmp_home)):
+        result = await current.backfill_unclassified(include_sparse=True)
+        assert result["queued"] == result["remaining"] == result["sparse_queued"] == 0
+        assert current.queue_depth == 0
+    assert not await (await db.execute("SELECT 1 FROM activities")).fetchone()
+    await db.execute("DELETE FROM captures WHERE id = ?", (capture_id,))
+    assert not await (await db.execute("SELECT 1 FROM rejected_captures")).fetchone()
+
+
+async def test_provider_rejection_after_capture_deleted(tmp_home, db, caplog):
+    capture_id = await _insert_capture(db, captured_at=_ts(hours=2), ocr_text=READABLE)
+
+    class BadRequest(Exception):
+        status_code = 400
+
+    async def reject_after_delete(messages):
+        await db.execute("DELETE FROM captures WHERE id = ?", (capture_id,))
+        await db.commit()
+        raise BadRequest()
+
+    queue = InferenceQueue(
+        chat_fn=reject_after_delete, db_path_fn=lambda: str(tmp_home / "2brn.db")
+    )
+    await queue._process_one(capture_id, "Code", "w", READABLE)
+    assert not await (await db.execute("SELECT 1 FROM rejected_captures")).fetchone()
+    assert f"Capture #{capture_id} rejected by provider" in caplog.text
+    assert not any(r.exc_info for r in caplog.records)
+
+
+@pytest.mark.parametrize("status", [429, 503, None])
+async def test_transient_provider_failure_remains_retryable(tmp_home, db, status):
+    capture_id = await _insert_capture(db, captured_at=_ts(hours=2), ocr_text=READABLE)
+    error = (
+        TimeoutError()
+        if status is None
+        else httpx.HTTPStatusError(
+            "temporary",
+            request=httpx.Request("POST", "https://example.org"),
+            response=httpx.Response(status),
+        )
+    )
+    queue = InferenceQueue(
+        chat_fn=AsyncMock(side_effect=error), db_path_fn=lambda: str(tmp_home / "2brn.db")
+    )
+    await queue._process_one(capture_id, "Code", "w", READABLE)
+    restarted = _queue(tmp_home)
+    assert await restarted.backfill_unclassified() == {"queued": 1, "remaining": 0}
+    assert restarted._queue.get_nowait()[0] == capture_id
 
 
 async def test_backfill_skips_sparse_classified_and_recent_captures(tmp_home, db):

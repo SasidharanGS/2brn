@@ -48,6 +48,14 @@ def make_chat_kwargs(
     return kwargs
 
 
+def is_provider_rejection(exc: Exception) -> bool:
+    """LiteLLM exposes the status directly; HTTP clients may put it on the response."""
+    status = getattr(exc, "status_code", None)
+    if status is None:
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+    return status == 400
+
+
 async def chat_complete(
     messages: list[dict],
     provider_type: str,
@@ -66,7 +74,9 @@ async def chat_complete(
             if resp is None or not resp.choices:  # type: ignore[union-attr]
                 raise ValueError("Provider returned empty response (check base_url and model name)")
             return resp.choices[0].message.content or ""  # type: ignore[union-attr]
-        except Exception:
+        except Exception as exc:
+            if is_provider_rejection(exc):
+                raise
             # Keep broad: litellm surfaces errors as its own exception hierarchy
             # which varies by provider. Narrowing here would miss valid failures.
             wait = 2 ** attempt

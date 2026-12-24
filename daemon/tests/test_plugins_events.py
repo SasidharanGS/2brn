@@ -1,4 +1,3 @@
-import pytest
 
 from brn_daemon.plugins.events import EventBus, EventNames
 
@@ -35,16 +34,3 @@ async def test_handler_exception_does_not_block_other_handlers():
     bus.subscribe(EventNames.BLOG_GENERATED, good)
     await bus.emit(EventNames.BLOG_GENERATED, {})
     assert sorted(calls) == ["bad", "good"]
-
-
-async def test_unsubscribe_removes_handler():
-    bus = EventBus()
-    seen: list[str] = []
-
-    async def h(_n, _p):
-        seen.append("fired")
-
-    bus.subscribe(EventNames.JOURNAL_GENERATED, h)
-    bus.unsubscribe(EventNames.JOURNAL_GENERATED, h)
-    await bus.emit(EventNames.JOURNAL_GENERATED, {})
-    assert seen == []

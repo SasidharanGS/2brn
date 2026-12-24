@@ -112,7 +112,8 @@ Only needed to develop 2brn. To just use it, [download the app](#download--insta
   - [OpenAI](https://platform.openai.com/) — `base_url: https://api.openai.com/v1`
   - [Ollama](https://ollama.com/) (local, no API key needed) — provider **Ollama**, `base_url: http://localhost:11434`
   - [LM Studio](https://lmstudio.ai/) (local) — `base_url: http://localhost:1234/v1`
-  - [Groq](https://groq.com/), [Together AI](https://www.together.ai/), [Anthropic](https://anthropic.com/), or any other litellm-supported provider
+  - [Groq](https://groq.com/), [Together AI](https://www.together.ai/), [Anthropic](https://anthropic.com/), [Cohere](https://cohere.com/) — `base_url` can stay empty
+  - Azure OpenAI — `base_url: https://YOUR-RESOURCE.openai.azure.com/openai/v1`, and the deployment name as the model
   - Any OpenAI-compatible proxy or corporate gateway
 
 ### 1. Start the daemon
@@ -396,7 +397,7 @@ remove 2brn completely (macOS):
 | Daemon | Python 3.12, FastAPI, APScheduler, uvicorn |
 | Capture | mss (multi-monitor), imagehash (perceptual-hash dedup) |
 | OCR | RapidOCR (PP-OCR models on ONNX Runtime) |
-| LLM chat | litellm (100+ providers), SSE streaming via sse-starlette |
+| LLM chat | openai SDK (any OpenAI-compatible API), Ollama's own API via httpx |
 | Search model | [snowflake-arctic-embed-xs](daemon/src/brn_daemon/models/search/README.md), built in, on ONNX Runtime |
 | Vector store | ChromaDB |
 | Database | SQLite via aiosqlite |

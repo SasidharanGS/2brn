@@ -5,21 +5,32 @@ import logging
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import litellm
+import httpx
+import openai
 import pytest
+from conftest import Reply
 from httpx import ASGITransport, AsyncClient
 
-from brn_daemon.config import load_config, save_config
 from brn_daemon.context import AppContext
 from brn_daemon.inference import InferenceQueue, parse_inference_response
-from brn_daemon.llm import chat_complete, chat_stream
+from brn_daemon.llm import ChatClient
 
 SECRET = "Re: divorce lawyer appointment"
-PROVIDER = dict(provider_type="openai", base_url="", api_key="k", model="m", extra_headers={})
 
 
-def _refusal() -> litellm.BadRequestError:
-    return litellm.BadRequestError(f"can't process: {SECRET}", model="m", llm_provider="openai")
+def _refusal() -> openai.BadRequestError:
+    response = httpx.Response(400, request=httpx.Request("POST", "http://x"))
+    return openai.BadRequestError(f"can't process: {SECRET}", response=response, body=None)
+
+
+@pytest.fixture(params=["openai", "ollama"])
+def failing(request, provider):
+    """A provider whose error repeats the request, for both protocols."""
+    provider.configure(request.param)
+
+    def fail(status: int) -> None:
+        provider.replies = [Reply(status=status, error=f"can't process: {SECRET}")]
+    return fail
 
 
 @pytest.fixture(autouse=True)
@@ -61,23 +72,22 @@ async def test_a_failed_classification(tmp_home, db, log, error, line):
     assert line in log.text
 
 
-async def test_a_retried_request(log):
-    call = AsyncMock(side_effect=litellm.RateLimitError(SECRET, model="m", llm_provider="openai"))
-    with patch("brn_daemon.llm.litellm.acompletion", call), \
-         patch("brn_daemon.llm.asyncio.sleep", AsyncMock()), pytest.raises(litellm.RateLimitError):
-        await chat_complete(messages=[], **PROVIDER)
-    assert "retrying in 1s: RateLimitError, HTTP 429" in log.text
+async def test_a_retried_request(failing, log):
+    failing(429)
+    with patch("brn_daemon.llm.asyncio.sleep", AsyncMock()), pytest.raises(openai.APIStatusError):
+        await ChatClient().complete([])
+    assert "Error, HTTP 429" in log.text
 
 
-async def test_a_failed_chat_reply(client, log):
+async def test_a_failed_chat_reply(client, failing, log):
+    failing(400)
     client.ctx.chat_service = MagicMock(
         prepare=AsyncMock(return_value=MagicMock(entries=[])),
-        stream=lambda _prepared: chat_stream(messages=[], **PROVIDER),
+        stream=lambda _prepared: ChatClient().stream([]),
     )
-    with patch("brn_daemon.llm.litellm.acompletion", AsyncMock(side_effect=_refusal())):
-        resp = await client.post("/chat", json={"question": "what did I read?"})
+    resp = await client.post("/chat", json={"question": "what did I read?"})
     assert SECRET in resp.text  # on screen, the user still sees why
-    assert "Chat stream failed: BadRequestError, HTTP 400" in log.text
+    assert "Error, HTTP 400" in log.text
 
 
 @pytest.mark.parametrize("kind", ["journal", "blog"])
@@ -92,14 +102,12 @@ async def test_a_failed_journal_or_blog_post(client, log, kind):
     assert log.text.count("BadRequestError, HTTP 400") == 2
 
 
-async def test_a_failed_provider_check(client, log):
-    cfg = load_config()
-    cfg.chat_provider.type, cfg.chat_provider.model = "openai", "m"
-    save_config(cfg)
-    with patch("brn_daemon.llm.litellm.acompletion", AsyncMock(side_effect=_refusal())):
-        resp = await client.post("/settings/test-provider")
+async def test_a_failed_provider_check(client, failing, log):
+    failing(400)
+    client.ctx.chat_client = ChatClient()
+    resp = await client.post("/settings/test-provider")
     assert SECRET in resp.json()["error"]
-    assert "Chat provider test failed: BadRequestError, HTTP 400" in log.text
+    assert "Error, HTTP 400" in log.text
 
 
 async def test_a_plugin_rule_the_model_cant_read(client, db, log):

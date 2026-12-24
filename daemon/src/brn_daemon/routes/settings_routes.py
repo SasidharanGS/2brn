@@ -36,9 +36,8 @@ from brn_daemon.encryption import (
     save_encryption_state,
     verify_password,
 )
-from brn_daemon.llm import complete, describe_error, make_chat_kwargs
+from brn_daemon.llm import ProviderNotSetUp, describe_error, error_text
 from brn_daemon.repository import mark_captures_decrypted, mark_captures_encrypted
-from brn_daemon.services import rebuild_ai_clients
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -236,7 +235,8 @@ async def update_settings(body: SettingsUpdateRequest, ctx: AppContext = Depends
                 logger.warning("blog_job not found in scheduler; schedule saved but not live-applied")
     save_config(cfg)
     if body.chat_provider is not None:
-        rebuild_ai_clients(ctx)
+        if ctx.chat_client is not None:
+            ctx.chat_client.reload()
         if ctx.inference_queue is not None:
             await ctx.inference_queue.retry_rejected()
     return {"ok": True}
@@ -249,10 +249,9 @@ class ProviderCheck(BaseModel):
 
 def _plain_error(exc: Exception, base_url: str, model: str) -> str:
     """A provider failure as one sentence a non-technical user can act on."""
-    if isinstance(exc, httpx.HTTPStatusError):
-        status = exc.response.status_code
-    else:
-        status = getattr(exc, "status_code", None)
+    if isinstance(exc, ProviderNotSetUp):
+        return str(exc)
+    status = getattr(exc, "status_code", None)
     if status in (401, 403):
         return "The API key was rejected. Check that it is correct and still active."
     if status == 404:
@@ -263,29 +262,22 @@ def _plain_error(exc: Exception, base_url: str, model: str) -> str:
     if isinstance(exc, openai.APIConnectionError | httpx.TransportError):
         return (f"Couldn't connect to {base_url or 'the provider'}. "
                 "Check the address, and that the app is running.")
-    return f"The provider returned an error: {exc}"[:300]
-
-
-async def _check_chat() -> ProviderCheck:
-    cp = load_config().chat_provider
-    if not cp.model:
-        return ProviderCheck(ok=False, error="No chat model is set up yet.")
-    kwargs = make_chat_kwargs(cp.type, cp.base_url, get_chat_api_key() or "", cp.model,
-                              cp.extra_headers)
-    kwargs["timeout"] = 60  # a quick connection check: shorter than a real call's limit
-    try:
-        await complete(kwargs | {"messages": [{"role": "user", "content": "Reply with the word OK."}]})
-    except Exception as exc:  # litellm's exception types vary by provider
-        logger.warning("Chat provider test failed: %s", describe_error(exc))
-        return ProviderCheck(ok=False, error=_plain_error(exc, cp.base_url, cp.model))
-    return ProviderCheck(ok=True)
+    return f"The provider returned an error: {error_text(exc)}"[:300]
 
 
 @router.post("/settings/test-provider", response_model=ProviderCheck)
-async def test_provider():
+async def test_provider(ctx: AppContext = Depends(get_context)):
     """One tiny chat completion with the saved provider (the setup wizard's "Test
     connection"). A failure comes back as a plain sentence."""
-    return await _check_chat()
+    if ctx.chat_client is None:
+        raise HTTPException(503, "The chat client is not running")
+    try:
+        await ctx.chat_client.check()
+    except Exception as exc:
+        logger.warning("Chat provider test failed: %s", describe_error(exc))
+        cp = load_config().chat_provider
+        return ProviderCheck(ok=False, error=_plain_error(exc, cp.base_url, cp.model))
+    return ProviderCheck(ok=True)
 
 
 @router.post("/settings/paused")
@@ -357,26 +349,6 @@ async def resync_chroma(ctx: AppContext = Depends(get_context)):
         raise HTTPException(503, "Inference queue is not running")
     _spawn(ctx.inference_queue.heal_unembedded())
     return {"ok": True, "message": "Search index re-sync started in background"}
-
-
-@router.get("/settings/chroma-status")
-async def chroma_status(ctx: AppContext = Depends(get_context)):
-    """Return counts of total activities vs embedded ones."""
-    async with get_conn() as conn:
-        cur = await conn.execute(
-            "SELECT COUNT(*) FROM activities WHERE summary IS NOT NULL AND summary != ''"
-        )
-        total = (await cur.fetchone() or (0,))[0]
-        cur = await conn.execute(
-            "SELECT COUNT(*) FROM activities WHERE chroma_id IS NOT NULL AND chroma_id != ''"
-        )
-        embedded = (await cur.fetchone() or (0,))[0]
-    chroma = ctx.chroma_store
-    if chroma is None:
-        from brn_daemon.embeddings import ChromaStore
-        chroma = ChromaStore()
-    chroma_count = await asyncio.get_event_loop().run_in_executor(None, chroma.collection.count)
-    return {"total_activities": total, "embedded": embedded, "chroma_count": chroma_count}
 
 
 # ── Screenshot encryption ────────────────────────────────────────────────────

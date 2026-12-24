@@ -1,10 +1,9 @@
 from datetime import UTC, datetime
 
 import aiosqlite
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from brn_daemon.context import AppContext, get_context
 from brn_daemon.db import get_conn
 
 router = APIRouter()
@@ -51,7 +50,7 @@ async def list_instructions():
 
 
 @router.post("/instructions", response_model=UserInstruction, status_code=201)
-async def create_instruction(body: CreateInstructionRequest, ctx: AppContext = Depends(get_context)):
+async def create_instruction(body: CreateInstructionRequest):
     now = datetime.now(UTC).isoformat()
     async with get_conn() as conn:
         cur = await conn.execute(
@@ -60,14 +59,11 @@ async def create_instruction(body: CreateInstructionRequest, ctx: AppContext = D
         )
         await conn.commit()
         row_id: int = cur.lastrowid  # type: ignore[assignment]
-    iq = ctx.inference_queue
-    if iq is not None:
-        iq.invalidate_instructions_cache()
     return UserInstruction(id=row_id, title=body.title, body=body.body, enabled=body.enabled, created_at=now)
 
 
 @router.put("/instructions/{instruction_id}", response_model=UserInstruction)
-async def update_instruction(instruction_id: int, body: UpdateInstructionRequest, ctx: AppContext = Depends(get_context)):
+async def update_instruction(instruction_id: int, body: UpdateInstructionRequest):
     async with get_conn() as conn:
         conn.row_factory = aiosqlite.Row
         cur = await conn.execute(
@@ -85,9 +81,6 @@ async def update_instruction(instruction_id: int, body: UpdateInstructionRequest
             (new_title, new_body, int(new_enabled), instruction_id),
         )
         await conn.commit()
-    iq = ctx.inference_queue
-    if iq is not None:
-        iq.invalidate_instructions_cache()
     return UserInstruction(
         id=instruction_id,
         title=new_title,
@@ -98,7 +91,7 @@ async def update_instruction(instruction_id: int, body: UpdateInstructionRequest
 
 
 @router.delete("/instructions/{instruction_id}", status_code=204)
-async def delete_instruction(instruction_id: int, ctx: AppContext = Depends(get_context)):
+async def delete_instruction(instruction_id: int):
     async with get_conn() as conn:
         cur = await conn.execute(
             "DELETE FROM user_instructions WHERE id = ?", (instruction_id,)
@@ -106,6 +99,3 @@ async def delete_instruction(instruction_id: int, ctx: AppContext = Depends(get_
         await conn.commit()
         if cur.rowcount == 0:
             raise HTTPException(status_code=404, detail="Instruction not found")
-    iq = ctx.inference_queue
-    if iq is not None:
-        iq.invalidate_instructions_cache()

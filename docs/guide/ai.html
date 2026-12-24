@@ -172,7 +172,7 @@
       <div class="grid two">
         <div class="card">
           <h3>Chat provider</h3>
-          <p>Used for classification, chat, journal, blog and rule parsing. Called through LiteLLM.</p>
+          <p>Used for classification, chat, journal, blog and rule parsing. Called with the <code>openai</code> SDK through each provider's OpenAI-compatible API; Ollama through its own <code>/api/chat</code>, which can set the context size.</p>
           <p>Types: <code>openai_compatible</code>, <code>openai</code>, <code>anthropic</code>, <code>azure</code>, <code>ollama</code>, <code>groq</code>, <code>together</code>, <code>cohere</code>.</p>
           <p class="muted">Fields: type, base_url, model, extra_headers (API only, no UI field found) + API key.</p>
         </div>
@@ -185,7 +185,7 @@
       </div>
       <ul class="prose" style="margin-top:1rem">
         <li>API keys are stored in the <strong>OS keychain</strong> (service <code>2brn</code>), never in <code>config.json</code>. Environment fallback: <code>BRN_CHAT_API_KEY</code>.</li>
-        <li>Saving the provider in Settings <strong>hot-swaps</strong> the client (<code>services.rebuild_ai_clients</code>), with no restart.</li>
+        <li>Saving the provider in Settings <strong>hot-swaps</strong> the client (<code>ChatClient.reload()</code> in <code>llm.py</code>, one client shared by every feature), with no restart.</li>
         <li>There's no setting for temperature, max tokens or per-feature models: one chat model does everything.</li>
       </ul>
     </section>

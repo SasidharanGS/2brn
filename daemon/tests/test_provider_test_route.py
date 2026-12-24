@@ -1,88 +1,79 @@
 """POST /settings/test-provider: one chat completion with the saved provider, failures
-reported as plain sentences. No real network: the litellm call and the keychain are mocked."""
-from unittest.mock import AsyncMock, MagicMock, patch
+reported as plain sentences."""
+from unittest.mock import patch
 
-import httpx
 import pytest
+from conftest import Reply
 from httpx import ASGITransport, AsyncClient
 
 from brn_daemon.config import Config, ProviderConfig, save_config
+from brn_daemon.llm import ChatClient
 
-ROUTES = "brn_daemon.routes.settings_routes"
-
-
-class _StatusError(Exception):
-    """Stands in for a provider error carrying an HTTP status (as litellm/openai errors do)."""
-
-    def __init__(self, status_code: int):
-        super().__init__(f"HTTP {status_code}")
-        self.status_code = status_code
+both_protocols = pytest.mark.parametrize("protocol", ["openai", "ollama"])
 
 
-@pytest.fixture
-async def client(tmp_home):
+async def _test() -> dict:
     from brn_daemon.main import create_app
 
     app = create_app()
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
-        yield c
-
-
-@pytest.fixture
-def configured(tmp_home):
-    save_config(Config(
-        chat_provider=ProviderConfig(type="openai", base_url="https://api.openai.com/v1", model="gpt-6-luna"),
-    ))
-
-
-def _provider(completion: AsyncMock, key: str | None = "sk-test"):
-    """The saved provider's network call and key, faked."""
-    return (patch("brn_daemon.llm.litellm.acompletion", completion),
-            patch(f"{ROUTES}.get_chat_api_key", return_value=key))
-
-
-async def _test(client, completion: AsyncMock) -> dict:
-    call, key = _provider(completion)
-    with call, key:
+    app.state.context.chat_client = ChatClient()
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         resp = await client.post("/settings/test-provider")
     assert resp.status_code == 200
     return resp.json()
 
 
-async def test_provider_ok(client, configured):
-    completion = AsyncMock(return_value=MagicMock())
-    assert await _test(client, completion) == {"ok": True, "error": None}
-    kwargs = completion.await_args.kwargs
-    assert kwargs["model"] == "openai/gpt-6-luna"
-    assert kwargs["api_key"] == "sk-test"
-    assert kwargs["base_url"] == "https://api.openai.com/v1"
+@both_protocols
+async def test_provider_ok(provider, protocol):
+    provider.configure(protocol)
+    assert await _test() == {"ok": True, "error": None}
+    assert len(provider.requests) == 1
 
 
-async def test_unconfigured_provider_makes_no_call(client, tmp_home):
-    completion = AsyncMock()
-    assert await _test(client, completion) == {"ok": False, "error": "No chat model is set up yet."}
-    completion.assert_not_called()
+@pytest.mark.parametrize(("settings", "error"), [
+    (dict(type="openai"), "No chat model is set up yet."),
+    (dict(type="azure", model="m"), "This provider needs an address. Enter its Base URL in Settings."),
+])
+async def test_what_is_missing_is_said_plainly(tmp_home, settings, error):
+    save_config(Config(chat_provider=ProviderConfig(**settings)))
+    assert await _test() == {"ok": False, "error": error}
 
 
+@both_protocols
 @pytest.mark.parametrize(("status", "phrase"), [
     (401, "API key was rejected"),
     (403, "API key was rejected"),
-    (404, 'model "gpt-6-luna" was not found'),
+    (404, 'model "m" was not found'),
     (429, "no credit left"),
 ])
-async def test_provider_errors_are_plain(client, configured, status, phrase):
-    body = await _test(client, AsyncMock(side_effect=_StatusError(status)))
+async def test_provider_errors_are_plain(provider, protocol, status, phrase):
+    provider.configure(protocol)
+    provider.replies = [Reply(status=status)]
+    body = await _test()
     assert body["ok"] is False
     assert phrase in body["error"]
+    assert len(provider.requests) == 1  # a check isn't retried
 
 
-async def test_unreachable_provider_is_plain(client, configured):
-    body = await _test(client, AsyncMock(side_effect=httpx.ConnectError("connection refused")))
-    assert body["error"] == ("Couldn't connect to https://api.openai.com/v1. "
-                             "Check the address, and that the app is running.")
+@both_protocols
+async def test_unreachable_provider_is_plain(tmp_home, protocol, unused_tcp_port):
+    url = f"http://127.0.0.1:{unused_tcp_port}"
+    save_config(Config(chat_provider=ProviderConfig(type=protocol, base_url=url, model="m")))
+    assert (await _test())["error"] == (
+        f"Couldn't connect to {url}. Check the address, and that the app is running.")
 
 
-async def test_unknown_error_is_truncated(client, configured):
-    body = await _test(client, AsyncMock(side_effect=ValueError("x" * 1000)))
+@both_protocols
+async def test_a_silent_provider_is_plain(provider, protocol):
+    provider.configure(protocol)
+    provider.replies = [Reply(hangs=True)]
+    with patch("brn_daemon.llm.CHECK_TIMEOUT_SECONDS", 0.05):
+        assert "Couldn't connect to " in (await _test())["error"]
+
+
+async def test_unknown_error_is_the_providers_own_words_cut_short(provider):
+    provider.configure("openai")
+    provider.replies = [Reply(status=500, error="x" * 1000)]
+    body = await _test()
     assert body["error"].startswith("The provider returned an error: xxx")
     assert len(body["error"]) == 300

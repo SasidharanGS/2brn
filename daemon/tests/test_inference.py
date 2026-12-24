@@ -1,11 +1,12 @@
 import asyncio
 import json
 import logging
-from functools import partial
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import litellm
+import httpx
+import openai
 import pytest
+from conftest import Reply
 
 from brn_daemon.inference import (
     InferenceQueue,
@@ -89,8 +90,8 @@ def _ts(**delta) -> str:
     return (datetime.now(UTC) - timedelta(**delta)).strftime(DB_TS_FMT)
 
 
-def _queue(tmp_home) -> InferenceQueue:
-    return InferenceQueue(chat_fn=AsyncMock(), db_path_fn=lambda: str(tmp_home / "2brn.db"))
+def _queue(tmp_home, chat_fn=None) -> InferenceQueue:
+    return InferenceQueue(chat_fn=chat_fn or AsyncMock(), db_path_fn=lambda: str(tmp_home / "2brn.db"))
 
 
 async def test_backfill_queues_readable_unclassified_captures(tmp_home, db):
@@ -303,64 +304,21 @@ async def test_started_at_stored_without_timezone_offset(tmp_home, db):
     assert dt.tzinfo is None, f"expected naive datetime, got: {dt}"
 
 
-async def test_instructions_cache_is_used_on_second_call(tmp_home, db):
-    """Second _load_instructions call within TTL must not re-query the DB."""
-    import aiosqlite
+async def test_a_changed_rule_applies_to_the_next_capture(tmp_home, db):
+    asked = []
 
-    from brn_daemon.db import get_db_path
-    from brn_daemon.inference import InferenceQueue
+    async def chat(messages):
+        asked.append(messages[0]["content"])
+        return GOOD
 
-    async with aiosqlite.connect(get_db_path()) as conn:
-        await conn.execute(
-            "INSERT INTO user_instructions (title, body, enabled, created_at) VALUES (?, ?, 1, datetime('now'))",
-            ("t", "do X"),
-        )
-        await conn.commit()
-
-    async def fake_chat(msgs):
-        return '{"summary":"s","tags":[],"task_category":"work","task_category_confidence":0.9,"productivity_state":"productive","productivity_confidence":0.9}'
-
-    queue = InferenceQueue(db_path_fn=lambda: str(tmp_home / "2brn.db"), chat_fn=fake_chat)
-
-    first = await queue._load_instructions()
-    assert first == ["do X"]
-    assert queue._instructions_cache == ["do X"]
-
-    async with aiosqlite.connect(get_db_path()) as conn:
-        await conn.execute("UPDATE user_instructions SET body = 'do Y'")
-        await conn.commit()
-
-    second = await queue._load_instructions()
-    assert second == ["do X"], "Cache must shield second call within TTL"
-
-
-async def test_invalidate_instructions_cache_forces_reload(tmp_home, db):
-    """invalidate_instructions_cache() must cause next load to re-query DB."""
-    import aiosqlite
-
-    from brn_daemon.db import get_db_path
-    from brn_daemon.inference import InferenceQueue
-
-    async with aiosqlite.connect(get_db_path()) as conn:
-        await conn.execute(
-            "INSERT INTO user_instructions (title, body, enabled, created_at) VALUES (?, ?, 1, datetime('now'))",
-            ("t", "do X"),
-        )
-        await conn.commit()
-
-    async def fake_chat(msgs):
-        return '{"summary":"s","tags":[],"task_category":"work","task_category_confidence":0.9,"productivity_state":"productive","productivity_confidence":0.9}'
-
-    queue = InferenceQueue(db_path_fn=lambda: str(tmp_home / "2brn.db"), chat_fn=fake_chat)
-    await queue._load_instructions()
-
-    async with aiosqlite.connect(get_db_path()) as conn:
-        await conn.execute("UPDATE user_instructions SET body = 'do Y'")
-        await conn.commit()
-    queue.invalidate_instructions_cache()
-
-    result = await queue._load_instructions()
-    assert result == ["do Y"], "After invalidation, fresh DB value must be returned"
+    queue = _queue(tmp_home, chat)
+    await db.execute("INSERT INTO user_instructions (title, body, created_at) VALUES ('t', 'do X', '2026')")
+    await db.commit()
+    await queue._process_one(await _insert_capture(db), "Code", "w", READABLE)
+    await db.execute("UPDATE user_instructions SET body = 'do Y'")
+    await db.commit()
+    await queue._process_one(await _insert_capture(db), "Code", "w", READABLE)
+    assert ["do X" in asked[0], "do Y" in asked[1], "do X" in asked[1]] == [True, True, False]
 
 
 async def test_process_one_embed_failure_activity_survives(tmp_home, db):
@@ -720,31 +678,31 @@ async def test_a_rejected_capture_is_sent_once_until_the_provider_changes(runnin
     await _until(asked_again)
 
 
-def _refusal() -> litellm.BadRequestError:
-    return litellm.BadRequestError("private provider message", model="m", llm_provider="openai")
-
-
-async def test_a_rejection_survives_a_restart(tmp_home, db, caplog):
-    from brn_daemon.llm import chat_complete
+@pytest.mark.parametrize("status", [400, 422])
+async def test_a_rejection_survives_a_restart(tmp_home, db, caplog, provider, status):
+    from brn_daemon.llm import ChatClient
 
     capture_id = await _insert_capture(db, captured_at=_ts(hours=2), ocr_text=READABLE)
-    queue = _queue(tmp_home)
-    queue.set_chat_fn(partial(chat_complete, provider_type="openai", base_url="", api_key="k",
-                              model="m", extra_headers={}))
-    with patch("brn_daemon.llm.litellm.acompletion", AsyncMock(side_effect=_refusal())) as provider, \
-         patch("brn_daemon.llm.asyncio.sleep", AsyncMock()) as sleep:
-        await queue._process_one(capture_id, "Code", "w", READABLE)
-    assert (provider.await_count, sleep.await_count) == (1, 0)
+    provider.configure("openai")
+    provider.replies = [Reply(status=status, error="private provider message")]
+    queue = _queue(tmp_home, ChatClient().complete)
+    await queue._process_one(capture_id, "Code", "w", READABLE)
+    assert len(provider.requests) == 1
     assert queue.failed_capture_ids == [capture_id]
     [warning] = [r for r in caplog.records
                  if r.name.startswith("brn_daemon.") and r.levelno >= logging.WARNING]
     assert warning.levelno == logging.WARNING and warning.exc_info is None
     assert warning.getMessage() == (
-        f"Capture #{capture_id}: rejected by the provider: BadRequestError, HTTP 400")
+        f"Capture #{capture_id}: rejected by the provider: "
+        f"{'BadRequestError' if status == 400 else 'UnprocessableEntityError'}, HTTP {status}")
 
     restarted = _queue(tmp_home)
     assert await restarted._queue_unclassified(20) == (0, 0)  # the catch-up leaves it alone
     assert (await restarted.backfill_unclassified())["queued"] == 1  # asked for by the user
+
+
+def _status_error(kind: type[openai.APIStatusError], status: int) -> openai.APIStatusError:
+    return kind("private", response=httpx.Response(status, request=httpx.Request("POST", "http://x")), body=None)
 
 
 async def test_a_capture_deleted_while_it_is_being_rejected(tmp_home, db, caplog):
@@ -753,10 +711,9 @@ async def test_a_capture_deleted_while_it_is_being_rejected(tmp_home, db, caplog
     async def reject_after_delete(_messages):
         await db.execute("DELETE FROM captures WHERE id = ?", (capture_id,))
         await db.commit()
-        raise _refusal()
+        raise _status_error(openai.BadRequestError, 400)
 
-    queue = _queue(tmp_home)
-    queue.set_chat_fn(reject_after_delete)
+    queue = _queue(tmp_home, reject_after_delete)
     await queue._process_one(capture_id, "Code", "w", READABLE)
     assert f"Capture #{capture_id}: rejected by the provider" in caplog.text
     assert not any(r.exc_info for r in caplog.records)
@@ -764,15 +721,15 @@ async def test_a_capture_deleted_while_it_is_being_rejected(tmp_home, db, caplog
 
 
 @pytest.mark.parametrize("error", [
-    litellm.RateLimitError("temporary", model="m", llm_provider="openai"),  # 429
-    litellm.ServiceUnavailableError("temporary", model="m", llm_provider="openai"),  # 503
-    litellm.Timeout("temporary", model="m", llm_provider="openai"),
+    _status_error(openai.RateLimitError, 429),
+    _status_error(openai.InternalServerError, 503),
+    openai.APITimeoutError(httpx.Request("POST", "http://x")),
+    httpx.ReadTimeout("temporary"),
     TimeoutError(),
 ], ids=lambda e: type(e).__name__)
 async def test_a_temporary_failure_is_tried_again(tmp_home, db, error):
     capture_id = await _insert_capture(db, captured_at=_ts(hours=2), ocr_text=READABLE)
-    queue = _queue(tmp_home)
-    queue.set_chat_fn(AsyncMock(side_effect=error))
+    queue = _queue(tmp_home, AsyncMock(side_effect=error))
     await queue._process_one(capture_id, "Code", "w", READABLE)
 
     restarted = _queue(tmp_home)
@@ -782,8 +739,7 @@ async def test_a_temporary_failure_is_tried_again(tmp_home, db, error):
 
 async def test_a_capture_that_later_succeeds_is_no_longer_failed(tmp_home, db):
     capture_id = await _insert_capture(db, captured_at=_ts(hours=1), ocr_text=READABLE)
-    queue = _queue(tmp_home)
-    queue.set_chat_fn(AsyncMock(side_effect=[TimeoutError(), GOOD]))
+    queue = _queue(tmp_home, AsyncMock(side_effect=[TimeoutError(), GOOD]))
     await queue._process_one(capture_id, "Code", "w", READABLE)
     assert queue.failed_capture_ids == [capture_id]
     await queue._process_one(capture_id, "Code", "w", READABLE)

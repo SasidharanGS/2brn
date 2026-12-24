@@ -96,7 +96,7 @@ def test_exception_adds_class_name_only():
 
 
 def test_third_party_messages_are_withheld():
-    rec = _record("litellm", f"Request to provider failed: messages=[{OCR_TEXT}] Authorization: {BEARER}",
+    rec = _record("openai", f"Request to provider failed: messages=[{OCR_TEXT}] Authorization: {BEARER}",
                   level=logging.ERROR)
     assert safe_message(rec) == WITHHELD
     # A logger merely *starting* with our name isn't ours.
@@ -152,7 +152,7 @@ def _fixture_lines():
         _record("brn_daemon.inference", "Failed to parse inference response | raw: %s", (OCR_TEXT,), level=logging.WARNING),
         _record("brn_daemon.purge", "Could not delete file %s", (HOME_PATH,), level=logging.ERROR),
         _record("brn_daemon.routes.plugins_routes", "Could not save env %s for plugin %s", (API_KEY, PASSWORD)),
-        _record("litellm", f"AuthenticationError: {BEARER} for {EMAIL}", level=logging.ERROR),
+        _record("openai", f"AuthenticationError: {BEARER} for {EMAIL}", level=logging.ERROR),
     ]:
         buf.append(rec)
     return buf.get()
@@ -172,7 +172,7 @@ def test_report_contains_status_and_logs_but_nothing_sensitive():
     assert "Joplin sync: on" in report
     assert "brn_daemon.capture_pipeline: Capture #12 → inference queued" in report
     assert f"brn_daemon.inference: Failed to parse inference response | raw: {REDACTED}" in report
-    assert f"litellm: {WITHHELD}" in report
+    assert f"openai: {WITHHELD}" in report
 
 
 def test_report_with_no_logs():

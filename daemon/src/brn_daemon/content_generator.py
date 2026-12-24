@@ -7,8 +7,8 @@ import logging
 from datetime import UTC, datetime
 
 from brn_daemon.db import get_conn
-from brn_daemon.inference import UNCLASSIFIED_SQL
 from brn_daemon.ocr import is_text_sparse
+from brn_daemon.repository import UNCLASSIFIED_SQL
 from brn_daemon.timeutil import local_day_bounds_utc
 
 logger = logging.getLogger(__name__)

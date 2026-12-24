@@ -1,5 +1,5 @@
-"""Tests that PUT /settings with provider fields rebuilds in-memory AI clients."""
-from unittest.mock import AsyncMock, MagicMock, patch
+"""Tests that PUT /settings with provider fields switches the AI client."""
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -29,6 +29,7 @@ async def test_client(tmp_home):
         embed_client=fake_embed_client,
         chroma_store=fake_chroma,
     )
+    ctx.chat_client = MagicMock()
     ctx.embed_client = fake_embed_client
     ctx.inference_queue = MagicMock()
     ctx.inference_queue.retry_rejected = AsyncMock()
@@ -44,39 +45,22 @@ async def test_client(tmp_home):
         yield client, ctx
 
 
-async def test_put_settings_with_provider_rebuilds_clients(test_client, tmp_home):
-    """PUT /settings with chat_provider must rebuild in-memory AI clients."""
+async def test_a_changed_provider_is_used_at_once(test_client, tmp_home):
     client, ctx = test_client
-    original_chat_service = ctx.chat_service
-
-    new_chat_fn = AsyncMock(return_value="new")
-
-    with patch("brn_daemon.services.make_chat_fn", return_value=(new_chat_fn, AsyncMock())) as mock_chat:
-        resp = await client.put("/settings", json={
-            "chat_provider": {"type": "openai", "base_url": "http://new", "model": "gpt-4o"}
-        })
-
+    resp = await client.put("/settings", json={
+        "chat_provider": {"type": "openai", "base_url": "http://new", "model": "gpt-4o"}
+    })
     assert resp.status_code == 200
-    mock_chat.assert_called_once()
-    # ChatService must have been replaced with a new instance
-    assert ctx.chat_service is not original_chat_service
+    ctx.chat_client.reload.assert_called_once_with()
     # Captures the old provider rejected get another chance
     ctx.inference_queue.retry_rejected.assert_awaited_once()
-    # ...that still searches with the built-in model
-    assert ctx.chat_service._embed_client is ctx.embed_client
 
 
-async def test_put_settings_without_provider_skips_rebuild(test_client, tmp_home):
-    """PUT /settings with no provider fields must NOT rebuild AI clients."""
+async def test_other_settings_leave_the_provider_alone(test_client, tmp_home):
     client, ctx = test_client
-    original = ctx.chat_service
-
-    with patch("brn_daemon.services.make_chat_fn") as mock_chat:
-        resp = await client.put("/settings", json={"capture_interval_seconds": 30})
-
+    resp = await client.put("/settings", json={"capture_interval_seconds": 30})
     assert resp.status_code == 200
-    mock_chat.assert_not_called()
-    assert ctx.chat_service is original
+    ctx.chat_client.reload.assert_not_called()
 
 
 async def test_settings_lan_access_roundtrip(test_client, tmp_home):

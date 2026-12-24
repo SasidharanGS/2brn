@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from unittest.mock import AsyncMock, MagicMock
 
 import httpx
-import litellm
+import openai
 import pytest
 
 from brn_daemon import main
@@ -204,9 +204,8 @@ async def test_stops_when_the_provider_is_down_and_tries_again_next_time(db, job
 async def test_a_day_the_provider_refuses_does_not_block_older_ones(db, job):
     await add_capture(db, 1)
     await add_capture(db, 2)
-    refusal = litellm.BadRequestError(
-        "no", model="m", llm_provider="openai",
-        response=httpx.Response(400, request=httpx.Request("POST", "http://x")))
+    refusal = openai.BadRequestError(
+        "no", response=httpx.Response(400, request=httpx.Request("POST", "http://x")), body=None)
     job.chat.side_effect = [refusal, "new"]
     await job.run()
     assert list(await entries(db, "journals")) == [ago(2).isoformat()]

@@ -5,8 +5,8 @@ This replaces the former global ``app_state`` ``TypedDict`` dict that routes
 reached into via late ``from brn_daemon.main import app_state`` imports. The
 context is created once per app (in ``create_app``) and its service fields are
 populated during ``lifespan``. Route handlers receive it through
-``Depends(get_context)``; background tasks (the capture loop, scheduler jobs,
-the AI-client rebuild) are handed it explicitly.
+``Depends(get_context)``; background tasks (the capture loop, scheduler jobs)
+are handed it explicitly.
 
 The payoff: routers no longer import from ``main`` (the circular edge is gone),
 and every field is typed instead of an ``Any`` from ``dict.get``.
@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from brn_daemon.embeddings import ChromaStore
     from brn_daemon.inference import InferenceQueue
     from brn_daemon.journal import JournalGenerator
+    from brn_daemon.llm import ChatClient
     from brn_daemon.plugins import EventBus, PluginOrchestrator
 
 
@@ -68,6 +69,7 @@ class AppContext:
     wipe_on_shutdown: bool = False
 
     # ── Long-lived services (populated during lifespan) ────────────────────
+    chat_client: ChatClient | None = None
     journal_generator: JournalGenerator | None = None
     blog_generator: BlogGenerator | None = None
     chat_service: ChatService | None = None

@@ -14,7 +14,7 @@ import json
 import logging
 import re
 from collections.abc import Awaitable, Callable
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from typing import Any
 
 from brn_daemon.llm import parse_json_object
@@ -201,7 +201,3 @@ def render_args(template: Any, payload: dict[str, Any]) -> Any:
     if isinstance(template, dict):
         return {k: render_args(v, payload) for k, v in template.items()}
     return template
-
-
-def parsed_rule_to_dict(rule: ParsedRule) -> dict[str, Any]:
-    return asdict(rule)

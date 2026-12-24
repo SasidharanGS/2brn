@@ -4,9 +4,11 @@ import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
+from brn_daemon.content_generator import load_active_instruction_bodies
 from brn_daemon.db import get_conn
 from brn_daemon.llm import describe_error, is_rejection, parse_json_object
 from brn_daemon.ocr import is_text_sparse
+from brn_daemon.repository import UNCLASSIFIED_SQL
 from brn_daemon.timeutil import DB_TS_FMT, utc_iso_to_local_date, utc_now_iso
 
 logger = logging.getLogger(__name__)
@@ -146,14 +148,6 @@ async def clone_activity(conn, *, source_capture_id: int, capture_id: int, start
     return cur.rowcount > 0
 
 
-# Captures still waiting for an activity: readable text, and not refused by the provider.
-# length(trim(...)) >= 20 mirrors is_text_sparse as a coarse pre-filter; callers check the
-# text with is_text_sparse, which stays the authority.
-UNCLASSIFIED_SQL = """FROM captures c LEFT JOIN activities a ON a.capture_id = c.id
-    WHERE a.id IS NULL AND c.classify_failed = 0
-      AND length(trim(COALESCE(c.ocr_text, ''))) >= 20"""
-
-
 def _catch_up_cutoff() -> str:
     """Captures newer than this may still be on their way to the queue."""
     return (datetime.now(UTC) - timedelta(minutes=CATCH_UP_GRACE_MINUTES)).strftime(DB_TS_FMT)
@@ -166,9 +160,6 @@ class InferenceQueue:
         self._db_path_fn = db_path_fn
         self._embedding_service = embedding_service
         self._event_bus = event_bus  # plugins.EventBus or None
-        self._instructions_cache: list[str] | None = None
-        self._instructions_cache_at: float = 0.0
-        self._INSTRUCTIONS_CACHE_TTL = 30.0
         self._failed_captures: set[int] = set()
         self._pending: set[int] = set()  # queued or being classified
         self._provider_failing = False
@@ -189,32 +180,6 @@ class InferenceQueue:
                 "Gateway may be unreachable.",
                 INFERENCE_QUEUE_MAX, capture_id, self._dropped,
             )
-
-    async def _load_instructions(self) -> list[str]:
-        """Return active instruction bodies, using a 30-second in-memory cache."""
-        loop = asyncio.get_running_loop()
-        now = loop.time()
-        if (
-            self._instructions_cache is not None
-            and (now - self._instructions_cache_at) < self._INSTRUCTIONS_CACHE_TTL
-        ):
-            return self._instructions_cache
-        try:
-            async with get_conn(self._db_path_fn()) as conn:
-                cur = await conn.execute(
-                    "SELECT body FROM user_instructions WHERE enabled = 1 ORDER BY created_at ASC"
-                )
-                rows = await cur.fetchall()
-            self._instructions_cache = [r[0] for r in rows]
-            self._instructions_cache_at = now
-        except Exception:
-            self._instructions_cache = self._instructions_cache or []
-        return self._instructions_cache  # type: ignore[return-value]
-
-    def invalidate_instructions_cache(self) -> None:
-        """Force next _load_instructions call to re-query the DB."""
-        self._instructions_cache = None
-        self._instructions_cache_at = 0.0
 
     async def _lookup_captured_at(self, capture_id: int) -> str | None:
         """Return the capture's own timestamp, or None if the row is gone."""
@@ -433,10 +398,6 @@ class InferenceQueue:
         """Number of captures currently waiting for inference."""
         return self._queue.qsize()
 
-    def set_chat_fn(self, chat_fn) -> None:
-        """Swap the chat fn after a config change (avoids poking a private attr)."""
-        self._chat_fn = chat_fn
-
     async def _process_one(self, capture_id: int, app_name: str, window_title: str, ocr_text: str,
                            captured_at: str | None = None) -> None:
         """Process a single inference item: call LLM, write to SQLite, embed.
@@ -450,7 +411,7 @@ class InferenceQueue:
             if captured_at is None:
                 captured_at = await self._lookup_captured_at(capture_id)
             started_at = captured_at or utc_now_iso()
-            active_instructions = await self._load_instructions()
+            active_instructions = await load_active_instruction_bodies()
             system_prompt = _build_inference_system_prompt(active_instructions)
             user_prompt = build_inference_prompt(app_name, window_title, ocr_text)
             result = None

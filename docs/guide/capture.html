@@ -176,7 +176,7 @@
         <div class="card">
           <h3>The AI call</h3>
           <ul>
-            <li><code>llm.py</code> calls <code>litellm.acompletion</code> with 3 retries and exponential backoff.</li>
+            <li><code>ChatClient.complete()</code> in <code>llm.py</code> tries up to 3 times with exponential backoff. A request the provider refuses (HTTP 400 or 422) isn't repeated.</li>
             <li>Provider types: openai_compatible, openai, anthropic, azure, ollama, groq, together, cohere.</li>
           </ul>
         </div>

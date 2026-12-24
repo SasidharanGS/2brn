@@ -51,13 +51,13 @@ export default function ScreenshotPasswordStep({ onSaved }: { onSaved: () => voi
           </Notice>
           {noSecretStore && <NoSecretStoreNotice />}
           <Field label="Password" hint={tooShort ? `Use at least ${MIN_LENGTH} characters.` : `At least ${MIN_LENGTH} characters.`}>
-            <Input type="password" aria-label="Password" disabled={noSecretStore} value={password} onChange={e => setPassword(e.target.value)} autoComplete="new-password" />
+            <Input type="password" disabled={noSecretStore} value={password} onChange={e => setPassword(e.target.value)} autoComplete="new-password" />
           </Field>
           <Field
             label="Type it again"
             hint={mismatch ? <span role="alert" style={{ color: 'var(--k-danger)' }}>The passwords don’t match.</span> : undefined}
           >
-            <Input type="password" aria-label="Type it again" disabled={noSecretStore} value={confirm} onChange={e => setConfirm(e.target.value)} autoComplete="new-password" aria-invalid={mismatch} />
+            <Input type="password" disabled={noSecretStore} value={confirm} onChange={e => setConfirm(e.target.value)} autoComplete="new-password" aria-invalid={mismatch} />
           </Field>
           {save.isError && (
             <p className="k-field-hint" style={{ marginTop: 0, color: 'var(--k-danger)' }}>

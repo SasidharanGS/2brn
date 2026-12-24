@@ -318,7 +318,7 @@ describe('Setup wizard', () => {
     await goToAiStep()
     fireEvent.click(screen.getByRole('button', { name: /Advanced/ }))
     await screen.findByText('AI model')
-    const chatUrl = document.getElementById('chat-url') as HTMLInputElement
+    const chatUrl = screen.getByLabelText('Base URL')
     fireEvent.change(chatUrl, { target: { value: 'https://api.groq.com/openai/v1' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(await screen.findByText(/what goes to api\.groq\.com/)).toBeInTheDocument()

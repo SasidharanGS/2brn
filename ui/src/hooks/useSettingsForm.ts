@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { queryKeys } from '../api/queryKeys'
@@ -6,21 +6,20 @@ import { useConnectionInfo } from './useConnectionInfo'
 
 // ── Provider catalogues ──────────────────────────────────────────────────────
 
+// `url` is the example shown in the Base URL field: the address the daemon uses when the
+// field is empty (_DEFAULT_URLS in llm.py), except for the two types that need one.
 export const CHAT_PROVIDER_OPTIONS = [
-  { value: 'openai_compatible', label: 'OpenAI-Compatible (LM Studio, local gateway, etc.)' },
-  { value: 'openai',            label: 'OpenAI' },
-  { value: 'anthropic',         label: 'Anthropic' },
-  { value: 'azure',             label: 'Azure OpenAI' },
-  { value: 'ollama',            label: 'Ollama (local)' },
-  { value: 'groq',              label: 'Groq' },
-  { value: 'together',          label: 'Together AI' },
-  { value: 'cohere',            label: 'Cohere' },
+  { value: 'openai_compatible', label: 'OpenAI-Compatible (LM Studio, local gateway, etc.)', url: 'http://localhost:1234/v1 (LM Studio)' },
+  { value: 'openai',            label: 'OpenAI',         url: 'https://api.openai.com/v1' },
+  { value: 'anthropic',         label: 'Anthropic',      url: 'https://api.anthropic.com/v1' },
+  { value: 'azure',             label: 'Azure OpenAI',   url: 'https://YOUR-RESOURCE.openai.azure.com/openai/v1' },
+  { value: 'ollama',            label: 'Ollama (local)', url: 'http://localhost:11434' },
+  { value: 'groq',              label: 'Groq',           url: 'https://api.groq.com/openai/v1' },
+  { value: 'together',          label: 'Together AI',    url: 'https://api.together.ai/v1' },
+  { value: 'cohere',            label: 'Cohere',         url: 'https://api.cohere.ai/compatibility/v1' },
 ]
 
-export type SettingsFormState = {
-  chatType: string; chatUrl: string; chatModel: string; chatKey: string
-  joplinEnabled: boolean; joplinDbPath: string
-}
+export type ProviderFormState = { chatType: string; chatUrl: string; chatModel: string; chatKey: string }
 
 // Capture tuning fields are kept as strings while editing; parsed on save.
 export type TuningState = { interval: string; cooldown: string; idleTick: string; threshold: string }
@@ -30,15 +29,15 @@ export type EncryptionMode = 'idle' | 'change' | 'disable'
 /** All Settings-screen data, form state, and mutations — presentation-free. */
 export function useSettingsForm() {
   const qc = useQueryClient()
-  const [form, setForm] = useState<SettingsFormState>({
-    chatType: '', chatUrl: '', chatModel: '', chatKey: '',
-    joplinEnabled: false, joplinDbPath: '',
-  })
-  const setField = <K extends keyof SettingsFormState>(key: K, value: SettingsFormState[K]) =>
-    setForm(prev => ({ ...prev, [key]: value }))
-  const [tuning, setTuning] = useState<TuningState>({ interval: '', cooldown: '', idleTick: '', threshold: '' })
+  // Only what the user changed: the rest of each form shows the saved settings, so a
+  // refresh (pausing, say) never touches an unsaved edit. Saving a form clears its edits.
+  const [providerEdits, setProviderEdits] = useState<Partial<ProviderFormState>>({})
+  const setField = <K extends keyof ProviderFormState>(key: K, value: ProviderFormState[K]) =>
+    setProviderEdits(prev => ({ ...prev, [key]: value }))
+  const [tuningEdits, setTuningEdits] = useState<Partial<TuningState>>({})
   const setTuningField = <K extends keyof TuningState>(key: K, value: string) =>
-    setTuning(prev => ({ ...prev, [key]: value }))
+    setTuningEdits(prev => ({ ...prev, [key]: value }))
+  const [joplinPathEdit, setJoplinPath] = useState<string | null>(null)
   // Maintenance actions
   const [includeSparse, setIncludeSparse] = useState(false)
   const [backfillResult, setBackfillResult] = useState('')
@@ -47,7 +46,6 @@ export function useSettingsForm() {
   const [saveMessage, setSaveMessage] = useState('')
   const [daemonOwned, setDaemonOwned] = useState<boolean | null>(null)
   const [restartState, setRestartState] = useState<'idle' | 'restarting'>('idle')
-  const restartIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   // Screenshot encryption form state
   const [encPwd, setEncPwd]         = useState('')
@@ -60,6 +58,21 @@ export function useSettingsForm() {
   const [encMode, setEncMode]       = useState<EncryptionMode>('idle')
 
   const { data: settings }     = useQuery({ queryKey: queryKeys.settings(),   queryFn: api.getSettings })
+  const form: ProviderFormState = {
+    chatType: settings?.chat_provider.type ?? '',
+    chatUrl: settings?.chat_provider.base_url ?? '',
+    chatModel: settings?.chat_provider.model ?? '',
+    chatKey: '',
+    ...providerEdits,
+  }
+  const tuning: TuningState = {
+    interval: String(settings?.capture_interval_seconds ?? ''),
+    cooldown: String(settings?.change_cooldown_seconds ?? ''),
+    idleTick: String(settings?.max_idle_tick_seconds ?? ''),
+    threshold: String(settings?.similarity_threshold ?? ''),
+    ...tuningEdits,
+  }
+  const joplinPath = joplinPathEdit ?? settings?.joplin_db_path ?? ''
   const { data: exclusions = [] } = useQuery({ queryKey: queryKeys.exclusions(), queryFn: api.getExclusions })
   // Apps 2brn has captured: suggested while typing an exclusion, because a name
   // that doesn't match what the OS reports silently excludes nothing.
@@ -80,62 +93,22 @@ export function useSettingsForm() {
     window.electronAPI.isDaemonOwned().then(setDaemonOwned).catch(() => setDaemonOwned(false))
   }, [])
 
-  const mountedRef = useRef(true)
-  useEffect(() => {
-    return () => {
-      mountedRef.current = false
-      if (restartIntervalRef.current) clearInterval(restartIntervalRef.current)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (!settings) return
-    const active = document.activeElement as HTMLElement | null
-    const activeId = active?.id ?? ''
-    setForm(prev => ({
-      chatType:     activeId === 'chat-type'  ? prev.chatType  : settings.chat_provider.type,
-      chatUrl:      activeId === 'chat-url'   ? prev.chatUrl   : settings.chat_provider.base_url,
-      chatModel:    activeId === 'chat-model' ? prev.chatModel : settings.chat_provider.model,
-      chatKey:      prev.chatKey,
-      joplinEnabled: settings.joplin_enabled ?? false,
-      joplinDbPath:  settings.joplin_db_path ?? '',
-    }))
-    setTuning(prev => ({
-      interval:  activeId === 'cap-interval'  ? prev.interval  : String(settings.capture_interval_seconds),
-      cooldown:  activeId === 'cap-cooldown'  ? prev.cooldown  : String(settings.change_cooldown_seconds),
-      idleTick:  activeId === 'cap-idle-tick' ? prev.idleTick  : String(settings.max_idle_tick_seconds),
-      threshold: activeId === 'cap-threshold' ? prev.threshold : String(settings.similarity_threshold),
-    }))
-  }, [settings])
-
   const flash = (msg: string) => { setSaveMessage(msg); setTimeout(() => setSaveMessage(''), 3000) }
 
-  function handleRestartDaemon() {
-    if (restartState === 'restarting') return
+  async function handleRestartDaemon() {
     setRestartState('restarting')
-    window.electronAPI.restartDaemon()
-
+    // Resolves once the old daemon has gone, so whatever answers after this is the new one.
+    const { ok } = await window.electronAPI.restartDaemon().catch(() => ({ ok: false }))
     const deadline = Date.now() + 15_000
-    restartIntervalRef.current = setInterval(async () => {
-      try {
-        await api.getStatus()
-        if (!mountedRef.current) return
-        clearInterval(restartIntervalRef.current!)
-        restartIntervalRef.current = null
-        setRestartState('idle')
-        flash('Daemon restarted successfully')
-        // The bind address (LAN on/off) only changes on restart — refresh it.
-        qc.invalidateQueries({ queryKey: queryKeys.connectionInfo() })
-      } catch {
-        if (!mountedRef.current) return
-        if (Date.now() >= deadline) {
-          clearInterval(restartIntervalRef.current!)
-          restartIntervalRef.current = null
-          setRestartState('idle')
-          flash('Daemon did not come back up')
-        }
-      }
-    }, 2000)
+    let up = false
+    while (ok && !up && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 1000))
+      up = await api.getStatus().then(() => true, () => false)
+    }
+    setRestartState('idle')
+    flash(up ? 'Daemon restarted successfully' : 'Daemon did not come back up')
+    // The bind address (LAN on/off) only changes on restart, so refresh it.
+    if (up) qc.invalidateQueries({ queryKey: queryKeys.connectionInfo() })
   }
 
   const saveProviders = useMutation({
@@ -144,15 +117,26 @@ export function useSettingsForm() {
         type: form.chatType, base_url: form.chatUrl, model: form.chatModel,
         ...(form.chatKey ? { api_key: form.chatKey } : {}),
       },
-      joplin_enabled: form.joplinEnabled,
-      joplin_db_path: form.joplinDbPath.trim(),
     }),
-    onSuccess: () => {
-      setField('chatKey', '')
+    onMutate: () => providerEdits,
+    onSuccess: async (_data, _vars, saved) => {
       flash('Settings saved')
-      qc.invalidateQueries({ queryKey: queryKeys.settings() })
+      await qc.invalidateQueries({ queryKey: queryKeys.settings() })
+      // Anything typed while it was saving stays.
+      setProviderEdits(now => (now === saved ? {} : now))
     },
     onError: () => flash('Failed to save'),
+  })
+
+  const saveJoplin = useMutation({
+    mutationFn: (change: { joplin_enabled: boolean } | { joplin_db_path: string }) => api.updateSettings(change),
+    onMutate: () => joplinPathEdit,
+    onSuccess: async (_data, change, saved) => {
+      flash('Joplin settings saved. Restart the daemon to apply them.')
+      await qc.invalidateQueries({ queryKey: queryKeys.settings() })
+      if ('joplin_db_path' in change) setJoplinPath(now => (now === saved ? null : now))
+    },
+    onError: () => flash('Failed to save the Joplin settings'),
   })
 
   const toggleLan = useMutation({
@@ -187,9 +171,11 @@ export function useSettingsForm() {
         similarity_threshold: threshold,
       })
     },
-    onSuccess: () => {
+    onMutate: () => tuningEdits,
+    onSuccess: async (_data, _vars, saved) => {
       flash('Capture settings saved — restart the daemon to apply')
-      qc.invalidateQueries({ queryKey: queryKeys.settings() })
+      await qc.invalidateQueries({ queryKey: queryKeys.settings() })
+      setTuningEdits(now => (now === saved ? {} : now))
     },
     onError: () => flash('Failed to save capture settings (check the values)'),
   })
@@ -283,7 +269,7 @@ export function useSettingsForm() {
 
   return {
     settings, exclusions,
-    form, setField, tuning, setTuningField,
+    form, setField, tuning, setTuningField, joplinPath, setJoplinPath,
     saveMessage, flash,
     daemonOwned, restartState, handleRestartDaemon,
     includeSparse, setIncludeSparse, backfillResult, resyncResult,
@@ -293,7 +279,7 @@ export function useSettingsForm() {
     encNewPwdConfirm, setEncNewPwdConfirm, encDisablePwd, setEncDisablePwd, encUnlockPwd, setEncUnlockPwd,
     encMode, setEncMode,
     lan, toggleLan,
-    saveProviders, togglePause, saveTuning,
+    saveProviders, togglePause, saveTuning, saveJoplin,
     runBackfill, runResync, addExclusion, removeExclusion,
     enableEncryption, changeEncryption, disableEncryption, unlockEncryption,
     submitEnableEncryption, submitChangeEncryption,

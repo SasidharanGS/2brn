@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { describe, it, expect, beforeEach, afterEach, vi, type Mock } from 'vitest'
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { KitProvider } from '../../ui-kit'
@@ -15,6 +15,8 @@ vi.mock('../../api/client', () => ({
     addExclusion: vi.fn(),
     setScreenshotPassword: vi.fn(),
     updateSettings: vi.fn(),
+    setPaused: vi.fn(),
+    getStatus: vi.fn(),
     getConnectionInfo: vi.fn(),
   },
 }))
@@ -117,6 +119,153 @@ describe('Settings (unified screen)', () => {
     ;(api.getConnectionInfo as Mock).mockResolvedValue({ ...loopbackInfo, lan_configured: true })
     renderSettings('modern')
     expect(await screen.findByText(/Restart the daemon \(below\) to apply/i)).toBeInTheDocument()
+  })
+
+  describe('unsaved edits (#408)', () => {
+    /** The daemon: keeps what is saved, so a refetch returns it. */
+    function savingDaemon() {
+      let saved = { ...baseSettings, joplin_enabled: true }
+      ;(api.getSettings as Mock).mockImplementation(() => Promise.resolve(saved))
+      ;(api.setPaused as Mock).mockImplementation((paused: boolean) => {
+        saved = { ...saved, paused }
+        return Promise.resolve({ ok: true, paused })
+      })
+      ;(api.updateSettings as Mock).mockImplementation((change: Partial<typeof baseSettings>) => {
+        saved = { ...saved, ...change }
+        return Promise.resolve({ ok: true })
+      })
+    }
+    const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
+
+    it('keeps the edits of every form when something else refreshes the settings', async () => {
+      savingDaemon()
+      renderSettings('modern')
+      await screen.findByText('Capture active')
+      type('Model', 'my-model')
+      type('Heartbeat interval', '45')
+      type('Joplin database path', '/notes.sqlite')
+      fireEvent.click(screen.getByRole('switch', { name: 'Capture' }))
+      await screen.findByText('Capture paused')
+      expect(screen.getByLabelText('Model')).toHaveValue('my-model')
+      expect(screen.getByLabelText('Heartbeat interval')).toHaveValue(45)
+      expect(screen.getByLabelText('Joplin database path')).toHaveValue('/notes.sqlite')
+    })
+
+    it('shows the saved values after its own save, and leaves the other forms alone', async () => {
+      savingDaemon()
+      renderSettings('modern')
+      await screen.findByText('Capture active')
+      type('Heartbeat interval', '45.7')
+      type('Model', 'my-model')
+      fireEvent.click(screen.getByRole('button', { name: 'Save capture settings' }))
+      await waitFor(() => expect(screen.getByLabelText('Heartbeat interval')).toHaveValue(45))
+      expect(screen.getByLabelText('Model')).toHaveValue('my-model')
+    })
+
+    it('keeps what is typed while a save is running', async () => {
+      savingDaemon()
+      let finish = (_: unknown) => {}
+      ;(api.updateSettings as Mock).mockReturnValue(new Promise(resolve => { finish = resolve }))
+      renderSettings('modern')
+      await screen.findByText('Capture active')
+      type('Model', 'my-model')
+      fireEvent.click(screen.getByRole('button', { name: 'Save provider settings' }))
+      await waitFor(() => expect(api.updateSettings).toHaveBeenCalled())
+      type('Model', 'my-model-2')
+      finish({ ok: true })
+      await screen.findByRole('button', { name: 'Save provider settings' })
+      expect(screen.getByLabelText('Model')).toHaveValue('my-model-2')
+    })
+
+    it('saves the Joplin switch at once, and the path from its own section', async () => {
+      savingDaemon()
+      renderSettings('modern')
+      const sw = await screen.findByRole('switch', { name: 'Joplin sync' })
+      type('Joplin database path', ' /notes.sqlite ')
+      fireEvent.click(screen.getByRole('button', { name: 'Save database path' }))
+      await waitFor(() => expect(api.updateSettings).toHaveBeenLastCalledWith({ joplin_db_path: '/notes.sqlite' }))
+      await screen.findByRole('button', { name: 'Save database path' })
+      expect(screen.getByLabelText('Joplin database path')).toHaveValue('/notes.sqlite')
+      fireEvent.click(sw)
+      await waitFor(() => expect(sw).toHaveAttribute('aria-checked', 'false'))
+      expect(api.updateSettings).toHaveBeenLastCalledWith({ joplin_enabled: false })
+    })
+
+    it('keeps the Joplin switch enabled while it saves, or it would lose the keyboard focus', async () => {
+      savingDaemon()
+      ;(api.updateSettings as Mock).mockReturnValue(new Promise(() => {}))
+      renderSettings('modern')
+      const sw = await screen.findByRole('switch', { name: 'Joplin sync' })
+      fireEvent.click(sw)
+      await screen.findByRole('button', { name: 'Saving…' })
+      expect(sw).toBeEnabled()
+    })
+  })
+
+  describe('Restart daemon (#408)', () => {
+    afterEach(() => { vi.useRealTimers() })
+
+    async function clickRestart(restartDaemon: () => Promise<{ ok: boolean }>) {
+      window.electronAPI.restartDaemon = restartDaemon
+      ;(api.getStatus as Mock).mockResolvedValue({})
+      renderSettings('modern')
+      const button = await screen.findByRole('button', { name: 'Restart daemon' })
+      await waitFor(() => expect(button).toBeEnabled())
+      vi.useFakeTimers()
+      fireEvent.click(button)
+    }
+
+    it('says it worked only after the old daemon has gone', async () => {
+      let stopped = (_: { ok: boolean }) => {}
+      await clickRestart(() => new Promise(resolve => { stopped = resolve }))
+      await act(() => vi.advanceTimersByTimeAsync(9_000))
+      expect(api.getStatus).not.toHaveBeenCalled()
+      expect(screen.getByRole('button', { name: 'Restarting…' })).toBeDisabled()
+      stopped({ ok: true })
+      await act(() => vi.advanceTimersByTimeAsync(1_000))
+      expect(screen.getByText('Daemon restarted successfully')).toBeInTheDocument()
+    })
+
+    it('does not say it worked when the app could not restart it', async () => {
+      await clickRestart(() => Promise.resolve({ ok: false }))
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(screen.getByText('Daemon did not come back up')).toBeInTheDocument()
+    })
+  })
+
+  it.each([
+    ['openai_compatible', /localhost:1234\/v1/],
+    ['azure', /\.openai\.azure\.com\/openai\/v1$/],
+    ['anthropic', /api\.anthropic\.com\/v1$/],
+  ])('gives an example address for %s', async (type, example) => {
+    renderSettings('modern')
+    fireEvent.change(await screen.findByLabelText('Provider'), { target: { value: type } })
+    expect(screen.getByLabelText<HTMLInputElement>('Base URL').placeholder).toMatch(example)
+  })
+
+  it.each([
+    ['with everything off', {}],
+    ['with Joplin and encryption on', { joplin_enabled: true, screenshot_encryption_enabled: true, screenshot_encryption_locked: true }],
+  ])('gives every control a name, %s', async (_state, change) => {
+    ;(api.getSettings as Mock).mockResolvedValue({ ...baseSettings, ...change })
+    window.electronAPI.getLaunchAtLogin = () => Promise.resolve(false)
+    const { container } = renderSettings('modern')
+    await screen.findByText('Launch 2brn at login')
+    const check = () => {
+      for (const control of container.querySelectorAll('button, input, select, textarea')) {
+        // An example inside the box is not a name.
+        control.removeAttribute('placeholder')
+        expect(control).toHaveAccessibleName()
+      }
+    }
+    check()
+    for (const name of ['Change password', 'Disable encryption']) {
+      const button = screen.queryByRole('button', { name })
+      if (!button) continue
+      fireEvent.click(button)
+      check()
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    }
   })
 
   describe('Excluded Apps (#296)', () => {

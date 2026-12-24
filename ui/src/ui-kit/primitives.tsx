@@ -216,7 +216,7 @@ export function Card({ children, dim, style }: { children: ReactNode; dim?: bool
 
 /** On/off pill switch (instructions, settings, plugins). */
 export function Switch({ on, onToggle, disabled, label }: {
-  on: boolean; onToggle: () => void; disabled?: boolean; label?: string
+  on: boolean; onToggle: () => void; disabled?: boolean; label: string
 }) {
   return (
     <button
@@ -345,12 +345,15 @@ export function Section({ title, children, style }: { title: ReactNode; children
   )
 }
 
-/** Labelled form field: label on top, optional hint below the control. */
+/** Labelled form field: label on top, optional hint below the control. The hint stays
+ *  outside the <label>, or it would become part of the control's name. */
 export function Field({ label, hint, children }: { label: ReactNode; hint?: ReactNode; children: ReactNode }) {
   return (
     <div>
-      <label className="k-field-label">{label}</label>
-      {children}
+      <label style={{ display: 'block' }}>
+        <span className="k-field-label">{label}</span>
+        {children}
+      </label>
       {hint && <div className="k-field-hint">{hint}</div>}
     </div>
   )
@@ -390,7 +393,7 @@ export function Segmented<T extends string>({ value, options, onChange }: {
   return (
     <div className="k-seg">
       {options.map(o => (
-        <button key={o} type="button" className="k-seg-btn" data-active={o === value} onClick={() => onChange(o)}>
+        <button key={o} type="button" className="k-seg-btn" data-active={o === value} aria-pressed={o === value} onClick={() => onChange(o)}>
           {o}
         </button>
       ))}
@@ -422,7 +425,7 @@ export function CategoryChip({ label, cat, active, onClick }: {
   const { skin } = useKit()
   if (skin === 'minimal') {
     return (
-      <button type="button" className="k-catpill" data-active={active} onClick={onClick}>
+      <button type="button" className="k-catpill" data-active={active} aria-pressed={active} onClick={onClick}>
         {label}
         {active && <span aria-hidden="true" style={{ fontSize: 'var(--text-xs)', lineHeight: 1, opacity: 0.85 }}>×</span>}
       </button>
@@ -436,7 +439,7 @@ export function CategoryChip({ label, cat, active, onClick }: {
     : { background: 'var(--bg-surface-2)', color: 'var(--text-muted)', border: '1px solid var(--border)' }
   return (
     <button
-      type="button" onClick={onClick}
+      type="button" onClick={onClick} aria-pressed={active}
       style={{
         display: 'inline-flex', alignItems: 'center', gap: 6, borderRadius: 999,
         padding: '4px 10px', cursor: 'pointer', fontSize: 11, fontWeight: 500,
@@ -502,7 +505,7 @@ export function ChatComposer({ value, onChange, onSubmit, onStop, loading }: {
         onKeyDown={e => {
           if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() }
         }}
-        placeholder="Ask your second brain…" className={minimal ? 'k-askbox-input' : 'k-composer-input'}
+        placeholder="Ask your second brain…" aria-label="Ask your second brain" className={minimal ? 'k-askbox-input' : 'k-composer-input'}
       />
       {loading ? (
         // The keys keep these two apart: as one element, stopping turns it into the submit

@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 from collections.abc import Coroutine
+from datetime import date, datetime
 from typing import Any, Literal
 from uuid import UUID
 
@@ -11,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from brn_daemon import repository
 from brn_daemon.chat import MAX_HISTORY_CHARS
+from brn_daemon.chat_dates import Period, day_period, parse_period
 from brn_daemon.content_generator import load_active_instruction_bodies
 from brn_daemon.context import AppContext, get_context
 
@@ -39,7 +41,8 @@ class ChatTurn(BaseModel):
 
 class ChatRequest(BaseModel):
     question: str
-    date_filter: str | None = None
+    # The calendar's day. Dates named in the question come first (see _choose_period).
+    date_filter: date | None = None
     # multi-select category scope; category_filter (singular) kept for back-compat
     category_filters: list[str] | None = None
     category_filter: str | None = None
@@ -51,16 +54,41 @@ class ChatRequest(BaseModel):
     conversation_id: UUID | None = None
 
 
+async def _choose_period(
+    question: str, calendar_day: date | None, conversation_id: str | None
+) -> tuple[Period | None, bool]:
+    """``(period, named)``: the dates to answer from, and whether a question named them.
+
+    The question's own dates win; then those a question named earlier in the exchange, so
+    "shorter please" stays on the same days; then the calendar's day. None is every date.
+    """
+    period = parse_period(question, datetime.now())
+    if period is not None:
+        return period, True
+    if conversation_id is not None:
+        last = await repository.last_reply_period(conversation_id)
+        if last and last["named"]:
+            return Period(datetime.fromisoformat(last["start"]), datetime.fromisoformat(last["end"])), True
+    return (day_period(calendar_day), False) if calendar_day else (None, False)
+
+
 @router.post("/chat")
 async def chat_endpoint(body: ChatRequest, ctx: AppContext = Depends(get_context)):
     service = ctx.chat_service
     conversation_id = str(body.conversation_id) if body.conversation_id else None
 
+    period, named = await _choose_period(body.question, body.date_filter, conversation_id)
+    period_record = {
+        "start": period.start.isoformat(), "end": period.end.isoformat(), "named": named,
+    } if period else None
+
     async def save_reply(content: str, error: bool) -> None:
         if conversation_id is None:
             return
         try:
-            await repository.add_chat_message(conversation_id, "assistant", content, error=error)
+            await repository.add_chat_message(
+                conversation_id, "assistant", content, error=error, period=period_record,
+            )
         except Exception:
             logger.exception("Could not save the chat reply")
 
@@ -83,13 +111,14 @@ async def chat_endpoint(body: ChatRequest, ctx: AppContext = Depends(get_context
     async def event_stream():
         reply: list[str] = []
         try:
-            async for chunk in service.chat(
+            prepared = await service.prepare(
                 question=body.question,
-                date_filter=body.date_filter,
+                period=period,
                 categories=categories,
                 instructions=instructions,
                 history=history,
-            ):
+            )
+            async for chunk in service.stream(prepared):
                 reply.append(chunk)
                 yield "data: " + json.dumps({"chunk": chunk}) + "\n\n"
         except asyncio.CancelledError:

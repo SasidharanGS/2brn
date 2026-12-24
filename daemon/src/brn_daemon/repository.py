@@ -134,6 +134,19 @@ async def plugin_env_keys() -> list[tuple[str, str]]:
     return [(name, key) for name, env_keys in rows for key in json.loads(env_keys or "[]")]
 
 
+async def capture_ids_for_activities(activity_ids: list[int]) -> dict[int, int]:
+    """``{activity_id: capture_id}`` for the activities that still have a capture."""
+    if not activity_ids:
+        return {}
+    async with get_conn() as conn:
+        cur = await conn.execute(
+            f"SELECT id, capture_id FROM activities WHERE capture_id IS NOT NULL "
+            f"AND id IN ({','.join('?' * len(activity_ids))})",
+            activity_ids,
+        )
+        return {row[0]: row[1] for row in await cur.fetchall()}
+
+
 # ── Chat history (#373) ──────────────────────────────────────────────────────
 
 CHAT_TITLE_CHARS = 80
@@ -149,10 +162,11 @@ def _chat_title(question: str) -> str:
 
 
 async def add_chat_message(
-    conversation_id: str, role: str, content: str, *, error: bool = False
+    conversation_id: str, role: str, content: str, *, error: bool = False, period: dict | None = None
 ) -> None:
     """Append a turn to a conversation, creating the conversation on its first question
-    (titled after it). Bumps ``updated_at`` so the history lists it first."""
+    (titled after it). Bumps ``updated_at`` so the history lists it first. ``period`` is
+    what a reply was answered from (see db._v4_chat_period)."""
     now = datetime.now(UTC).isoformat()
     async with get_conn() as conn:
         await conn.execute(
@@ -161,11 +175,23 @@ async def add_chat_message(
             (conversation_id, _chat_title(content) or "untitled", now, now),
         )
         await conn.execute(
-            "INSERT INTO chat_messages (conversation_id, role, content, error, created_at) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (conversation_id, role, content, int(error), now),
+            "INSERT INTO chat_messages (conversation_id, role, content, error, period, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (conversation_id, role, content, int(error), json.dumps(period) if period else None, now),
         )
         await conn.commit()
+
+
+async def last_reply_period(conversation_id: str) -> dict | None:
+    """The period the conversation's latest reply was answered from, if any."""
+    async with get_conn() as conn:
+        cur = await conn.execute(
+            "SELECT period FROM chat_messages WHERE conversation_id = ? AND role = 'assistant' "
+            "ORDER BY id DESC LIMIT 1",
+            (conversation_id,),
+        )
+        row = await cur.fetchone()
+    return json.loads(row[0]) if row and row[0] else None
 
 
 async def list_chat_conversations(limit: int = 200) -> list[dict]:

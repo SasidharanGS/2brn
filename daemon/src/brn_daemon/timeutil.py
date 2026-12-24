@@ -64,3 +64,9 @@ def local_range_bounds_utc(end_date: str, span_days: int = 1) -> tuple[str, str]
 def local_day_bounds_utc(date_str: str) -> tuple[str, str]:
     """Naive-UTC ``(start, end)`` bounds covering the single local day ``date_str``."""
     return local_range_bounds_utc(date_str, span_days=1)
+
+
+def utc_to_local(ts: str | datetime) -> datetime:
+    """A stored UTC timestamp as the user's local wall-clock time (naive)."""
+    dt = _parse_utc(ts) if isinstance(ts, str) else ts.replace(tzinfo=UTC)
+    return dt.astimezone().replace(tzinfo=None)

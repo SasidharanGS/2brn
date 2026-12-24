@@ -432,5 +432,13 @@ async def _v3_chat_history(conn: aiosqlite.Connection) -> None:
     """)
 
 
-MIGRATIONS = [_v1_baseline, _v2_monitor_name, _v3_chat_history]
+async def _v4_chat_period(conn: aiosqlite.Connection) -> None:
+    """Version 4: the period a chat reply was answered from (#382), as JSON
+    ``{"start", "end", "named"}`` in local time. ``named`` is true when the question, not
+    the calendar, chose it: a follow-up that names no date then keeps it. NULL when every
+    date was searched, on questions, and on older replies."""
+    await conn.execute("ALTER TABLE chat_messages ADD COLUMN period TEXT")
+
+
+MIGRATIONS = [_v1_baseline, _v2_monitor_name, _v3_chat_history, _v4_chat_period]
 SCHEMA_VERSION = len(MIGRATIONS)

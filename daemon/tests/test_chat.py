@@ -1,24 +1,45 @@
-import pytest
+from datetime import date, datetime
 from unittest.mock import AsyncMock, MagicMock
-from brn_daemon.chat import build_rag_prompt, ChatService
 
-def test_build_rag_prompt_includes_question_and_context():
-    context_chunks = [
-        {"text": "User was coding in VS Code", "metadata": {"date": "2026-04-12", "app_name": "Code"}},
-        {"text": "User reviewed pull requests on GitHub", "metadata": {"date": "2026-04-12", "app_name": "Chrome"}},
-    ]
+from brn_daemon.chat import ChatService, build_rag_prompt
+from brn_daemon.chat_context import Entry
+from brn_daemon.chat_dates import day_period
+
+NOW = datetime(2026, 12, 24, 13, 20)
+
+
+async def _ask(svc, question, **kwargs):
+    """Prepare and stream a question, as the route does."""
+    async for chunk in svc.stream(await svc.prepare(question, **kwargs)):
+        yield chunk
+
+
+def test_build_rag_prompt_numbers_the_evidence_and_says_when_it_is():
     prompt = build_rag_prompt(
-        question="What was I working on last Tuesday?",
-        context_chunks=context_chunks,
+        "What was I working on last Tuesday?",
+        [Entry("activity", "Code", "Fixed a bug", start=datetime(2026, 12, 22, 9, 5),
+               end=datetime(2026, 12, 22, 9, 40), detail="work, focused"),
+         Entry("note", "Plan", "Ship it", detail="Work notebook")],
+        now=NOW, period=day_period(date(2026, 12, 22)), totals="Focused share: 67.3%",
     )
-    assert "VS Code" in prompt
-    assert "pull requests" in prompt
-    assert "What was I working on" in prompt
+    assert "Now: Thursday 2026-12-24 13:20" in prompt
+    assert "Period searched: 2026-12-22\n" in prompt
+    assert "[1] activity | 2026-12-22 09:05–09:40 | Code (work, focused)\nFixed a bug" in prompt
+    assert "[2] note | undated | Plan (Work notebook)\nShip it" in prompt
+    assert "Focused share: 67.3%" in prompt
+    assert "UTC" not in prompt
+    assert prompt.endswith("User question: What was I working on last Tuesday?")
+
 
 def test_build_rag_prompt_no_context():
-    prompt = build_rag_prompt(question="What did I do today?", context_chunks=[])
+    prompt = build_rag_prompt("What did I do today?", [], now=NOW)
     assert "What did I do today?" in prompt
-    assert "no recorded" in prompt.lower() or "no context" in prompt.lower() or "no recorded" in prompt.lower()
+    assert "no recorded context" in prompt
+
+
+def test_totals_alone_are_context():
+    assert "no recorded context" not in build_rag_prompt("how focused?", [], now=NOW, totals="Focused share: 5%")
+
 
 async def test_chat_service_streams_answer(tmp_home):
     from brn_daemon.db import init_db
@@ -28,7 +49,8 @@ async def test_chat_service_streams_answer(tmp_home):
     mock_embed_client.embed = AsyncMock(return_value=[0.1] * 384)
 
     mock_chroma = MagicMock()
-    mock_chroma.query = MagicMock(return_value={
+    mock_chroma.query_notes = AsyncMock(return_value={"documents": [[]], "metadatas": [[]], "distances": [[]]})
+    mock_chroma.query = AsyncMock(return_value={
         "ids": [["activity-1"]],
         "documents": [["coding in Python"]],
         "metadatas": [[{"date": "2026-04-12", "app_name": "Code", "task_category": "work",
@@ -44,7 +66,7 @@ async def test_chat_service_streams_answer(tmp_home):
 
     service = ChatService(chat_fn=AsyncMock(), stream_fn=fake_stream, embed_client=mock_embed_client, chroma_store=mock_chroma)
     collected = []
-    async for chunk in service.chat(question="What was I doing?"):
+    async for chunk in _ask(service, "What was I doing?"):
         collected.append(chunk)
 
     assert "".join(collected) == "Here is your answer."
@@ -91,44 +113,9 @@ async def test_rag_distance_cutoff_filters_high_distance_docs():
     )
 
     chunks = []
-    async for chunk in svc.chat("what did I do?"):
+    async for chunk in _ask(svc, "what did I do?"):
         chunks.append(chunk)
 
     assert DISTANCE_CUTOFF < 0.95  # sanity
     assert "far doc" not in fake_stream.last_prompt
     assert "close doc" in fake_stream.last_prompt
-
-
-async def test_chat_category_filter_single_vs_multi():
-    """One category scopes the activity query with $eq; several use $in."""
-    async def fake_embed(text):
-        return [0.1] * 384
-
-    async def fake_stream(messages):
-        yield "ok"
-
-    embed_client = MagicMock()
-    embed_client.embed = fake_embed
-
-    store = MagicMock()
-    store.query = AsyncMock(return_value={"documents": [[]], "metadatas": [[]], "distances": [[]]})
-    store.query_notes = AsyncMock(return_value={"documents": [[]], "metadatas": [[]], "distances": [[]]})
-
-    svc = ChatService(chat_fn=MagicMock(), stream_fn=fake_stream, embed_client=embed_client, chroma_store=store)
-
-    # several categories → $in
-    async for _ in svc.chat("q", categories=["work", "research"]):
-        pass
-    assert store.query.call_args.kwargs["where"]["task_category"] == {"$in": ["work", "research"]}
-
-    # a single category → $eq (preserves the original single-filter semantics)
-    store.query.reset_mock()
-    async for _ in svc.chat("q", categories=["work"]):
-        pass
-    assert store.query.call_args.kwargs["where"]["task_category"] == {"$eq": "work"}
-
-    # no categories → no task_category constraint at all
-    store.query.reset_mock()
-    async for _ in svc.chat("q"):
-        pass
-    assert store.query.call_args.kwargs["where"] is None

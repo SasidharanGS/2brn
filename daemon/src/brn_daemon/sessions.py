@@ -21,7 +21,7 @@ UNCLASSIFIED = "unclassified"
 _CLASSIFIED_SQL = """
     SELECT a.started_at, a.summary, a.task_category, a.productivity_state,
            COALESCE(a.app_name_override, c.app_name) AS app_name,
-           COALESCE(c.monitor_index, 0) AS monitor_index, c.monitor_name
+           COALESCE(c.monitor_index, 0) AS monitor_index, c.monitor_name, a.capture_id
     FROM activities a
     LEFT JOIN captures c ON a.capture_id = c.id
     WHERE a.started_at >= ? AND a.started_at <= ?
@@ -33,7 +33,8 @@ _CLASSIFIED_SQL = """
 _UNCLASSIFIED_SQL = """
     SELECT c.captured_at AS started_at, c.window_title AS summary,
            ? AS task_category, NULL AS productivity_state,
-           c.app_name, COALESCE(c.monitor_index, 0) AS monitor_index, c.monitor_name
+           c.app_name, COALESCE(c.monitor_index, 0) AS monitor_index, c.monitor_name,
+           c.id AS capture_id
     FROM captures c
     LEFT JOIN activities a ON a.capture_id = c.id
     WHERE a.id IS NULL AND c.captured_at >= ? AND c.captured_at <= ?
@@ -83,6 +84,8 @@ class Block:
     # consumers apportion the block's duration to states (insights) without
     # splitting blocks on every state flicker.
     state_shares: dict[str, float] = field(default_factory=dict)
+    # The capture ``summary`` describes (chat shows its screenshot as a source).
+    capture_id: int | None = None
 
     @property
     def duration_seconds(self) -> int:
@@ -98,7 +101,7 @@ def _parse_ts(value: str | datetime) -> datetime:
 def _run_to_block(run: list[dict], end: datetime) -> Block:
     states = Counter(s["productivity_state"] for s in run if s.get("productivity_state"))
     total_stated = sum(states.values())
-    summary = next((s["summary"] for s in reversed(run) if s.get("summary")), None)
+    described = next((s for s in reversed(run) if s.get("summary")), None)
     names = Counter(s["monitor_name"] for s in run if s.get("monitor_name"))
     return Block(
         start=run[0]["_ts"],
@@ -109,8 +112,9 @@ def _run_to_block(run: list[dict], end: datetime) -> Block:
         task_category=run[0].get("task_category"),
         dominant_state=states.most_common(1)[0][0] if states else None,
         sample_count=len(run),
-        summary=summary,
+        summary=described["summary"] if described else None,
         state_shares={s: c / total_stated for s, c in states.items()} if total_stated else {},
+        capture_id=described.get("capture_id") if described else None,
     )
 
 

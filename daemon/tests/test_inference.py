@@ -606,6 +606,33 @@ async def test_catch_up_tries_one_capture_while_the_provider_is_down(running, db
     await _until(done)
 
 
+async def test_the_number_waiting_falls_as_captures_are_classified(tmp_home, db):
+    ids = [await _insert_capture(db, captured_at=_ts(hours=h), ocr_text=READABLE) for h in (1, 2, 3)]
+    await _insert_capture(db, captured_at=_ts(hours=1), ocr_text="short")
+    recent = await _insert_capture(db, captured_at=_ts(minutes=1), ocr_text=READABLE)
+    provider = _Provider()
+    queue = _queue(tmp_home, provider)
+    assert await queue._queue_unclassified(1) == (1, 3)
+    assert queue.unclassified_count == 4
+
+    await queue._process_one(ids[0], "Code", "w", READABLE)
+    assert queue.unclassified_count == 3
+    await queue._process_one(ids[1], "Code", "w", "forbidden " + READABLE)  # rejected: not retried
+    assert queue.unclassified_count == 2
+    provider.down = True
+    await queue._process_one(ids[2], "Code", "w", READABLE)
+    await queue._process_one(recent, "Code", "w", READABLE)
+    assert queue.unclassified_count == 2
+
+
+async def test_new_captures_count_as_waiting_even_when_the_queue_is_full(tmp_home, db, monkeypatch):
+    monkeypatch.setattr("brn_daemon.inference.INFERENCE_QUEUE_MAX", 1)
+    queue = _queue(tmp_home)
+    await queue.enqueue(1, "", "", READABLE)
+    await queue.enqueue(2, "", "", READABLE)
+    assert (queue.queue_depth, queue.unclassified_count) == (1, 2)
+
+
 async def test_a_rejected_capture_is_sent_once_until_the_provider_changes(running, db, caplog):
     await _insert_capture(db, captured_at=_ts(hours=1), ocr_text="forbidden " + READABLE)
     await _insert_capture(db, captured_at=_ts(hours=2), ocr_text=READABLE)

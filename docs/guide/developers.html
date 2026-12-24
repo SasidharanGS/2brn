@@ -142,7 +142,6 @@ pnpm build</code></pre>
         <li><strong>Daemon tests:</strong> run with <code>TZ=UTC</code> (and <code>UV_SYSTEM_CERTS=1</code> behind a corporate proxy). Some tests assume UTC.</li>
         <li><strong>Broken venv after <code>brew upgrade</code>:</strong> if the venv's Python came from Homebrew, an upgrade can leave <code>.venv/bin/python</code> dangling and the daemon silently stops. Recreate it with uv's own Python: <code>uv sync --python 3.12 --managed-python</code>.</li>
         <li><strong>Capture tuning needs a daemon restart.</strong> Provider changes hot-swap; journal and blog schedules reschedule live.</li>
-        <li><strong>Timezones:</strong> <code>/activities?date=</code> and <code>/activities/dates</code> filter by <em>UTC</em> day, while captures, sessions, insights, journal and blog use the <em>local</em> day.</li>
         <li><strong>Stacked PRs:</strong> merging a base PR with <code>--delete-branch</code> auto-closes the PR stacked on it. Merge without deleting, retarget the next PR to <code>main</code>, delete branches at the end.</li>
         <li><strong>pnpm versions:</strong> CI pins pnpm 10. A newer local pnpm works but may rewrite the lockfile, so don't commit lockfile churn.</li>
       </ul>

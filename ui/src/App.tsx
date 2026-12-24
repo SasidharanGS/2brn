@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { Routes, Route, useLocation, useNavigate } from 'react-router-dom'
+import DaemonBanner from './components/shared/DaemonBanner'
 import ErrorBoundary from './components/shared/ErrorBoundary'
 import { DateProvider } from './context/DateContext'
 import { ChatSessionProvider } from './context/ChatContext'
@@ -45,14 +46,19 @@ export default function App() {
       <DateProvider>
         <ChatSessionProvider>
           <Shell calendarApplies={calendarApplies}>
-            <ErrorBoundary>
-              <Routes>
-                {ROUTES.map(({ to, screen }) => {
-                  const Screen = getScreen(screen)
-                  return <Route key={to} path={to} element={<Screen />} />
-                })}
-              </Routes>
-            </ErrorBoundary>
+            <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+              <DaemonBanner />
+              <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+                <ErrorBoundary>
+                  <Routes>
+                    {ROUTES.map(({ to, screen }) => {
+                      const Screen = getScreen(screen)
+                      return <Route key={to} path={to} element={<Screen />} />
+                    })}
+                  </Routes>
+                </ErrorBoundary>
+              </div>
+            </div>
           </Shell>
         </ChatSessionProvider>
       </DateProvider>

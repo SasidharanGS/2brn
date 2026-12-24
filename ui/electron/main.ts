@@ -22,7 +22,6 @@ function log(level: 'info' | 'warn' | 'error', msg: string): void {
   else console.log(prefix, msg)
 }
 let mainWindow: BrowserWindow | null = null
-let healthPollTimer: ReturnType<typeof setInterval> | null = null
 
 function isDev(): boolean {
   return !app.isPackaged
@@ -238,25 +237,6 @@ const daemon = new Daemon({
   logFile: path.join(brnHome(), 'daemon.log'),
 })
 
-function pollDaemonHealth(): void {
-  // The renderer shows daemon status from its own /status poll (react-query); the
-  // only thing the main process needs from health is to refresh the auto-restart
-  // budget so a daemon that's been healthy for a while gets the full number of
-  // attempts if it later crashes (see daemon.ts).
-  // Runs whether or not the window is open: the app keeps capturing in the background.
-  healthPollTimer = setInterval(() => {
-    const req = http.get(
-      { hostname: DAEMON_HOST, port: DAEMON_PORT, path: '/status', timeout: 3000 },
-      (res) => {
-        if (res.statusCode === 200) daemon.healthy()
-        res.resume() // consume response to free the socket
-      }
-    )
-    req.on('error', () => { /* daemon.ts owns restarts; nothing to do here */ })
-    req.end()
-  }, 5000)
-}
-
 function applyContentSecurityPolicy(): void {
   // index.html carries the same policy (see contentPolicy.ts).
   const policy = contentSecurityPolicy(isDev())
@@ -402,9 +382,11 @@ app.whenReady().then(async () => {
   installSupport({ host: DAEMON_HOST, port: DAEMON_PORT, readApiToken })
   installSetup(() => daemon.stop())
   createWindow()
-  installTray({ host: DAEMON_HOST, port: DAEMON_PORT, readApiToken, openWindow: showWindow })
-  pollDaemonHealth()
-  // The window and tray show "offline" until the daemon answers, so they needn't wait
+  installTray({
+    host: DAEMON_HOST, port: DAEMON_PORT, readApiToken, openWindow: showWindow,
+    onAnswer: () => daemon.healthy(),
+  })
+  // The window says it's starting and the tray that it isn't running until the daemon answers, so they needn't wait
   // (replacing a daemon left by an earlier launch can take a few seconds).
   await ensureDaemon()
 
@@ -443,7 +425,6 @@ app.on('before-quit', (event) => {
 })
 
 app.on('quit', () => {
-  if (healthPollTimer) clearInterval(healthPollTimer)
   daemon.kill()
 })
 

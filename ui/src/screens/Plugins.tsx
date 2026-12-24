@@ -24,7 +24,7 @@ export default function Plugins() {
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 'var(--k-space-sm)' }}>
           <div>
             <div style={{ fontSize: 'var(--k-text-title)', color: 'var(--k-fg)', fontWeight: 'var(--k-emphasis-weight)' as CSSProperties['fontWeight'], textTransform: 'var(--k-text-transform)' as CSSProperties['textTransform'] }}>Plugins</div>
-            <div className="k-field-hint" style={{ marginTop: 2 }}>{plugins.length === 0 ? 'No plugins' : `${plugins.length} configured`}</div>
+            {!isLoading && <div className="k-field-hint" style={{ marginTop: 2 }}>{plugins.length === 0 ? 'No plugins' : `${plugins.length} configured`}</div>}
           </div>
           <Button variant="soft" onClick={() => setShowNewPlugin(true)}><Icon name="plus" size={12} />Add</Button>
         </div>

@@ -17,7 +17,7 @@ import { useConnectionInfo } from './useConnectionInfo'
 export function useDevices() {
   const qc = useQueryClient()
 
-  const { data: devices = [], isLoading } = useQuery({
+  const { data: devices } = useQuery({
     queryKey: queryKeys.devices(),
     queryFn: api.listDevices,
   })
@@ -54,7 +54,7 @@ export function useDevices() {
   }
 
   return {
-    devices, isLoading,
+    devices: devices ?? [], isLoading: !devices,
     connInfo, lanUrl, lanStatus: lan, lanReady,
     name, setName, addDevice,
     created, pairingUrl, dismissCreated: () => setCreated(null),

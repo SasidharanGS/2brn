@@ -30,6 +30,17 @@ async def test_status_reports_version_and_whether_the_app_started_it(tmp_home, m
     assert body["managed_by_app"] is True
 
 
+async def test_status_reports_how_many_captures_are_waiting(tmp_home):
+    from brn_daemon.inference import InferenceQueue
+    await init_db()
+    app = main_mod.create_app()
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as client:
+        assert (await client.get("/status")).json()["unclassified_count"] == 0  # still starting
+        queue = app.state.context.inference_queue = InferenceQueue(chat_fn=None, db_path_fn=None)
+        await queue.enqueue(1, "Code", "w", "text")
+        assert (await client.get("/status")).json()["unclassified_count"] == 1
+
+
 async def test_shutdown_stops_the_daemon(tmp_home, monkeypatch):
     calls = []
     monkeypatch.setattr(status, "request_shutdown", lambda: calls.append(True))

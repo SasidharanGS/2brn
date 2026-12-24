@@ -23,7 +23,7 @@ export default function Insights() {
       {isLoading ? (
         <div style={{ fontSize: 'var(--k-text-body)', color: 'var(--k-muted)' }}>Loading…</div>
       ) : isError ? (
-        <EmptyState icon="warn" title="Couldn't load insights">The daemon may be unavailable.</EmptyState>
+        <EmptyState icon="warn" title="Couldn't load insights" />
       ) : !summary || summary.categories.length === 0 ? (
         <EmptyState dashed icon="insights"
           title={`No data for ${summary?.range.span_days === 1 ? selectedDate : `the past ${summary?.range.span_days ?? ''} days`}`} />

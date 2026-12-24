@@ -244,8 +244,8 @@ export default function Settings() {
             <p className="k-field-hint" style={{ marginTop: 0 }}>Daemon was started externally — restart not available.</p>
           ) : (
             <SettingRow label="Restart daemon" hint="Stops and restarts the background process.">
-              <Button variant="primary" onClick={s.handleRestartDaemon} disabled={s.restartState === 'restarting' || s.daemonOwned === null}>
-                {s.restartState === 'restarting' ? 'Restarting…' : 'Restart daemon'}
+              <Button variant="primary" onClick={s.handleRestartDaemon} disabled={s.restarting || s.daemonOwned === null}>
+                {s.restarting ? 'Restarting…' : 'Restart daemon'}
               </Button>
             </SettingRow>
           )}

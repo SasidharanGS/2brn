@@ -232,7 +232,7 @@
       <h2>Self-healing</h2>
       <div class="grid two">
         <div class="card"><h3>Re-embed</h3><p><code>SearchIndex.fill()</code> runs at startup and embeds every activity and shared note that has no vector yet, newest activities first, in batches of 256.</p></div>
-        <div class="card"><h3>Catch up</h3><p><code>catch_up()</code> runs all the time. When the queue is empty it adds up to 20 captures that have text but no activity, newest first. While the provider is failing it tries one every 10 minutes. A capture the provider rejects is not sent again until the provider changes.</p></div>
+        <div class="card"><h3>Catch up</h3><p><code>catch_up()</code> runs all the time. When the queue is empty it adds up to 20 captures that have text but no activity, newest first. While the provider is failing it tries one every 10 minutes. A capture the provider rejects is not sent again until the provider changes. <code>GET /status</code> says how many are waiting (<code>unclassified_count</code>), and the sidebar says “catching up, N left” when it is more than five.</p></div>
       </div>
     </section>
     <nav class="pager" aria-label="Pages"><a class="prev" href="index.html"><span>← Previous</span>How 2brn desktop works</a><a class="next" href="screens.html"><span>Next →</span>The app, screen by screen</a></nav>

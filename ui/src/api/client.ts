@@ -120,7 +120,7 @@ export const api = {
     )
     return get<ActivityRecord[]>(`/activities?${q}`)
   },
-  /** Distinct dates (YYYY-MM-DD) with activity in `month` (YYYY-MM) — calendar dots. */
+  /** Distinct dates (YYYY-MM-DD) with captures in `month` (YYYY-MM) — calendar dots. */
   getActivityDates: (month: string) => get<string[]>(`/activities/dates?month=${month}`),
   getSessions: (date: string) => get<SessionsResponse>(`/sessions?date=${date}`),
   getJournal: (date: string) => get<JournalEntry>(`/journal/${date}`).catch((e: unknown) => {

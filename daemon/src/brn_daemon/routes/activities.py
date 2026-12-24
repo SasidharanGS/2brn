@@ -77,7 +77,8 @@ async def get_activities(
 
 @router.get("/activities/dates", response_model=list[str])
 async def get_activity_dates(month: str = Query(..., description="YYYY-MM")):
-    """Return the distinct dates (YYYY-MM-DD) in `month` that have activity data.
+    """Return the distinct dates (YYYY-MM-DD) in `month` that have captures, whether or
+    not the model has described them yet.
 
     Backs the calendar's days-with-data dots. A single indexed range scan +
     GROUP BY — cheap enough to call on every month change.
@@ -89,14 +90,14 @@ async def get_activity_dates(month: str = Query(..., description="YYYY-MM")):
         raise HTTPException(400, "month must be formatted YYYY-MM")
     days = calendar.monthrange(year, mon)[1]
     # The local month as UTC bounds (indexed range scan). Days are local dates, so
-    # each activity minute is converted in Python: SQLite can't apply the local
+    # each capture minute is converted in Python: SQLite can't apply the local
     # timezone, and a whole-hour shortcut would misplace the boundary in a +5:30
     # zone. One row per distinct minute keeps this small.
     lo, hi = local_range_bounds_utc(f"{month}-{days:02d}", span_days=days)
     async with get_conn() as conn:
         cur = await conn.execute(
-            "SELECT DISTINCT substr(started_at, 1, 16) FROM activities "
-            "WHERE started_at >= ? AND started_at <= ?",
+            "SELECT DISTINCT substr(captured_at, 1, 16) FROM captures "
+            "WHERE captured_at >= ? AND captured_at <= ?",
             (lo, hi),
         )
         rows = await cur.fetchall()

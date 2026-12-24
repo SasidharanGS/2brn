@@ -2,13 +2,15 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { queryKeys } from '../api/queryKeys'
 
-/** Live daemon status (capturing/paused + today's capture count); undefined while offline. */
+/** Live daemon status. `status` is undefined while the daemon doesn't answer (the query
+ *  itself keeps its last answer); `down` is true from the first request that failed. */
 export function useDaemonStatus() {
-  const { data: status } = useQuery({
+  const { data, isError, errorUpdateCount } = useQuery({
     queryKey: queryKeys.status(),
     queryFn: api.getStatus,
-    refetchInterval: 5_000,
+    refetchInterval: q => (q.state.status === 'success' ? 5_000 : 2_000),
     retry: false,
   })
-  return status
+  const status = isError ? undefined : data
+  return { status, down: !status && errorUpdateCount > 0 }
 }

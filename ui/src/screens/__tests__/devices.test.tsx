@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { KitProvider } from '../../ui-kit'
 import type { Skin } from '../../theme/ThemeContext'
@@ -29,6 +29,16 @@ function renderDevices(skin: Skin) {
 
 describe('Devices (unified screen)', () => {
   beforeEach(() => vi.clearAllMocks())
+
+  it('does not claim there are none when the list could not be loaded', async () => {
+    ;(api.listDevices as Mock).mockRejectedValue(new Error('refused'))
+    ;(api.getConnectionInfo as Mock).mockRejectedValue(new Error('refused'))
+    renderDevices('modern')
+    await waitFor(() => expect(api.listDevices).toHaveBeenCalled())
+    await new Promise(r => setTimeout(r, 50))
+    expect(screen.getByText('Loading…')).toBeInTheDocument()
+    expect(screen.queryByText(/No (phones|devices) paired yet/)).not.toBeInTheDocument()
+  })
 
   it.each<Skin>(['modern', 'minimal'])('shows the pair form + LAN-off warning when no LAN (%s)', async skin => {
     ;(api.listDevices as Mock).mockResolvedValue([])

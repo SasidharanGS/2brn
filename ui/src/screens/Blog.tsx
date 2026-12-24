@@ -98,9 +98,7 @@ export default function Blog() {
       )}
 
       {postError ? (
-        <EmptyState icon="warn" title="Couldn't load the blog post">
-          No blog post for {selectedDate} — the daemon may be unavailable.
-        </EmptyState>
+        <EmptyState icon="warn" title="Couldn't load the blog post" />
 
       ) : !post ? (
         <EmptyState dashed icon="blog" title={`No blog post for ${selectedDate}`}>

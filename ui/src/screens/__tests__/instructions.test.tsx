@@ -33,6 +33,15 @@ function renderInstructions(skin: Skin) {
 describe('Instructions (unified screen)', () => {
   beforeEach(() => vi.clearAllMocks())
 
+  it('does not claim there are none when the list could not be loaded', async () => {
+    ;(api.listInstructions as Mock).mockRejectedValue(new Error('refused'))
+    renderInstructions('modern')
+    await waitFor(() => expect(api.listInstructions).toHaveBeenCalled())
+    await new Promise(r => setTimeout(r, 50))
+    expect(screen.getByText('Loading…')).toBeInTheDocument()
+    expect(screen.queryByText(/No instructions yet/)).not.toBeInTheDocument()
+  })
+
   it.each<Skin>(['modern', 'minimal'])('shows the empty state + new-instruction action (%s)', async skin => {
     ;(api.listInstructions as Mock).mockResolvedValue([])
     renderInstructions(skin)

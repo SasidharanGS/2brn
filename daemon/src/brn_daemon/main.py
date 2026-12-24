@@ -200,7 +200,7 @@ async def lifespan(app: FastAPI):
 
     inference_task = asyncio.create_task(inference_queue.run())
     asyncio.create_task(_prepare_search_index(chroma, embed_client, inference_queue))
-    asyncio.create_task(inference_queue.backfill_unclassified())
+    catch_up_task = asyncio.create_task(inference_queue.catch_up())
     if not cfg.paused:
         # Wayland: ask the ScreenCast portal for the screen now (the first time, the user
         # answers a prompt). While paused, it starts on Resume instead.
@@ -228,6 +228,7 @@ async def lifespan(app: FastAPI):
     finally:
         capture_task.cancel()
         inference_task.cancel()
+        catch_up_task.cancel()
         stop_wayland_capture()
         if vault_watcher is not None:
             try:
@@ -243,7 +244,7 @@ async def lifespan(app: FastAPI):
             # "Delete all my data": every service is stopped, so nothing is writing
             # to ~/.2brn while it's removed. The supervisor (Electron or launchd)
             # restarts the daemon, which then starts fresh — the first-run state.
-            await asyncio.gather(capture_task, inference_task, return_exceptions=True)
+            await asyncio.gather(capture_task, inference_task, catch_up_task, return_exceptions=True)
             wipe_brn_home()
 
 

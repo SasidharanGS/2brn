@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 from brn_daemon.db import get_conn
-from brn_daemon.llm import parse_json_object
+from brn_daemon.llm import is_rejection, parse_json_object
 from brn_daemon.ocr import is_text_sparse
 from brn_daemon.timeutil import DB_TS_FMT, utc_iso_to_local_date, utc_now_iso
 
@@ -23,6 +23,12 @@ INFERENCE_QUEUE_MAX = 500
 # (a model on this computer still gets one at a time: llm._Turns).
 # At ~3-5s per call, 5 workers sustain ~1 inference/second without queue build-up.
 INFERENCE_CONCURRENCY = 5
+
+# The catch-up feeds the backlog in batches this small, so a new capture never waits long
+# behind it, and rests this long when there is nothing to do or the provider is failing.
+CATCH_UP_BATCH = 20
+CATCH_UP_REST_SECONDS = 600
+CATCH_UP_GRACE_MINUTES = 15
 
 # Maximum characters of OCR text to include in the inference prompt.
 # Longer screenshots are silently truncated to keep token usage predictable.
@@ -142,6 +148,11 @@ async def clone_activity(conn, *, source_capture_id: int, capture_id: int, start
     return cur.rowcount > 0
 
 
+def _catch_up_cutoff() -> str:
+    """Captures newer than this may still be on their way to the queue."""
+    return (datetime.now(UTC) - timedelta(minutes=CATCH_UP_GRACE_MINUTES)).strftime(DB_TS_FMT)
+
+
 class InferenceQueue:
     def __init__(self, chat_fn, db_path_fn, embedding_service=None, event_bus=None):
         self._queue: asyncio.Queue = asyncio.Queue(maxsize=INFERENCE_QUEUE_MAX)
@@ -153,12 +164,18 @@ class InferenceQueue:
         self._instructions_cache_at: float = 0.0
         self._INSTRUCTIONS_CACHE_TTL = 30.0
         self._failed_captures: set[int] = set()
+        self._pending: set[int] = set()  # queued or being classified
+        self._provider_failing = False
+        self._wake_catch_up = asyncio.Event()
         self._dropped: int = 0
 
     async def enqueue(self, capture_id: int, app_name: str, window_title: str, ocr_text: str,
                       captured_at: str | None = None) -> None:
+        if capture_id in self._pending:
+            return
         try:
             self._queue.put_nowait((capture_id, app_name, window_title, ocr_text, captured_at))
+            self._pending.add(capture_id)
         except asyncio.QueueFull:
             self._dropped += 1
             logger.warning(
@@ -205,69 +222,81 @@ class InferenceQueue:
         except Exception:
             return None
 
-    async def backfill_unclassified(
-        self, *, days: int = 7, grace_minutes: int = 15, include_sparse: bool = False
-    ) -> dict[str, int]:
-        """Re-enqueue captures that have readable OCR text but no activity row.
+    async def catch_up(self) -> None:
+        """Classify captures that have readable text but no activity, until cancelled.
 
-        A capture loses its classification permanently when inference fails
-        (provider outage, unreadable model reply) or the queue overflows — nothing retries at capture
-        time, and sessions surface such captures as *unclassified* blocks.
-        This sweep finds them within the last ``days`` days and runs them
-        through the normal inference queue, oldest first. Runs at startup and
-        via POST /activities/backfill.
+        A capture ends up that way when the provider was down or the queue overflowed.
+        Whenever the queue is empty, the newest of them are queued in a small batch. While
+        the provider is failing, a single one is tried now and then to notice when it is back.
+        """
+        while True:
+            await self._queue.join()
+            queued = 0
+            try:
+                queued, _ = await self._queue_unclassified(1 if self._provider_failing else CATCH_UP_BATCH)
+            except Exception:
+                logger.exception("Catch-up failed; trying again later")
+            await self._queue.join()
+            if not queued or self._provider_failing:
+                self._wake_catch_up.clear()
+                try:
+                    await asyncio.wait_for(self._wake_catch_up.wait(), CATCH_UP_REST_SECONDS)
+                except TimeoutError:
+                    pass
 
-        Captures younger than ``grace_minutes`` are left alone: they may
-        legitimately still be waiting in the queue, and re-enqueueing them
-        would classify them twice. At most the queue's spare capacity is
-        enqueued per call; ``remaining`` in the result says how many matched
-        but didn't fit — re-run the sweep (or restart) to continue.
+    async def retry_rejected(self) -> None:
+        """Give rejected captures another chance: with a changed provider, or when asked."""
+        async with get_conn(self._db_path_fn()) as conn:
+            await conn.execute("UPDATE captures SET classify_failed = 0 WHERE classify_failed = 1")
+            await conn.commit()
+        self._failed_captures.clear()
+        self._provider_failing = False
+        self._wake_catch_up.set()
+
+    async def backfill_unclassified(self, *, include_sparse: bool = False) -> dict[str, int]:
+        """Queue every unclassified capture now, rejected ones included (POST
+        /activities/backfill). ``remaining`` says how many didn't fit in the queue; the
+        catch-up gets to them.
 
         With ``include_sparse`` (opt-in: it spends LLM calls on historical
         data), sparse-text captures that carry app/window metadata are also
         classified — see _backfill_sparse for the per-metadata dedup that
         keeps this to ~1 LLM call per distinct (app, window title).
         """
-        now = datetime.now(UTC)
-        since = (now - timedelta(days=days)).strftime(DB_TS_FMT)
-        until = (now - timedelta(minutes=grace_minutes)).strftime(DB_TS_FMT)
-        spare = max(0, INFERENCE_QUEUE_MAX - self._queue.qsize())
-        # length(trim(...)) >= 20 mirrors is_text_sparse as a coarse SQL
-        # pre-filter; the Python check below stays the authority.
-        candidates_sql = """
-            FROM captures c LEFT JOIN activities a ON a.capture_id = c.id
-            WHERE a.id IS NULL
-              AND length(trim(COALESCE(c.ocr_text, ''))) >= 20
-              AND c.captured_at >= ? AND c.captured_at < ?
-        """
-        async with get_conn(self._db_path_fn()) as conn:
-            cur = await conn.execute(f"SELECT COUNT(*) {candidates_sql}", (since, until))
-            row = await cur.fetchone()
-            total = row[0] if row else 0
-            cur = await conn.execute(
-                f"SELECT c.id, c.app_name, c.window_title, c.ocr_text, c.captured_at "
-                f"{candidates_sql} ORDER BY c.captured_at LIMIT ?",
-                (since, until, spare),
-            )
-            rows = await cur.fetchall()
-
-        queued = 0
-        for capture_id, app_name, window_title, ocr_text, captured_at in rows:
-            if is_text_sparse(ocr_text):
-                continue
-            await self.enqueue(capture_id, app_name or "", window_title or "", ocr_text, captured_at)
-            queued += 1
-        if queued:
-            logger.info(
-                "Backfill: queued %d unclassified captures for inference (%d matched in window)",
-                queued, total,
-            )
+        await self.retry_rejected()
+        queued, total = await self._queue_unclassified(max(0, INFERENCE_QUEUE_MAX - self._queue.qsize()))
         result = {"queued": queued, "remaining": total - queued}
         if include_sparse:
-            result.update(await self._backfill_sparse(since, until))
+            result.update(await self._backfill_sparse(_catch_up_cutoff()))
         return result
 
-    async def _backfill_sparse(self, since: str, until: str) -> dict[str, int]:
+    async def _queue_unclassified(self, limit: int) -> tuple[int, int]:
+        """Queue up to `limit` captures with readable text and no activity, newest first.
+        Returns how many were queued, and how many there are."""
+        queued = total = 0
+        async with get_conn(self._db_path_fn()) as conn:
+            # length(trim(...)) >= 20 mirrors is_text_sparse as a coarse SQL
+            # pre-filter; the Python check below stays the authority.
+            cur = await conn.execute(
+                """SELECT c.id, c.app_name, c.window_title, c.ocr_text, c.captured_at
+                   FROM captures c LEFT JOIN activities a ON a.capture_id = c.id
+                   WHERE a.id IS NULL AND c.classify_failed = 0 AND c.captured_at < ?
+                     AND length(trim(COALESCE(c.ocr_text, ''))) >= 20
+                   ORDER BY c.captured_at DESC""",
+                (_catch_up_cutoff(),),
+            )
+            async for capture_id, app_name, window_title, ocr_text, captured_at in cur:
+                if capture_id in self._pending or is_text_sparse(ocr_text):
+                    continue
+                total += 1
+                if queued < limit:
+                    await self.enqueue(capture_id, app_name or "", window_title or "", ocr_text, captured_at)
+                    queued += 1
+        if queued:
+            logger.info("Catch-up: queued %d of %d unclassified captures", queued, total)
+        return queued, total
+
+    async def _backfill_sparse(self, until: str) -> dict[str, int]:
         """Classify historical sparse-text captures from app/window metadata.
 
         Metadata-only classification depends only on (app_name, window_title),
@@ -291,9 +320,9 @@ class InferenceQueue:
                    WHERE a.id IS NULL
                      AND length(trim(COALESCE(c.ocr_text, ''))) < 20
                      AND (COALESCE(c.app_name, '') != '' OR COALESCE(c.window_title, '') != '')
-                     AND c.captured_at >= ? AND c.captured_at < ?
+                     AND c.captured_at < ?
                    ORDER BY c.captured_at""",
-                (since, until),
+                (until,),
             )
             rows = await cur.fetchall()
 
@@ -424,18 +453,28 @@ class InferenceQueue:
             user_prompt = build_inference_prompt(app_name, window_title, ocr_text)
             result = None
             for _ in range(2):  # small models sometimes miss the format once
-                result = parse_inference_response(await self._chat_fn([
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
-                ]))
+                try:
+                    reply = await self._chat_fn([
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt},
+                    ])
+                except Exception as exc:
+                    self._failed_captures.add(capture_id)
+                    if is_rejection(exc):
+                        logger.warning("Capture #%d: rejected by the provider: %s", capture_id, str(exc)[:200])
+                        await self._mark_failed(capture_id)
+                    else:
+                        logger.warning("Capture #%d: the provider failed: %s", capture_id, str(exc)[:200])
+                        self._provider_failing = True
+                    return
+                self._provider_failing = False
+                result = parse_inference_response(reply)
                 if result is not None:
                     break
             if result is None:
-                # No activity row: the capture stays unclassified. It is not
-                # re-enqueued here — only the backfill (startup, or the Settings
-                # button) retries it, so a reply that keeps failing can't loop.
-                logger.warning("Capture #%d → unreadable model reply, left unclassified", capture_id)
+                logger.warning("Capture #%d: unreadable model reply, left unclassified", capture_id)
                 self._failed_captures.add(capture_id)
+                await self._mark_failed(capture_id)
                 return
             async with get_conn(self._db_path_fn()) as conn:
                 cur = await conn.execute(
@@ -491,6 +530,11 @@ class InferenceQueue:
             logger.exception("Inference failed for capture %d", capture_id)
             self._failed_captures.add(capture_id)
 
+    async def _mark_failed(self, capture_id: int) -> None:
+        async with get_conn(self._db_path_fn()) as conn:
+            await conn.execute("UPDATE captures SET classify_failed = 1 WHERE id = ?", (capture_id,))
+            await conn.commit()
+
     async def _worker(self) -> None:
         """A single concurrent worker: dequeues items and processes them indefinitely."""
         while True:
@@ -498,6 +542,7 @@ class InferenceQueue:
             try:
                 await self._process_one(capture_id, app_name, window_title, ocr_text, captured_at)
             finally:
+                self._pending.discard(capture_id)
                 self._queue.task_done()
 
     async def run(self) -> None:

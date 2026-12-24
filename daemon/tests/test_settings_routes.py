@@ -31,6 +31,7 @@ async def test_client(tmp_home):
     )
     ctx.embed_client = fake_embed_client
     ctx.inference_queue = MagicMock()
+    ctx.inference_queue.retry_rejected = AsyncMock()
     ctx.inference_queue._chat_fn = fake_chat_fn
     ctx.inference_queue._embedding_service = MagicMock()
     ctx.journal_generator = JournalGenerator(chat_fn=fake_chat_fn)
@@ -59,6 +60,8 @@ async def test_put_settings_with_provider_rebuilds_clients(test_client, tmp_home
     mock_chat.assert_called_once()
     # ChatService must have been replaced with a new instance
     assert ctx.chat_service is not original_chat_service
+    # Captures the old provider rejected get another chance
+    ctx.inference_queue.retry_rejected.assert_awaited_once()
     # ...that still searches with the built-in model
     assert ctx.chat_service._embed_client is ctx.embed_client
 

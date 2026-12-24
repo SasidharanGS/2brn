@@ -4,7 +4,7 @@ import re
 
 import aiosqlite
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from brn_daemon.context import AppContext, get_context
 from brn_daemon.db import get_conn
@@ -104,7 +104,6 @@ async def get_activity_dates(month: str = Query(..., description="YYYY-MM")):
 
 
 class BackfillRequest(BaseModel):
-    days: int = Field(default=7, ge=1, le=365)
     # Opt-in: also classify sparse-text captures (videos, images) from their
     # app/window metadata — spends ~1 LLM call per distinct window title.
     include_sparse: bool = False
@@ -115,17 +114,16 @@ async def backfill_activities(
     body: BackfillRequest | None = None,
     ctx: AppContext = Depends(get_context),
 ):
-    """Re-run inference for captures with readable OCR text but no activity.
+    """Classify every capture that has readable text but no activity, now.
 
-    Repairs the permanent classification gaps left by provider outages and
-    inference-queue overflows; such captures otherwise stay 'unclassified'
-    in the timeline forever. Also runs automatically at daemon startup.
+    The daemon catches up by itself; this also retries captures the provider
+    rejected, and can include captures without text.
     """
     queue = ctx.inference_queue
     if queue is None:
         raise HTTPException(503, "Inference queue is not running")
     body = body or BackfillRequest()
-    result = await queue.backfill_unclassified(days=body.days, include_sparse=body.include_sparse)
+    result = await queue.backfill_unclassified(include_sparse=body.include_sparse)
     return {"ok": True, **result}
 
 

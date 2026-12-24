@@ -337,6 +337,7 @@ async def test_init_db_drops_legacy_ended_at_column(tmp_home):
     await init_db()
     async with aiosqlite.connect(get_db_path()) as conn:
         await conn.execute("ALTER TABLE activities ADD COLUMN ended_at DATETIME")
+        await conn.execute("ALTER TABLE captures DROP COLUMN classify_failed")  # undo v6
         await conn.execute("DROP TABLE chat_messages")
         await conn.execute("DROP TABLE chat_conversations")
         await conn.execute("ALTER TABLE captures DROP COLUMN monitor_name")

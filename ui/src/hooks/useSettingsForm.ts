@@ -198,7 +198,7 @@ export function useSettingsForm() {
     mutationFn: () => api.backfillActivities(includeSparse),
     onSuccess: (r) => {
       const parts = [`${r.queued} captures queued for inference`]
-      if (r.remaining > 0) parts.push(`${r.remaining} more matched — run again to continue`)
+      if (r.remaining > 0) parts.push(`${r.remaining} more will follow in the background`)
       if (r.sparse_cloned !== undefined) {
         parts.push(`${r.sparse_cloned} cloned from matching window titles`)
         if (r.sparse_queued) parts.push(`${r.sparse_queued} window titles queued`)

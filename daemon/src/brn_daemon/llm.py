@@ -85,13 +85,19 @@ def runs_locally(provider_type: str, base_url: str) -> bool:
     )
 
 
+def is_rejection(exc: Exception) -> bool:
+    """The provider refused this very request (its content policy, or too long), so the
+    same request will be refused again. Anything else may pass later."""
+    return getattr(exc, "status_code", None) in (400, 422)
+
+
 async def complete(kwargs: dict) -> Any:
     """One LiteLLM call. If the provider refuses to be told not to reason, ask again
     without that, and don't tell it again."""
     try:
         return await litellm.acompletion(**kwargs)
     except Exception as exc:
-        if "extra_body" not in kwargs or getattr(exc, "status_code", None) not in (400, 422):
+        if "extra_body" not in kwargs or not is_rejection(exc):
             raise
         plain = {k: v for k, v in kwargs.items() if k != "extra_body"}
         resp = await litellm.acompletion(**plain)
@@ -131,15 +137,14 @@ async def chat_complete(
             if resp is None or not resp.choices:  # type: ignore[union-attr]
                 raise ValueError("Provider returned empty response (check base_url and model name)")
             return _THINKING.sub("", resp.choices[0].message.content or "")  # type: ignore[union-attr]
-        except Exception:
+        except Exception as exc:
             # Keep broad: litellm surfaces errors as its own exception hierarchy
             # which varies by provider. Narrowing here would miss valid failures.
-            wait = 2 ** attempt
-            logger.exception("Chat attempt %d failed — retrying in %ds", attempt + 1, wait)
-            if attempt < _MAX_RETRIES - 1:
-                await asyncio.sleep(wait)
-            else:
+            if is_rejection(exc) or attempt == _MAX_RETRIES - 1:
                 raise
+            wait = 2 ** attempt
+            logger.warning("Chat attempt %d failed, retrying in %ds: %s", attempt + 1, wait, str(exc)[:200])
+            await asyncio.sleep(wait)
     raise RuntimeError("Unreachable")
 
 

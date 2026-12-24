@@ -18,7 +18,10 @@ void initApiBase()
 
 const queryClient = new QueryClient({
   defaultOptions: {
+    // The daemon is on this computer: being offline is no reason to pause a request.
+    mutations: { networkMode: 'always' },
     queries: {
+      networkMode: 'always',
       staleTime: 30_000,           // data stays fresh 30s — navigating back shows cached data instantly
       retry: 1,                    // retry once on failure, don't hammer a down daemon
       refetchOnWindowFocus: false, // Electron app — window focus isn't meaningful

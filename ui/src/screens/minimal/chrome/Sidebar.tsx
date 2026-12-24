@@ -1,6 +1,7 @@
 import { NavLink } from 'react-router-dom'
 import { ROUTES } from '../../../theme/routes'
 import { useDaemonStatus } from '../../../hooks/useDaemonStatus'
+import CatchingUp from '../../../components/shared/CatchingUp'
 import Icon, { type IconName } from '../Icon'
 
 // Fixed left rail (180px, 1px right rule): 9-item lowercase nav, calendar/debug
@@ -36,7 +37,7 @@ interface Props {
 }
 
 export default function Sidebar({ calendarApplies, calendarOpen, onToggleCalendar, debugOpen, onToggleDebug }: Props) {
-  const status = useDaemonStatus()
+  const { status } = useDaemonStatus()
   const capturing = status?.status === 'capturing'
 
   return (
@@ -78,20 +79,22 @@ export default function Sidebar({ calendarApplies, calendarOpen, onToggleCalenda
         )}
         <RailButton icon="dot" label="debug" active={debugOpen} onClick={onToggleDebug} />
         <div style={{
-          display: 'flex', alignItems: 'center', gap: 8,
           paddingTop: 'var(--space-sm)', marginTop: 'var(--space-xs)',
           borderTop: '1px solid var(--rule)',
         }}>
-          <span style={{
-            width: 6, height: 6, borderRadius: '50%', flex: '0 0 auto',
-            background: capturing ? 'var(--accent)' : 'var(--muted)',
-          }} />
-          <span className="m-cap-label" style={{
-            fontSize: 'var(--text-2xs)', letterSpacing: 'var(--tracking-wide)',
-            color: 'var(--muted)', fontWeight: 300, fontFamily: 'var(--font-mono)',
-          }}>
-            {status ? `${status.status} · ${status.capture_count_today}` : 'offline'}
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{
+              width: 6, height: 6, borderRadius: '50%', flex: '0 0 auto',
+              background: capturing ? 'var(--accent)' : 'var(--muted)',
+            }} />
+            <span className="m-cap-label" style={{
+              fontSize: 'var(--text-2xs)', letterSpacing: 'var(--tracking-wide)',
+              color: 'var(--muted)', fontWeight: 300, fontFamily: 'var(--font-mono)',
+            }}>
+              {status ? `${status.status} · ${status.capture_count_today}` : 'offline'}
+            </span>
+          </div>
+          <CatchingUp waiting={status?.unclassified_count} />
         </div>
       </div>
     </aside>

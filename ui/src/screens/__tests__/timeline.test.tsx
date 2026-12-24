@@ -35,7 +35,7 @@ function renderTimeline(skin: Skin) {
   )
 }
 
-const emptySessions = { capture_count: 0, blocks: [], totals: { observed_seconds: 0, by_category: {} } }
+const emptySessions = { capture_count: 0, waiting_count: 0, blocks: [], totals: { observed_seconds: 0, by_category: {} } }
 
 describe('Timeline (unified screen)', () => {
   beforeEach(() => {
@@ -47,6 +47,28 @@ describe('Timeline (unified screen)', () => {
     ;(api.getActivities as Mock).mockResolvedValue([])
     renderTimeline(skin)
     expect(await screen.findByText(/No activity recorded for/i)).toBeInTheDocument()
+  })
+
+  it.each<Skin>(['modern', 'minimal'])('says how many captures wait for the model (%s)', async skin => {
+    ;(api.getActivities as Mock).mockResolvedValue([])
+    let answer = (_: unknown) => {}
+    ;(api.getSessions as Mock).mockReturnValue(new Promise(resolve => { answer = resolve }))
+    renderTimeline(skin)
+    await waitFor(() => expect(api.getSessions).toHaveBeenCalled())
+    await new Promise(r => setTimeout(r, 50))
+    expect(screen.queryByText(/No activity recorded/i)).not.toBeInTheDocument() // not known yet
+    answer({ ...emptySessions, waiting_count: 2 })
+    expect(await screen.findByText('2 captures from this day are waiting for your AI model')).toBeInTheDocument()
+    expect(screen.queryByText(/No activity recorded/i)).not.toBeInTheDocument()
+  })
+
+  it('does not call a day empty when it could not be loaded', async () => {
+    ;(api.getActivities as Mock).mockRejectedValue(new Error('refused'))
+    renderTimeline('modern')
+    await waitFor(() => expect(api.getActivities).toHaveBeenCalled())
+    await new Promise(r => setTimeout(r, 50))
+    expect(screen.getByText('Loading…')).toBeInTheDocument()
+    expect(screen.queryByText(/No activity recorded|0 activities/)).not.toBeInTheDocument()
   })
 
   it.each<Skin>(['modern', 'minimal'])('renders an activity row + hour rail (%s)', async skin => {

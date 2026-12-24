@@ -305,3 +305,17 @@ describe('Settings (unified screen)', () => {
     })
   })
 })
+
+describe('Settings: restarting the daemon', () => {
+  it('says when it is back', async () => {
+    let restarted = (_: { ok: boolean }) => {}
+    window.electronAPI.restartDaemon = vi.fn(() => new Promise<{ ok: boolean }>(resolve => { restarted = resolve }))
+    ;(api.getStatus as Mock).mockResolvedValue({ status: 'capturing' })
+    renderSettings('modern')
+    fireEvent.click(await screen.findByRole('button', { name: 'Restart daemon' }))
+    expect(await screen.findByRole('button', { name: 'Restarting…' })).toBeDisabled()
+    expect(api.getStatus).not.toHaveBeenCalled() // the old one could still answer
+    restarted({ ok: true })
+    expect(await screen.findByText('Daemon restarted successfully')).toBeInTheDocument()
+  })
+})

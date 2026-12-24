@@ -39,6 +39,7 @@ async def _client_with(started_at: list[str]):
                 "category_overridden_by_user) VALUES (?, ?, 's', '[]', 'work', 0.9, 'focused', 0.9, 0)",
                 (i, ts),
             )
+            await conn.execute("INSERT INTO captures (id, captured_at) VALUES (?, ?)", (i, ts))
         await conn.commit()
     return AsyncClient(transport=ASGITransport(app=main_mod.create_app()), base_url="http://t")
 

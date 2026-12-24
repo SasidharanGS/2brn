@@ -15,7 +15,7 @@ export default function Instructions() {
     handleCreate, startEdit, handleSaveEdit,
   } = useInstructions()
 
-  const subtitle = instructions.length === 0
+  const subtitle = isLoading ? undefined : instructions.length === 0
     ? 'No instructions yet'
     : `${enabledCount} of ${instructions.length} active`
 

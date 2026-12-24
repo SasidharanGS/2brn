@@ -54,9 +54,7 @@ export default function Journal() {
       )}
 
       {entryError ? (
-        <EmptyState icon="warn" title="Couldn't load the journal">
-          No journal for {selectedDate} — the daemon may be unavailable.
-        </EmptyState>
+        <EmptyState icon="warn" title="Couldn't load the journal" />
 
       ) : !entry ? (
         <EmptyState dashed icon="journal" title={`No journal entry for ${selectedDate}`}>

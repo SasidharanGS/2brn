@@ -13,11 +13,12 @@ const EXEC_QK = queryKeys.ruleExecutions
 /** Plugin list + selection state (auto-selects the first plugin on load). */
 export function usePluginsList() {
   const qc = useQueryClient()
-  const { data: plugins = [], isLoading } = useQuery<Plugin[]>({
+  const { data } = useQuery<Plugin[]>({
     queryKey: PLUGINS_QK,
     queryFn: api.listPlugins,
     refetchInterval: 15_000,
   })
+  const plugins = useMemo(() => data ?? [], [data])
 
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [showNewPlugin, setShowNewPlugin] = useState(false)
@@ -37,7 +38,7 @@ export function usePluginsList() {
   const invalidatePlugins = () => qc.invalidateQueries({ queryKey: PLUGINS_QK })
 
   return {
-    plugins, isLoading,
+    plugins, isLoading: !data,
     selectedId, setSelectedId, selected,
     showNewPlugin, setShowNewPlugin,
     invalidatePlugins,

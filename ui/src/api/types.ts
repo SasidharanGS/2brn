@@ -13,6 +13,8 @@ export interface DaemonStatus {
     | 'screencast_pending' | 'screencast_cancelled' | 'screencast_stopped' | 'screencast_unavailable'
     | null
   capture_count_today: number
+  /** Captures the model hasn't described yet. Older daemons don't send it. */
+  unclassified_count?: number
   last_captured_at: string | null
   daemon_version: string
 }
@@ -65,6 +67,8 @@ export interface SessionsResponse {
   capture_count: number
   capture_interval_seconds: number
   gap_split_seconds: number
+  /** Captures of this day the model hasn't described yet. */
+  waiting_count: number
   blocks: SessionBlock[]
   totals: {
     observed_seconds: number

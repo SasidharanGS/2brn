@@ -31,15 +31,19 @@ export function useTimelineFeed() {
     setSearch('')
   }, [selectedDate])
 
-  const { data: activities = [], isLoading: loading } = useQuery({
+  const { data: loadedActivities } = useQuery({
     queryKey: queryKeys.activities(selectedDate),
     queryFn: () => api.getActivities({ date: selectedDate }),
     select: newestFirst,
   })
-  const { data: sessions } = useQuery({
+  const { data: sessions, isLoading: loadingSessions } = useQuery({
     queryKey: queryKeys.sessions(selectedDate),
     queryFn: () => api.getSessions(selectedDate),
   })
+  // While the daemon doesn't answer there is no data, which isn't the same as none. A day
+  // without activities waits for the sessions too: they say if captures are still waiting.
+  const loading = !loadedActivities || (loadedActivities.length === 0 && loadingSessions)
+  const activities = useMemo(() => loadedActivities ?? [], [loadedActivities])
 
   // Apply filters
   const filtered = useMemo(() => {

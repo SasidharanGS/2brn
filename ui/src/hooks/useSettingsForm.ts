@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { queryKeys } from '../api/queryKeys'
 import { useConnectionInfo } from './useConnectionInfo'
+import { useRestartDaemon } from './useRestartDaemon'
 
 // ── Provider catalogues ──────────────────────────────────────────────────────
 
@@ -45,7 +46,6 @@ export function useSettingsForm() {
   const [newApp, setNewApp]       = useState('')
   const [saveMessage, setSaveMessage] = useState('')
   const [daemonOwned, setDaemonOwned] = useState<boolean | null>(null)
-  const [restartState, setRestartState] = useState<'idle' | 'restarting'>('idle')
 
   // Screenshot encryption form state
   const [encPwd, setEncPwd]         = useState('')
@@ -95,21 +95,11 @@ export function useSettingsForm() {
 
   const flash = (msg: string) => { setSaveMessage(msg); setTimeout(() => setSaveMessage(''), 3000) }
 
-  async function handleRestartDaemon() {
-    setRestartState('restarting')
-    // Resolves once the old daemon has gone, so whatever answers after this is the new one.
-    const { ok } = await window.electronAPI.restartDaemon().catch(() => ({ ok: false }))
-    const deadline = Date.now() + 15_000
-    let up = false
-    while (ok && !up && Date.now() < deadline) {
-      await new Promise(resolve => setTimeout(resolve, 1000))
-      up = await api.getStatus().then(() => true, () => false)
-    }
-    setRestartState('idle')
-    flash(up ? 'Daemon restarted successfully' : 'Daemon did not come back up')
-    // The bind address (LAN on/off) only changes on restart, so refresh it.
-    if (up) qc.invalidateQueries({ queryKey: queryKeys.connectionInfo() })
-  }
+  const { restart, restarting } = useRestartDaemon()
+  const handleRestartDaemon = () => restart(undefined, {
+    onSuccess: () => flash('Daemon restarted successfully'),
+    onError: () => flash('Daemon did not come back up'),
+  })
 
   const saveProviders = useMutation({
     mutationFn: () => api.updateSettings({
@@ -192,13 +182,13 @@ export function useSettingsForm() {
       }
       setBackfillResult(parts.join(' · '))
     },
-    onError: () => setBackfillResult('Backfill failed — is the daemon running?'),
+    onError: () => setBackfillResult('Backfill failed'),
   })
 
   const runResync = useMutation({
     mutationFn: () => api.resyncSearch(),
     onSuccess: (r) => setResyncResult(r.message || 'Re-sync started in background'),
-    onError: () => setResyncResult('Re-sync failed — is the daemon running?'),
+    onError: () => setResyncResult('Re-sync failed'),
   })
 
   const addExclusion = useMutation({
@@ -271,7 +261,7 @@ export function useSettingsForm() {
     settings, exclusions,
     form, setField, tuning, setTuningField, joplinPath, setJoplinPath,
     saveMessage, flash,
-    daemonOwned, restartState, handleRestartDaemon,
+    daemonOwned, restarting, handleRestartDaemon,
     includeSparse, setIncludeSparse, backfillResult, resyncResult,
     newApp, setNewApp, appSuggestions, newAppUnseen,
     encPwd, setEncPwd, encPwdConfirm, setEncPwdConfirm,

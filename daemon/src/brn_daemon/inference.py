@@ -160,6 +160,7 @@ class InferenceQueue:
         self._event_bus = event_bus  # plugins.EventBus or None
         self._failed_captures: set[int] = set()
         self._pending: set[int] = set()  # queued or being classified
+        self._waiting: set[int] = set()  # those, plus what the catch-up found in the database
         self._provider_failing = False
         self._wake_catch_up = asyncio.Event()
         self._dropped: int = 0
@@ -168,6 +169,7 @@ class InferenceQueue:
                       captured_at: str | None = None) -> None:
         if capture_id in self._pending:
             return
+        self._waiting.add(capture_id)
         try:
             self._queue.put_nowait((capture_id, app_name, window_title, ocr_text, captured_at))
             self._pending.add(capture_id)
@@ -243,20 +245,25 @@ class InferenceQueue:
         """Queue up to `limit` captures with readable text and no activity, newest first.
         Returns how many were queued, and how many there are."""
         queued = total = 0
+        waiting: set[int] = set()
+        cutoff = _catch_up_cutoff()
         async with get_conn(self._db_path_fn()) as conn:
             cur = await conn.execute(
                 f"""SELECT c.id, c.app_name, c.window_title, c.ocr_text, c.captured_at
-                    {UNCLASSIFIED_SQL} AND c.captured_at < ?
-                    ORDER BY c.captured_at DESC""",
-                (_catch_up_cutoff(),),
+                    {UNCLASSIFIED_SQL}
+                    ORDER BY c.captured_at DESC"""
             )
             async for capture_id, app_name, window_title, ocr_text, captured_at in cur:
-                if capture_id in self._pending or is_text_sparse(ocr_text):
+                if is_text_sparse(ocr_text):
+                    continue
+                waiting.add(capture_id)
+                if capture_id in self._pending or captured_at >= cutoff:
                     continue
                 total += 1
                 if queued < limit:
                     await self.enqueue(capture_id, app_name or "", window_title or "", ocr_text, captured_at)
                     queued += 1
+        self._waiting = waiting | self._pending
         if queued:
             logger.info("Catch-up: queued %d of %d unclassified captures", queued, total)
         return queued, total
@@ -337,6 +344,11 @@ class InferenceQueue:
         return self._dropped
 
     @property
+    def unclassified_count(self) -> int:
+        """Captures waiting to be classified. Kept in memory: GET /status is polled."""
+        return len(self._waiting)
+
+    @property
     def queue_depth(self) -> int:
         """Number of captures currently waiting for inference."""
         return self._queue.qsize()
@@ -395,6 +407,7 @@ class InferenceQueue:
                 await conn.execute("UPDATE activities SET vector_id = id WHERE id = ?", (activity_id,))
                 await conn.commit()
             self._failed_captures.discard(capture_id)
+            self._waiting.discard(capture_id)
 
             if self._search_index and result.summary:
                 try:
@@ -419,6 +432,7 @@ class InferenceQueue:
             self._failed_captures.add(capture_id)
 
     async def _mark_failed(self, capture_id: int) -> None:
+        self._waiting.discard(capture_id)
         async with get_conn(self._db_path_fn()) as conn:
             await conn.execute("UPDATE captures SET classify_failed = 1 WHERE id = ?", (capture_id,))
             await conn.commit()

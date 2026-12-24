@@ -28,6 +28,8 @@ class StatusResponse(BaseModel):
     # | "screencast_unavailable" (see capture.CaptureUnavailable)
     unavailable_reason: str | None
     capture_count_today: int
+    # Captures the model hasn't described yet
+    unclassified_count: int
     last_captured_at: str | None
     daemon_version: str
     managed_by_app: bool
@@ -45,6 +47,7 @@ async def get_status(ctx: AppContext = Depends(get_context)):
         status=status,
         unavailable_reason=ctx.capture_unavailable if status == "unavailable" else None,
         capture_count_today=ctx.capture_count_today,
+        unclassified_count=ctx.inference_queue.unclassified_count if ctx.inference_queue else 0,
         last_captured_at=ctx.last_captured_at,
         daemon_version=DAEMON_VERSION,
         managed_by_app=MANAGED_BY_APP,

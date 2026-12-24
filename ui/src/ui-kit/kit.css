@@ -542,6 +542,13 @@
   text-transform: var(--k-text-transform);
 }
 
+/* The daemon isn't answering: a strip across the top of every screen */
+.k-daemon-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--k-space-md);
+  padding: var(--k-space-sm) var(--k-space-md); font-size: var(--k-text-sm); color: var(--k-fg);
+  border-width: 0 0 1px; border-radius: 0;
+}
+
 /* Modern chat bubble */
 .k-bubble {
   max-width: 78%; border-radius: var(--k-radius); padding: 12px 16px;

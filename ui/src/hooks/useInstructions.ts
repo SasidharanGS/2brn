@@ -7,10 +7,11 @@ import { queryKeys } from '../api/queryKeys'
 /** Instructions list + CRUD mutations + new/edit form state. */
 export function useInstructions() {
   const qc = useQueryClient()
-  const { data: instructions = [], isLoading } = useQuery({
+  const { data } = useQuery({
     queryKey: queryKeys.instructions(),
     queryFn: api.listInstructions,
   })
+  const instructions = data ?? []
 
   const createMut = useMutation({
     mutationFn: ({ title, body }: { title: string; body: string }) =>
@@ -58,7 +59,7 @@ export function useInstructions() {
   const enabledCount = instructions.filter(i => i.enabled).length
 
   return {
-    instructions, isLoading, enabledCount,
+    instructions, isLoading: !data, enabledCount,
     createMut, updateMut, deleteMut,
     showNew, setShowNew,
     newTitle, setNewTitle, newBody, setNewBody,

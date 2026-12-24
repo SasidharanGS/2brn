@@ -10,6 +10,8 @@ interface TrayDeps {
   port: number
   readApiToken: () => string
   openWindow: () => void
+  /** Each time the daemon answers: this is the app's only poll of it. */
+  onAnswer: () => void
 }
 
 const POLL_MS = 5000
@@ -17,6 +19,7 @@ const ONE_HOUR_MS = 60 * 60_000
 
 let tray: Tray | null = null
 let state: CaptureState = null
+let drawn = '' // the state the icon and menu show now
 let resumeTimer: ReturnType<typeof setTimeout> | null = null
 let resumeAt: Date | null = null
 
@@ -64,6 +67,7 @@ function clearResumeTimer(): void {
 
 async function refresh(d: TrayDeps): Promise<void> {
   const body = await call(d, 'GET', '/status')
+  if (body !== null) d.onAnswer()
   let status: string | null = null
   let unavailable: string | null = null
   try {
@@ -104,7 +108,8 @@ async function run(d: TrayDeps, action: TrayAction): Promise<void> {
 }
 
 function render(d: TrayDeps): void {
-  if (!tray) return
+  if (!tray || drawn === JSON.stringify(state)) return
+  drawn = JSON.stringify(state)
   tray.setImage(icon(state))
   tray.setToolTip(trayTooltip(state))
   const template: MenuItemConstructorOptions[] = trayItems(state).map(item =>

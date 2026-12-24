@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 from brn_daemon.config import load_config
 from brn_daemon.db import get_conn
+from brn_daemon.repository import UNCLASSIFIED_SQL
 from brn_daemon.sessions import SessionPolicy, compute_totals, fetch_samples, sessionize
 from brn_daemon.timeutil import local_day_bounds_utc
 
@@ -35,6 +36,9 @@ async def get_sessions(date: str = Query(..., description="Local day, YYYY-MM-DD
 
     async with get_conn() as conn:
         conn.row_factory = aiosqlite.Row
+        [[waiting_count]] = await conn.execute_fetchall(
+            f"SELECT COUNT(*) {UNCLASSIFIED_SQL} AND c.captured_at >= ? AND c.captured_at <= ?", (lo, hi)
+        )
         samples = await fetch_samples(conn, lo, hi)
         # Counted apart from the samples: one capture can have several activities.
         [[capture_count]] = await conn.execute_fetchall(
@@ -53,6 +57,7 @@ async def get_sessions(date: str = Query(..., description="Local day, YYYY-MM-DD
         "capture_count": capture_count,
         "capture_interval_seconds": policy.capture_interval_seconds,
         "gap_split_seconds": policy.gap_split_seconds,
+        "waiting_count": waiting_count,  # captures the model hasn't described yet
         "blocks": [
             {
                 "start": _iso_z(b.start),

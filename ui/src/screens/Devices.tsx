@@ -51,7 +51,7 @@ export default function Devices() {
     revoke, createMut, revokeMut,
   } = useDevices()
 
-  const subtitle = devices.length === 0
+  const subtitle = isLoading ? undefined : devices.length === 0
     ? 'No devices paired yet'
     : `${devices.length} paired ${devices.length === 1 ? 'device' : 'devices'}`
 
@@ -104,7 +104,7 @@ export default function Devices() {
               </div>
               {createMut.isError && (
                 <div style={{ fontSize: 'var(--k-text-meta)', color: 'var(--k-danger)' }}>
-                  Couldn't create a pairing code. Is the daemon running?
+                  Couldn't create a pairing code.
                 </div>
               )}
             </div>

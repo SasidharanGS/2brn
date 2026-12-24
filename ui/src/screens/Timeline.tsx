@@ -219,8 +219,9 @@ export default function Timeline() {
     />
   )
 
+  const waiting = sessions?.waiting_count ?? 0
   const captures = sessions && `${sessions.capture_count} captures`
-  const subtitle = (hasFilters
+  const subtitle = loading ? undefined : (hasFilters
     ? [`${filtered.length} of ${activities.length} activities`, captures]
     : [captures, `${activities.length} activities`]
   ).filter(Boolean).join(' · ')
@@ -242,6 +243,10 @@ export default function Timeline() {
 
       {loading ? (
         <div style={{ fontSize: 'var(--k-text-body)', color: 'var(--k-muted)' }}>Loading…</div>
+      ) : activities.length === 0 && waiting > 0 ? (
+        <EmptyState icon="timeline" title={`${waiting.toLocaleString()} ${waiting === 1 ? 'capture' : 'captures'} from this day ${waiting === 1 ? 'is' : 'are'} waiting for your AI model`}>
+          They'll show up here once it has read them.
+        </EmptyState>
       ) : activities.length === 0 ? (
         <EmptyState icon="timeline" title={`No activity recorded for ${selectedDate}`} />
       ) : filtered.length === 0 ? (

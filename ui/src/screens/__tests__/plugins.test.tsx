@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { KitProvider } from '../../ui-kit'
 import type { Skin } from '../../theme/ThemeContext'
@@ -29,6 +29,15 @@ function renderPlugins(skin: Skin) {
 
 describe('Plugins (unified screen)', () => {
   beforeEach(() => vi.clearAllMocks())
+
+  it('does not claim there are none when the list could not be loaded', async () => {
+    ;(api.listPlugins as Mock).mockRejectedValue(new Error('refused'))
+    renderPlugins('modern')
+    await waitFor(() => expect(api.listPlugins).toHaveBeenCalled())
+    await new Promise(r => setTimeout(r, 50))
+    expect(screen.getByText('Loading…')).toBeInTheDocument()
+    expect(screen.queryByText(/No plugins/)).not.toBeInTheDocument()
+  })
 
   it.each<Skin>(['modern', 'minimal'])('shows the empty state + add action (%s)', async skin => {
     ;(api.listPlugins as Mock).mockResolvedValue([])

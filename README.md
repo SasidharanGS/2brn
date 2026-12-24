@@ -110,7 +110,7 @@ Only needed to develop 2brn. To just use it, [download the app](#download--insta
 - **Node.js 20+** with [pnpm](https://pnpm.io/) installed
 - **An AI model**, local or cloud. One is enough: search has its own, built in. For example:
   - [OpenAI](https://platform.openai.com/) — `base_url: https://api.openai.com/v1`
-  - [Ollama](https://ollama.com/) (local, no API key needed) — `base_url: http://localhost:11434/v1`
+  - [Ollama](https://ollama.com/) (local, no API key needed) — provider **Ollama**, `base_url: http://localhost:11434`
   - [LM Studio](https://lmstudio.ai/) (local) — `base_url: http://localhost:1234/v1`
   - [Groq](https://groq.com/), [Together AI](https://www.together.ai/), [Anthropic](https://anthropic.com/), or any other litellm-supported provider
   - Any OpenAI-compatible proxy or corporate gateway

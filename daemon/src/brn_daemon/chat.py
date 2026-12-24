@@ -30,8 +30,8 @@ question: they cover the whole period, while the entries are only a selection fr
 
 CITATION_RULES = """
 Cite the numbered entries you relied on, right after the statement they support, like [3] or
-[3][7]. Cite only entries that support the statement, never the totals, and don't list the
-citations again at the end."""
+[3][7]: the one to three that support it best, however many do. A statement that comes from
+the totals needs no citation. Don't list the citations again at the end."""
 
 
 def build_rag_prompt(

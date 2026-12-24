@@ -17,6 +17,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass
 from typing import Any
 
+from brn_daemon.llm import parse_json_object
 from brn_daemon.plugins.events import EventNames
 
 logger = logging.getLogger(__name__)
@@ -112,22 +113,6 @@ If the rule cannot be expressed with the available tools or triggers, return:
 """
 
 
-def _extract_json(text: str) -> dict[str, Any]:
-    """Strip code fences if present, then parse JSON."""
-    text = text.strip()
-    if text.startswith("```"):
-        # Drop the opening fence (e.g. ```json) and the closing ```.
-        text = re.sub(r"^```[a-zA-Z]*\n?", "", text)
-        text = re.sub(r"\n?```\s*$", "", text)
-    try:
-        obj = json.loads(text)
-    except json.JSONDecodeError as exc:
-        raise RuleParseError(f"LLM did not return valid JSON: {exc}") from exc
-    if not isinstance(obj, dict):
-        raise RuleParseError("LLM response was not a JSON object")
-    return obj
-
-
 async def parse_rule(
     rule_text: str,
     available_tools: list[dict[str, Any]],
@@ -149,7 +134,10 @@ async def parse_rule(
         {"role": "user", "content": rule_text.strip()},
     ]
     raw = await chat_fn(messages)
-    obj = _extract_json(raw)
+    try:
+        obj = parse_json_object(raw)
+    except ValueError as exc:
+        raise RuleParseError(f"LLM did not return valid JSON: {exc}") from exc
 
     if "error" in obj:
         raise RuleParseError(f"LLM could not compile rule: {obj['error']}")

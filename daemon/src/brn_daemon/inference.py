@@ -1,11 +1,11 @@
 import asyncio
 import json
 import logging
-import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 from brn_daemon.db import get_conn
+from brn_daemon.llm import parse_json_object
 from brn_daemon.ocr import is_text_sparse
 from brn_daemon.timeutil import DB_TS_FMT, utc_iso_to_local_date, utc_now_iso
 
@@ -19,7 +19,8 @@ VALID_STATES = {"productive", "focused", "chilling", "procrastinating", "distrac
 INFERENCE_QUEUE_MAX = 500
 
 # Number of concurrent LLM inference workers. Each worker independently dequeues
-# and calls the gateway, so up to this many requests can be in-flight at once.
+# and calls the provider, so up to this many requests can be in-flight at once
+# (a model on this computer still gets one at a time: llm._Turns).
 # At ~3-5s per call, 5 workers sustain ~1 inference/second without queue build-up.
 INFERENCE_CONCURRENCY = 5
 
@@ -81,19 +82,20 @@ def parse_inference_response(raw: str) -> InferenceResult | None:
     defaults instead would save a blank other/idle activity that heartbeat
     clones then copy onto later captures.
     """
-    # Strip markdown code fences if present
-    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip(), flags=re.MULTILINE).strip()
     try:
-        data = json.loads(cleaned)
-        category = data.get("task_category", "other")
+        data = parse_json_object(raw)
+        category = str(data.get("task_category", "other")).lower()
         if category not in VALID_CATEGORIES:
             category = "other"
-        state = data.get("productivity_state", "idle")
+        state = str(data.get("productivity_state", "idle")).lower()
         if state not in VALID_STATES:
             state = "idle"
+        tags = data.get("tags") or []
+        if isinstance(tags, str):  # "a, b" instead of a list
+            tags = [tag.strip() for tag in tags.split(",")]
         return InferenceResult(
             summary=str(data.get("summary", "")),
-            tags=list(data.get("tags", [])),
+            tags=list(tags),
             task_category=category,
             task_category_confidence=float(data.get("task_category_confidence", 0.0)),
             productivity_state=state,
@@ -420,11 +422,14 @@ class InferenceQueue:
             active_instructions = await self._load_instructions()
             system_prompt = _build_inference_system_prompt(active_instructions)
             user_prompt = build_inference_prompt(app_name, window_title, ocr_text)
-            raw = await self._chat_fn([
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ])
-            result = parse_inference_response(raw)
+            result = None
+            for _ in range(2):  # small models sometimes miss the format once
+                result = parse_inference_response(await self._chat_fn([
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ]))
+                if result is not None:
+                    break
             if result is None:
                 # No activity row: the capture stays unclassified. It is not
                 # re-enqueued here — only the backfill (startup, or the Settings

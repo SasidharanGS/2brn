@@ -23,6 +23,7 @@ def _run(chunks: list[str], entries: int = 40) -> tuple[str, list[int]]:
     ("Coded [37]. Rested [4], coded [37].", "Coded [1]. Rested [2], coded [1].", [37, 4]),
     ("Both [5, 6][7]", "Both [1][2][3]", [5, 6, 7]),
     ("Real and made up [3, 99]", "Real and made up [1]", [3]),
+    ("A lot [1][2, 3][4][5] then [6]", "A lot [1][2][3] then [4]", [1, 2, 3, 6]),
     ("Not ours: [99] [0] [2026] [x] a[", "Not ours: [99] [0] [2026] [x] a[", []),
     ("- [ ] todo [", "- [ ] todo [", []),
 ])

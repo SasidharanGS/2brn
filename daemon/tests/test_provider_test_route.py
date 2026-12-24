@@ -37,7 +37,7 @@ def configured(tmp_home):
 
 def _provider(completion: AsyncMock, key: str | None = "sk-test"):
     """The saved provider's network call and key, faked."""
-    return (patch(f"{ROUTES}.litellm.acompletion", completion),
+    return (patch("brn_daemon.llm.litellm.acompletion", completion),
             patch(f"{ROUTES}.get_chat_api_key", return_value=key))
 
 

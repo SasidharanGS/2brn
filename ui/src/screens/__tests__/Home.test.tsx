@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { KitProvider } from '../../ui-kit'
 import type { Skin } from '../../theme/ThemeContext'
@@ -56,14 +56,12 @@ describe('Home (unified screen)', () => {
     expect(screen.queryByText(/chat-screen:/)).not.toBeInTheDocument()
   })
 
-  it('uses line-SVG icons in minimal and emoji (no svg) in modern', () => {
-    const { container: minimal } = renderHome('minimal')
-    expect(minimal.querySelectorAll('svg').length).toBeGreaterThanOrEqual(4)
-
-    const { container: modern } = renderHome('modern')
-    // Modern tiles use emoji text, not SVG icons.
-    const modernTiles = within(modern).getAllByRole('button').filter(b => /Journal|Timeline|Insights|Settings/.test(b.textContent ?? ''))
-    expect(modernTiles).toHaveLength(4)
-    expect(modern.querySelectorAll('svg')).toHaveLength(0)
+  it('gives every tile both a line icon and an emoji, for the theme to pick from', () => {
+    renderHome('modern')
+    for (const title of ['Journal', 'Timeline', 'Insights', 'Settings']) {
+      const icon = screen.getByText(title).closest('button')?.querySelector('.k-icon')
+      expect(icon).toHaveAttribute('data-emoji')
+      expect(icon?.querySelector('svg')).toBeInTheDocument()
+    }
   })
 })

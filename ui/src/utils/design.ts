@@ -10,3 +10,12 @@ export function catVar(cat: string | null | undefined): string {
 export function stateVar(state: string | null | undefined): string {
   return `var(--k-state-${state && STATE_TOKENS.has(state) ? state : 'idle'})`
 }
+
+/** How focused a state is, 0 to 4: which of an hour's states wins its tick on the timeline. */
+const STATE_INK: Record<string, number> = {
+  focused: 4, productive: 3, 'in-meeting': 2, chilling: 1, distracted: 1, procrastinating: 1, idle: 0,
+}
+
+export function stateInk(state: string | null | undefined): number {
+  return STATE_INK[state ?? ''] ?? 0
+}

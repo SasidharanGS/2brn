@@ -6,10 +6,11 @@ import { DateProvider } from './context/DateContext'
 import { ChatSessionProvider } from './context/ChatContext'
 import { useTheme } from './theme/ThemeContext'
 import { KitProvider } from './ui-kit'
-import { getScreen, getShell } from './theme/registry'
+import { SCREENS } from './theme/registry'
 import { ROUTES } from './theme/routes'
 import { useFirstRun } from './hooks/useFirstRun'
 import Setup from './screens/Setup'
+import Shell from './screens/Shell'
 
 export default function App() {
   const location = useLocation()
@@ -39,27 +40,29 @@ export default function App() {
 
   const calendarApplies =
     ROUTES.find(r => r.to === location.pathname || (r.end && location.pathname === '/'))?.hasCalendar ?? false
-  const Shell = getShell(skin)
 
   return (
     <KitProvider skin={skin}>
       <DateProvider>
         <ChatSessionProvider>
-          <Shell calendarApplies={calendarApplies}>
-            <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-              <DaemonBanner />
-              <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-                <ErrorBoundary>
-                  <Routes>
-                    {ROUTES.map(({ to, screen }) => {
-                      const Screen = getScreen(screen)
-                      return <Route key={to} path={to} element={<Screen />} />
-                    })}
-                  </Routes>
-                </ErrorBoundary>
+          {/* A screen that crashes keeps the sidebar; this outer one is for the sidebar and panels */}
+          <ErrorBoundary>
+            <Shell calendarApplies={calendarApplies}>
+              <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+                <DaemonBanner />
+                <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+                  <ErrorBoundary>
+                    <Routes>
+                      {ROUTES.map(({ to, screen }) => {
+                        const Screen = SCREENS[screen]
+                        return <Route key={to} path={to} element={<Screen />} />
+                      })}
+                    </Routes>
+                  </ErrorBoundary>
+                </div>
               </div>
-            </div>
-          </Shell>
+            </Shell>
+          </ErrorBoundary>
         </ChatSessionProvider>
       </DateProvider>
     </KitProvider>

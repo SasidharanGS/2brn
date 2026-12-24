@@ -40,7 +40,7 @@ export type IconName = keyof typeof BRN_ICON_PATHS
 
 interface IconProps {
   name: IconName
-  size?: number
+  size?: number | string
   strokeWidth?: number
   style?: CSSProperties
 }
@@ -50,15 +50,15 @@ export default function Icon({ name, size = 16, strokeWidth = 1.5, style }: Icon
     <svg
       width={size} height={size} viewBox="0 0 24 24" fill="none"
       stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round"
-      style={{ flex: '0 0 auto', display: 'block', ...style }}
+      className="k-svg" style={style}
       dangerouslySetInnerHTML={{ __html: BRN_ICON_PATHS[name] }}
     />
   )
 }
 
-/** Emoji the modern skin shows in place of the SVG icon (nav tiles / home). */
+/** The emoji for an icon, in themes that show emoji for navigation and empty screens. */
 export const ICON_EMOJI: Partial<Record<IconName, string>> = {
-  home: '🏠', chat: '💬', journal: '📔', blog: '✍', timeline: '⏱',
-  insights: '◎', instructions: '📋', plugins: '🔌', devices: '📱', settings: '⚙',
-  warn: '⚠️',
+  home: '🏠', chat: '💬', journal: '📔', blog: '✍', timeline: '🕐',
+  insights: '💡', instructions: '📋', plugins: '🔌', devices: '📱', settings: '⚙️',
+  warn: '⚠️', calendar: '◈', dot: '⬡', sun: '☀️', monitor: '💻', moon: '🌙',
 }

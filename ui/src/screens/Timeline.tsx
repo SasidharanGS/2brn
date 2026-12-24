@@ -1,11 +1,10 @@
 import { memo, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { catVar, stateVar } from '../utils/design'
+import { catVar, stateInk, stateVar } from '../utils/design'
 import { fmtDur } from '../utils/time'
 import { activityTitle, fmtHour } from '../utils/timeline'
 import type { ActivityRecord, SessionsResponse } from '../api/types'
 import { useTimelineFeed, ALL_CATEGORIES, ALL_STATES } from '../hooks/useTimelineFeed'
 import { useHourScroll } from '../hooks/useHourScroll'
-import { stateInk } from './minimal/minimalDesign'
 import { PageHeader, Button, SectionLabel, EmptyState, Icon } from '../ui-kit'
 
 // Unified Timeline: one tree and one behaviour for both skins. A skin changes

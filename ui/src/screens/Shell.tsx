@@ -1,0 +1,80 @@
+import { useState, type CSSProperties, type ReactNode } from 'react'
+import { NavLink } from 'react-router-dom'
+import CalendarPanel from '../components/shared/CalendarPanel'
+import DaemonStatus from '../components/shared/DaemonStatus'
+import DebugPanel from '../components/shared/DebugPanel'
+import { useTopBarStats } from '../hooks/useTopBarStats'
+import { ROUTES } from '../theme/routes'
+import { useTheme, type ThemeMode } from '../theme/ThemeContext'
+import { TileIcon, type IconName } from '../ui-kit'
+import { catVar, stateVar } from '../utils/design'
+import { fmtDur } from '../utils/time'
+
+const MODES: { mode: ThemeMode; icon: IconName; label: string }[] = [
+  { mode: 'light',  icon: 'sun',     label: 'light mode'  },
+  { mode: 'system', icon: 'monitor', label: 'system mode' },
+  { mode: 'dark',   icon: 'moon',    label: 'dark mode'   },
+]
+
+const tint = (c: string) => ({ '--c': c }) as CSSProperties
+
+function StatusStrip() {
+  const { mode, setMode } = useTheme()
+  const { topState, topCategory, observed, focusPct } = useTopBarStats()
+  return (
+    <header className="k-strip">
+      <div className="k-stat">now <b className="k-tag k-stat-now" style={tint(stateVar(topState))}>{topState ?? '—'}</b></div>
+      <div className="k-stat k-stat--extra">top <b className="k-tag" style={tint(catVar(topCategory))}>{topCategory ?? '—'}</b></div>
+      <div className="k-stat k-stat--extra">screen <b>{observed > 0 ? fmtDur(observed) : '—'}</b></div>
+      <div className="k-stat k-stat--extra">focused <b data-tone={focusPct > 50 ? 'ok' : focusPct > 25 ? 'warn' : undefined}>{focusPct}%</b></div>
+      <div className="k-modes" role="group" aria-label="light or dark">
+        {MODES.map(m => (
+          <button key={m.mode} type="button" title={m.label} aria-label={m.label} aria-pressed={mode === m.mode} onClick={() => setMode(m.mode)}>
+            <TileIcon name={m.icon} />
+          </button>
+        ))}
+      </div>
+    </header>
+  )
+}
+
+function PanelButton({ icon, label, open, onClick }: { icon: IconName; label: string; open: boolean; onClick: () => void }) {
+  return (
+    <button type="button" className="k-panel-btn" aria-label={label} aria-pressed={open} onClick={onClick}>
+      <TileIcon name={icon} /><span className="k-nav-label" aria-hidden="true">{label}</span>
+    </button>
+  )
+}
+
+/** The window around every screen: title bar, sidebar, status strip, calendar and debug panels. */
+export default function Shell({ calendarApplies, children }: { calendarApplies: boolean; children: ReactNode }) {
+  const [calendarOpen, setCalendarOpen] = useState(true)
+  const [debugOpen, setDebugOpen] = useState(false)
+  return (
+    <div className="k-shell">
+      <div className="k-titlebar">2<span>brn</span></div>
+      <div className="k-shell-body">
+        <aside className="k-sidebar">
+          <nav>
+            {ROUTES.map(({ to, screen, end }) => (
+              <NavLink key={to} to={to} end={end} className="k-nav" aria-label={screen}>
+                <TileIcon name={screen} /><span className="k-nav-label" aria-hidden="true">{screen}</span>
+              </NavLink>
+            ))}
+          </nav>
+          {calendarApplies && <PanelButton icon="calendar" label="calendar" open={calendarOpen} onClick={() => setCalendarOpen(o => !o)} />}
+          <PanelButton icon="dot" label="debug" open={debugOpen} onClick={() => setDebugOpen(o => !o)} />
+          <DaemonStatus />
+        </aside>
+        <div className="k-shell-main">
+          <StatusStrip />
+          <div className="k-shell-body">
+            <main>{children}</main>
+            {calendarApplies && calendarOpen && <CalendarPanel onClose={() => setCalendarOpen(false)} />}
+            {debugOpen && <DebugPanel onClose={() => setDebugOpen(false)} />}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

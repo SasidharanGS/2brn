@@ -63,9 +63,6 @@
   --radius-pill: 3px;
   --pill-bg: var(--rule);
 
-  /* ── App chrome layout ── */
-  --sidebar-w: clamp(168px, 13vw, 208px);
-  --topbar-h: 40px;
   --panel-w: clamp(264px, 22vw, 320px);
   --content-pad: clamp(0.81rem, 1.836vw, 1.89rem);
 }
@@ -108,53 +105,46 @@
 :root[data-skin='minimal'] ::-webkit-scrollbar-thumb { background: var(--rule); border-radius: 0; }
 :root[data-skin='minimal'] ::-webkit-scrollbar-track { background: transparent; }
 
-/* ── Chrome hover states (links/buttons go --muted → --fg over 0.2s) ── */
-:root[data-skin='minimal'] .m-nav-link {
-  color: var(--muted);
-  font-weight: 300;
-  transition: color 0.2s ease;
-}
-:root[data-skin='minimal'] .m-nav-link:hover { color: var(--fg); }
-:root[data-skin='minimal'] .m-nav-link.active { color: var(--fg); font-weight: 400; }
+:root[data-skin='minimal'] .k-titlebar { padding: 0 var(--space-md); background: var(--k-bg); font-family: var(--k-font); font-size: var(--text-md); font-weight: 400; letter-spacing: var(--tracking-name); }
+html.macos[data-skin='minimal'] .k-titlebar { padding-left: 88px; }
 
-/* Sidebar nav active = accent text + a 2px×15px accent bar on the left edge
-   (animates height 0→15px). Scoped to .m-sidebar so the Plugins list — which
-   reuses .m-nav-link — keeps its neutral --fg selected state. */
-:root[data-skin='minimal'] .m-sidebar .m-nav-link { position: relative; }
-:root[data-skin='minimal'] .m-sidebar .m-nav-link.active { color: var(--accent); }
-:root[data-skin='minimal'] .m-sidebar .m-nav-link::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 2px;
-  height: 0;
-  background: var(--accent);
-  transition: height 0.2s ease;
+/* Sidebar: airy text links. The open screen is in the accent colour, with a small bar on the left. */
+:root[data-skin='minimal'] .k-sidebar { width: clamp(168px, 13vw, 208px); padding: var(--space-md) var(--space-md) var(--space-sm); }
+:root[data-skin='minimal'] .k-sidebar nav { gap: 5px; padding: 0; }
+:root[data-skin='minimal'] .k-nav {
+  position: relative; gap: var(--space-sm); padding: 7px 0 7px 12px; border-radius: 0; background: none;
+  font-size: var(--text-sm); font-weight: 300; letter-spacing: var(--tracking-wide); text-transform: lowercase; transition: color 0.2s ease;
 }
-:root[data-skin='minimal'] .m-sidebar .m-nav-link.active::before { height: 15px; }
-
-:root[data-skin='minimal'] .m-rail-btn {
-  color: var(--muted);
-  border: 1px solid var(--rule);
-  transition: color 0.2s ease, border-color 0.2s ease;
+:root[data-skin='minimal'] .k-nav:hover { color: var(--k-fg); }
+:root[data-skin='minimal'] .k-nav.active { color: var(--k-accent); font-weight: 400; }
+:root[data-skin='minimal'] .k-nav::before {
+  content: ''; position: absolute; left: 0; top: 50%; transform: translateY(-50%);
+  width: 2px; height: 0; background: var(--k-accent); transition: height 0.2s ease;
 }
-:root[data-skin='minimal'] .m-rail-btn:hover { color: var(--fg); border-color: var(--muted); }
-:root[data-skin='minimal'] .m-rail-btn.active { color: var(--fg); border-color: var(--muted); }
-
-/* ── Electron window dragging: the full-width title bar (as in modern) and the
-     status strip act as grab regions ── */
-:root[data-skin='minimal'] .m-titlebar { -webkit-app-region: drag; }
-:root[data-skin='minimal'] .m-topbar { -webkit-app-region: drag; }
-:root[data-skin='minimal'] .m-topbar button { -webkit-app-region: no-drag; }
-
-/* macOS: keep the title bar's left 80px clear for the traffic-light buttons */
-html.macos[data-skin='minimal'] .m-titlebar { padding-left: 88px !important; }
-html.macos[data-skin='minimal'] .m-titlebar::before {
-  content: ''; position: absolute; top: 0; left: 0; width: 80px; height: 100%;
-  -webkit-app-region: no-drag;
+:root[data-skin='minimal'] .k-nav.active::before { height: 15px; }
+:root[data-skin='minimal'] .k-nav .k-icon { width: auto; font-size: 15px; opacity: 1; }
+:root[data-skin='minimal'] .k-nav.active .k-icon svg { stroke-width: 1.7; }
+:root[data-skin='minimal'] .k-panel-btn {
+  gap: 7px; margin: var(--space-xs) 0 0; padding: 7px 0; background: none; color: var(--k-muted); border-radius: 0;
+  font-family: var(--k-font); font-size: var(--text-2xs); font-weight: 300; letter-spacing: var(--tracking-wide); transition: color 0.2s ease, border-color 0.2s ease;
 }
+:root[data-skin='minimal'] .k-panel-btn .k-icon { font-size: 13px; }
+:root[data-skin='minimal'] .k-panel-btn:hover, :root[data-skin='minimal'] .k-panel-btn[aria-pressed='true'] { color: var(--k-fg); border-color: var(--k-muted); }
+/* Capturing is a live cue, so its dot is the accent; paused stays grey; anything else is all accent */
+:root[data-skin='minimal'] .k-daemon { margin-top: calc(2 * var(--space-xs)); padding: var(--space-sm) 0 0; }
+:root[data-skin='minimal'] .k-daemon-status { gap: 8px; font-size: var(--text-2xs); font-weight: 300; letter-spacing: var(--tracking-wide); }
+:root[data-skin='minimal'] .k-daemon[data-status='capturing'] .k-daemon-status { color: var(--k-muted); }
+:root[data-skin='minimal'] .k-daemon[data-status='capturing'] .k-daemon-status::before { background: var(--k-accent); }
+
+/* Status strip: plain text, with a live dot before the current state */
+:root[data-skin='minimal'] .k-strip { height: 40px; gap: var(--space-md); padding: 0 var(--content-pad); font-size: var(--text-2xs); font-weight: 300; letter-spacing: var(--tracking-wide); }
+:root[data-skin='minimal'] .k-stat { gap: 8px; }
+:root[data-skin='minimal'] .k-stat + .k-stat::before { height: 14px; margin-right: calc(var(--space-md) - 8px); }
+:root[data-skin='minimal'] .k-stat b { gap: 8px; padding: 0; background: none; color: var(--k-fg); font-family: var(--k-font); font-size: inherit; font-weight: 400; letter-spacing: var(--tracking-snug); }
+:root[data-skin='minimal'] .k-stat-now::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--k-accent); }
+:root[data-skin='minimal'] .k-modes { gap: 0; background: none; border-radius: 0; }
+:root[data-skin='minimal'] .k-modes button { padding: 5px 9px; border-radius: 0; color: var(--k-muted); font-size: 15px; }
+:root[data-skin='minimal'] .k-modes button[aria-pressed='true'] { background: var(--k-accent); color: var(--k-on-accent); }
 
 /* inline button that fills --fg on hover (chat composer send) */
 :root[data-skin='minimal'] .m-fill-btn {
@@ -256,24 +246,4 @@ html.macos[data-skin='minimal'] .m-titlebar::before {
   margin: 0 0 var(--space-sm);
 }
 
-/* ── Responsive: panel hiding, icon rail ─────────────────────────────────────
-   Desktop-first. Navigation stays usable at every width (icon rail, not hidden).
-   Inline padding/gap on the sidebar + nav items needs !important to override. */
-
-/* ≤640: sidebar collapses to a 60px icon rail — labels, wordmark accent, and the
-   capturing label hide; nav + rail icons center. */
-@media (max-width: 640px) {
-  :root[data-skin='minimal'] { --sidebar-w: 60px; }
-  :root[data-skin='minimal'] .m-sidebar { align-items: center; padding-left: 6px !important; padding-right: 6px !important; }
-  :root[data-skin='minimal'] .m-navlabel,
-  :root[data-skin='minimal'] .m-rail-label,
-  :root[data-skin='minimal'] .m-cap-label { display: none !important; }
-  :root[data-skin='minimal'] .m-sidebar .m-nav-link { justify-content: center; padding-left: 0 !important; gap: 0 !important; }
-  :root[data-skin='minimal'] .m-rail-btn { justify-content: center; gap: 0 !important; }
-}
-
-/* ≤560: hide the secondary status items (top, focused); tighten content padding. */
-@media (max-width: 560px) {
-  :root[data-skin='minimal'] { --content-pad: var(--space-sm); }
-  :root[data-skin='minimal'] .m-status-extra { display: none !important; }
-}
+@media (max-width: 560px) { :root[data-skin='minimal'] { --content-pad: var(--space-sm); } }

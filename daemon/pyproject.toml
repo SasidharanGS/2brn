@@ -3,22 +3,22 @@ name = "brn-daemon"
 version = "0.2.0"
 requires-python = ">=3.12"
 dependencies = [
-    "fastapi>=0.141.1",
+    "fastapi>=0.168.4",
     "uvicorn[standard]>=0.30",
     "aiosqlite>=0.20",
     "mss>=10.2.0",
     "imagehash>=4.3",
     "Pillow>=10.0",
     "openai>=2.31.0",
-    "httpx>=0.27",
+    "httpx>=0.29.0",
     "keyring>=25.0",
     "cryptography>=42.0",
     "APScheduler>=3.10",
-    "numpy>=2.5.2",
-    "python-dotenv>=1.2.3",
+    "numpy>=2.5.5",
+    "python-dotenv>=1.2.4",
     "pyobjc-framework-Cocoa>=10.0; sys_platform == 'darwin'",
     "pyobjc-framework-Quartz>=10.0; sys_platform == 'darwin'",
-    "rapidocr>=3.10.0",
+    "rapidocr>=3.10.1",
     # 1.32 floor: on Apple Silicon, 1.24.x leaks memory in its KleidiAI conv
     # kernel for every new input shape, which OCR hits on nearly every frame (#347).
     "onnxruntime>=1.32.0",
@@ -29,13 +29,13 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-    "pytest>=9.1.1",
-    "pytest-asyncio>=1.4.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
     "pytest-timeout>=2.3",
     "pytest-cov>=4",
-    "ruff>=0.16.4",
-    "pyright>=1.1.411",
-    "pre-commit>=4.6.2",
+    "ruff>=0.17.8",
+    "pyright>=1.1.414",
+    "pre-commit>=4.7.0",
 ]
 
 [build-system]

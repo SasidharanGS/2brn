@@ -16,9 +16,8 @@ Two attributes on `<html>` drive everything (set by `theme/ThemeContext.tsx`):
 
 **Every screen is a single component that renders correctly in both skins.**
 The look is supplied by a CSS **token contract** (`--k-*`), not by forking the
-screen per skin. Only the app *chrome* (sidebar, top bar, panels) differs
-structurally between skins, so each skin owns its own `Shell` around the routed
-content.
+screen per skin. The app *chrome* (title bar, sidebar, status strip, panels) is one
+`Shell` too.
 
 ```
 ui/src/
@@ -34,14 +33,12 @@ ui/src/
 │   ├── *.tsx               ← the 10 UNIFIED screens (Home, Chat, Journal, Blog,
 │   │                          Timeline, Insights, Instructions, Plugins, Devices,
 │   │                          Settings) — one component each, built on the ui-kit
-│   ├── modern/Shell.tsx    ← modern chrome (sidebar/top bar)
-│   └── minimal/            ← minimal chrome only: Shell, chrome/ (Sidebar, TopBar,
-│                              CalendarPanel, DebugPanel), Icon, minimalDesign.ts
+│   └── Shell.tsx           ← the window around them (styled by ui-kit/shell.css)
 ├── components/shared/      ← genuinely shared bits (ErrorBoundary, MarkdownRenderer, …)
 └── theme/
     ├── ThemeContext.tsx    ← { skin, mode } → data-skin / data-theme on <html>
     ├── tokens.css          ← the --k-* TOKEN CONTRACT (see below)
-    ├── registry.ts         ← unified screen map + per-skin Shell map
+    ├── registry.ts         ← which component each route shows
     ├── routes.ts           ← shared route table (paths, screen names, calendar rules)
     └── minimal.css         ← minimal's own --bg/--fg/… vars, scoped under [data-skin='minimal']
 ```
@@ -78,13 +75,13 @@ Pure-style differences flow through the token contract. The handful of
 ## The minimal design language (short version)
 
 The canonical spec is the design handoff (`design_handoff_2brn_minimal_theme/`).
-The rules the code enforces (via the minimal token mapping + `screens/minimal/`):
+The rules the code enforces (via the minimal token mapping):
 
 1. Two colors (`--bg`/`--fg`) + `--muted` + `--rule`; **one accent** (muted
    red) used only for live/important cues — the capturing dot, the "now" dot,
    worse-than-baseline deltas, errors, destructive confirms.
 2. State is encoded by the **intensity ramp** `--ink-0…4`
-   (`screens/minimal/minimalDesign.ts` maps productivity states to levels);
+   (`theme/tokens.css` maps productivity states to levels);
    categories are neutral pills. Never hue.
 3. Inter, weights **300/400 only**. All UI text lowercase, written in content
    (never `text-transform`). Document/daemon content is exempt.
@@ -102,14 +99,13 @@ The rules the code enforces (via the minimal token mapping + `screens/minimal/`)
 3. Build **one** `ui/src/screens/YourScreen.tsx`, composing ui-kit primitives
    (`import { Page, PageHeader, Card, … } from '../ui-kit'`). The look comes
    entirely from the `--k-*` contract — don't hardcode colors, radii, or casing.
-4. Register the screen in `ui/src/theme/registry.ts` (the `screens` map).
+4. Register the screen in `ui/src/theme/registry.ts` (the `SCREENS` map).
 5. If the design needs a difference the contract can't express yet, **add a new
    `--k-*` token** in `theme/tokens.css` (mapped in both the `:root` and
    `[data-skin='minimal']` blocks) — prefer that over branching. Only branch on
    `useKit().skin` for genuinely structural differences.
-6. Add a nav entry: emoji + label + path in `screens/modern/Shell.tsx`'s `NAV`;
-   the minimal sidebar derives its entry from `routes.ts`, but the screen's icon
-   name must exist in `ui-kit/Icon.tsx` (`BRN_ICON_PATHS` / `ICON_EMOJI`).
+6. The sidebar derives its entry from `routes.ts`, but the screen's icon name must
+   exist in `ui-kit/Icon.tsx` (`BRN_ICON_PATHS` / `ICON_EMOJI`).
 7. Add the route to `ui/scripts/capture-screenshots.mjs` `SECTIONS` and
    regenerate the gallery (`pnpm screenshots` with `pnpm dev` running) — it
    captures every screen in both skins × both modes.
@@ -117,8 +113,7 @@ The rules the code enforces (via the minimal token mapping + `screens/minimal/`)
 **What this architecture buys (and costs):** a UI change is now made **once**,
 in the single screen component, and both skins follow from the token contract —
 no more maintaining two parallel screen trees. The cost moves into the contract:
-the `--k-*` vocabulary has to be rich enough to express both designs, and only
-the per-skin `Shell` (chrome) is still authored twice.
+the `--k-*` vocabulary has to be rich enough to express both designs.
 
 ## Verifying you didn't break the other skin
 

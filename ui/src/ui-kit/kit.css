@@ -761,3 +761,9 @@ button.k-source-shot:hover { border-color: var(--k-muted); }
 /* Under an expanded summary: the app and window it came from */
 .k-tl-row-detail { font-size: 12px; line-height: 1.5; color: var(--k-muted); overflow-wrap: anywhere; }
 :root[data-skin='minimal'] .k-tl-row-detail { font-size: var(--k-text-meta); }
+
+/* ── Icons: the line drawing, or for .k-icon whichever look the theme picks ── */
+.k-svg { flex: 0 0 auto; display: block; }
+.k-icon { flex: 0 0 auto; display: block; line-height: 1; }
+:root[data-skin='modern'] .k-icon[data-emoji]::before { content: attr(data-emoji); }
+:root[data-skin='modern'] .k-icon[data-emoji] svg { display: none; }

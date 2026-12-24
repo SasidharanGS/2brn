@@ -12,6 +12,7 @@ import './index.css'
 import './theme/minimal.css'
 import './theme/tokens.css'
 import './ui-kit/kit.css'
+import './ui-kit/shell.css'
 
 // Resolve the daemon port from the Electron bridge before the first request.
 void initApiBase()

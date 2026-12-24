@@ -1,0 +1,72 @@
+/* The app window: title bar, sidebar, status strip, content, side panels. */
+.k-shell { display: flex; flex-direction: column; height: 100vh; overflow: hidden; background: var(--k-bg); color: var(--k-fg); }
+.k-shell-body { flex: 1; min-height: 0; display: flex; }
+.k-shell-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.k-shell-main main { flex: 1; min-width: 0; overflow: auto; }
+
+/* Title bar and status strip drag the window; their buttons don't */
+.k-titlebar {
+  position: relative; flex: 0 0 auto; height: 38px; display: flex; align-items: center; padding: 0 16px; user-select: none;
+  background: var(--k-surface); border-bottom: 1px solid var(--k-rule); -webkit-app-region: drag;
+  font-family: var(--k-font-mono); font-size: 13px; font-weight: 600; letter-spacing: -0.01em;
+}
+.k-titlebar span { color: var(--k-accent); }
+/* macOS: the traffic-light buttons need the first 80px */
+html.macos .k-titlebar { padding-left: 88px; }
+html.macos .k-titlebar::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 80px; -webkit-app-region: no-drag; }
+
+/* Sidebar */
+.k-sidebar {
+  flex: 0 0 auto; width: 200px; box-sizing: border-box; display: flex; flex-direction: column;
+  background: var(--k-surface); border-right: 1px solid var(--k-rule); font-family: var(--k-font);
+}
+.k-sidebar nav { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 0.125rem; padding: 0.75rem 0.5rem 0.5rem; }
+.k-nav {
+  display: flex; align-items: center; gap: 0.625rem; padding: 0.5rem 0.75rem; border-radius: 9px; user-select: none;
+  color: var(--k-muted); font-size: 14px; text-decoration: none; text-transform: capitalize; transition: color 0.15s ease, background 0.15s ease;
+}
+.k-nav.active { background: var(--k-accent-soft); color: var(--k-fg); font-weight: 500; }
+.k-nav .k-icon { width: 18px; text-align: center; opacity: 0.55; }
+.k-nav.active .k-icon { color: var(--k-accent); opacity: 1; }
+.k-panel-btn {
+  display: flex; align-items: center; justify-content: center; gap: 0.6em; margin: 0 0.75rem 0.25rem; padding: 0.375rem 0; cursor: pointer;
+  background: var(--k-surface-2); color: var(--k-dim); border: 1px solid var(--k-rule); border-radius: 7px;
+  font-family: var(--k-font-mono); font-size: 12px; line-height: 1.5; transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+.k-panel-btn[aria-pressed='true'] { background: var(--k-accent-soft); color: var(--k-accent); border-color: color-mix(in srgb, var(--k-accent) 35%, transparent); }
+.k-daemon { padding: 0.75rem 1rem; border-top: 1px solid var(--k-rule); }
+.k-daemon-status { display: flex; align-items: center; gap: 0.375rem; font-family: var(--k-font-mono); font-size: 11px; color: var(--k-health-err); }
+.k-daemon-status::before { content: ''; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.k-daemon[data-status='capturing'] .k-daemon-status { color: var(--k-ok-fg); }
+.k-daemon[data-status='paused'] .k-daemon-status { color: var(--k-health-warn); }
+.k-daemon-waiting { margin-top: var(--k-space-2xs); font-size: var(--k-text-label); color: var(--k-muted); }
+
+/* Status strip */
+.k-strip {
+  flex: 0 0 auto; height: 2.5rem; display: flex; align-items: center; gap: 1rem; padding: 0 1.25rem;
+  background: var(--k-surface); border-bottom: 1px solid var(--k-rule); font-size: 12px; -webkit-app-region: drag;
+}
+.k-strip button { -webkit-app-region: no-drag; }
+.k-stat { display: flex; align-items: center; gap: 0.5rem; color: var(--k-dim); white-space: nowrap; }
+.k-stat + .k-stat::before { content: ''; width: 1px; height: 0.875rem; margin-right: 0.5rem; background: var(--k-rule-strong); }
+.k-stat b:not(.k-tag) { font-family: var(--k-font-mono); font-weight: 500; color: var(--k-muted); }
+.k-stat b[data-tone='ok'] { color: var(--k-ok-fg); }
+.k-stat b[data-tone='warn'] { color: var(--k-health-warn); }
+.k-modes { margin-left: auto; display: flex; gap: 1px; padding: 2px; background: var(--k-surface-2); border: 1px solid var(--k-rule); border-radius: 6px; }
+.k-modes button {
+  padding: 2px 0.375rem; border: none; border-radius: 4px; cursor: pointer; background: none; color: var(--k-dim);
+  font-size: 13px; line-height: 1.5; transition: color 0.2s ease, background 0.2s ease;
+}
+.k-modes .k-icon { line-height: inherit; }
+.k-modes button[aria-pressed='true'] { background: var(--k-switch-off-bg); color: var(--k-accent); }
+
+/* Narrow or zoomed-in window: the sidebar becomes a rail of icons, and the strip keeps only the first stat */
+@media (max-width: 640px) {
+  .k-sidebar { width: 60px !important; padding-inline: 6px !important; }
+  .k-sidebar .k-nav-label { display: none; }
+  .k-nav { justify-content: center; padding-inline: 0 !important; }
+  .k-sidebar nav, .k-daemon { padding-inline: 0 !important; }
+  .k-panel-btn { margin-inline: 0; }
+  .k-daemon-status { justify-content: center; }
+  .k-stat--extra { display: none; }
+}

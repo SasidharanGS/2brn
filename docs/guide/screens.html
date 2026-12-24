@@ -66,7 +66,7 @@
           <text class="ts" x="765" y="300" text-anchor="middle">on Chat, Journal, Blog,</text>
           <text class="ts" x="765" y="316" text-anchor="middle">Timeline, Insights</text>
         </svg>
-        <figcaption>The sidebar, top bar and calendar make up the <em>shell</em> (chrome), which differs per skin. The screens themselves are shared.</figcaption>
+        <figcaption>The sidebar, top bar and calendar make up the <em>shell</em> (chrome). Like the screens, it is one component for every skin.</figcaption>
       </figure>
     </section>
 
@@ -147,13 +147,13 @@
       <figure class="diagram">
         <svg viewBox="0 0 900 230" role="img" aria-labelledby="tm-t tm-d">
           <title id="tm-t">Theming architecture</title>
-          <desc id="tm-d">ThemeContext sets data-skin and data-theme on the html element. tokens.css maps each skin to --k tokens. ui-kit primitives and the ten unified screens read the tokens. The registry pairs the unified screens with a per-skin Shell.</desc>
+          <desc id="tm-d">ThemeContext sets data-skin and data-theme on the html element. tokens.css maps each skin to --k tokens. ui-kit primitives and the ten unified screens read the tokens. The registry maps each route to its screen, and one Shell surrounds them.</desc>
           <defs><marker id="tm-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
           <rect class="n" x="15" y="80" width="170" height="70" rx="10"/><text class="t" x="100" y="106" text-anchor="middle">ThemeContext</text><text class="tm" x="100" y="126" text-anchor="middle">data-skin · data-theme</text><text class="ts" x="100" y="142" text-anchor="middle">saved in localStorage</text>
           <rect class="n-accent" x="220" y="80" width="170" height="70" rx="10"/><text class="t" x="305" y="106" text-anchor="middle">tokens.css</text><text class="tm" x="305" y="126" text-anchor="middle">--k-* contract</text><text class="ts" x="305" y="142" text-anchor="middle">one set per skin</text>
           <rect class="n" x="425" y="30" width="200" height="70" rx="10"/><text class="t" x="525" y="56" text-anchor="middle">ui-kit primitives</text><text class="ts" x="525" y="76" text-anchor="middle">Page, Card, Button, Field,</text><text class="ts" x="525" y="92" text-anchor="middle">Segmented, ChatMessage…</text>
           <rect class="n-info" x="425" y="130" width="200" height="70" rx="10"/><text class="t" x="525" y="156" text-anchor="middle">10 unified screens</text><text class="tm" x="525" y="176" text-anchor="middle">ui/src/screens/*.tsx</text><text class="ts" x="525" y="192" text-anchor="middle">useKit().skin for leaf branches</text>
-          <rect class="n-soft" x="660" y="80" width="225" height="70" rx="10"/><text class="t" x="772" y="106" text-anchor="middle">registry.ts</text><text class="ts" x="772" y="126" text-anchor="middle">shared screens +</text><text class="ts" x="772" y="142" text-anchor="middle">per-skin Shell (chrome)</text>
+          <rect class="n-soft" x="660" y="80" width="225" height="70" rx="10"/><text class="t" x="772" y="106" text-anchor="middle">registry.ts</text><text class="ts" x="772" y="126" text-anchor="middle">route → screen;</text><text class="ts" x="772" y="142" text-anchor="middle">one Shell around them</text>
           <path class="edge" d="M185 115 L218 115" marker-end="url(#tm-a)"/>
           <path class="edge" d="M390 105 L423 70" marker-end="url(#tm-a)"/><path class="edge" d="M390 125 L423 160" marker-end="url(#tm-a)"/>
           <path class="edge" d="M625 65 L658 105" marker-end="url(#tm-a)"/><path class="edge" d="M625 165 L658 125" marker-end="url(#tm-a)"/>
@@ -162,7 +162,7 @@
       <ul class="prose">
         <li><strong>One component tree.</strong> All ten screens are single components on a ui-kit (<code>ui/src/ui-kit/</code>). Casing, radius, elevation and density come from tokens, so screens carry natural-case copy and the skin decides the rest.</li>
         <li><strong>Where visuals really diverge</strong> (chat bubbles vs labelled blocks, Recharts vs CSS charts, session lanes vs category bar), a small leaf component branches on <code>useKit().skin</code>. Screens never fork.</li>
-        <li><strong>Only the chrome is per-skin</strong>: <code>screens/modern/Shell.tsx</code> and <code>screens/minimal/Shell.tsx</code> (+ <code>chrome/</code> sidebar, top bar, calendar, debug panel).</li>
+        <li><strong>The chrome is shared too</strong>: <code>screens/Shell.tsx</code> (title bar, sidebar, status strip, side panels), styled by <code>ui-kit/shell.css</code>.</li>
         <li>Shared algorithms live in hooks: hour scroll-spy in <code>useHourScroll</code>, hour grouping in <code>utils/timeline.ts</code>.</li>
         <li>Full write-up: <code>docs/theming.md</code>. Screenshot gallery of every screen × skin × mode: <code>pnpm screenshots</code> (Playwright against a stubbed daemon).</li>
       </ul>

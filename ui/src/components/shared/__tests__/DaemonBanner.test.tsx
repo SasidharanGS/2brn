@@ -1,11 +1,6 @@
-import type { ReactElement } from 'react'
 import { describe, it, expect, beforeEach, afterEach, vi, type Mock } from 'vitest'
 import { act, render, screen, fireEvent } from '@testing-library/react'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
-import { MemoryRouter } from 'react-router-dom'
-import { KitProvider } from '../../../ui-kit'
-import MinimalSidebar from '../../../screens/minimal/chrome/Sidebar'
-import type { Skin } from '../../../theme/ThemeContext'
 import DaemonBanner from '../DaemonBanner'
 import DaemonStatus from '../DaemonStatus'
 
@@ -23,19 +18,10 @@ function Screen() {
   return <p>{String(data)}</p>
 }
 
-const footers: Record<Skin, () => ReactElement> = {
-  modern: () => <DaemonStatus />,
-  minimal: () => (
-    <MinimalSidebar calendarApplies={false} calendarOpen={false} onToggleCalendar={() => {}} debugOpen={false} onToggleDebug={() => {}} />
-  ),
-}
-
-function renderApp(skin: Skin) {
+function renderApp() {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter>
-        <KitProvider skin={skin}><DaemonBanner /><Screen />{footers[skin]()}</KitProvider>
-      </MemoryRouter>
+      <DaemonBanner /><Screen /><DaemonStatus />
     </QueryClientProvider>,
   )
 }
@@ -54,11 +40,11 @@ beforeEach(() => {
 })
 afterEach(() => vi.useRealTimers())
 
-describe.each<Skin>(['modern', 'minimal'])('when the daemon does not answer (%s)', skin => {
+describe('when the daemon does not answer', () => {
   it('says it is starting at launch, then refreshes the screens once it answers', async () => {
     down()
     loadScreen.mockRejectedValue(new Error('refused'))
-    renderApp(skin)
+    renderApp()
     await wait(100)
     expect(screen.getByRole('status')).toHaveTextContent('Starting')
     expect(screen.queryByRole('button', { name: 'Restart' })).not.toBeInTheDocument()
@@ -72,7 +58,7 @@ describe.each<Skin>(['modern', 'minimal'])('when the daemon does not answer (%s)
 
   it('stops saying it captures when it dies, and offers a restart', async () => {
     up()
-    renderApp(skin)
+    renderApp()
     await wait(21_000)
     expect(screen.getByText('capturing · 772')).toBeInTheDocument()
     expect(screen.getByRole('status')).toBeEmptyDOMElement()
@@ -94,7 +80,7 @@ describe.each<Skin>(['modern', 'minimal'])('when the daemon does not answer (%s)
   it('offers no restart for a daemon the app does not run', async () => {
     isDaemonOwned.mockResolvedValue(false)
     down()
-    renderApp(skin)
+    renderApp()
     await wait(21_000)
     expect(screen.getByRole('status')).toHaveTextContent("isn't running")
     expect(screen.queryByRole('button', { name: 'Restart' })).not.toBeInTheDocument()
@@ -102,7 +88,7 @@ describe.each<Skin>(['modern', 'minimal'])('when the daemon does not answer (%s)
 
   it('shows the backlog beside the capture status, not the few captures always on their way', async () => {
     up({ unclassified_count: 1243 })
-    renderApp(skin)
+    renderApp()
     await wait(100)
     expect(screen.getByText('catching up, 1,243 left')).toBeInTheDocument()
     up({ unclassified_count: 3 })
@@ -113,7 +99,7 @@ describe.each<Skin>(['modern', 'minimal'])('when the daemon does not answer (%s)
 
 it('has a status dot that keeps still', async () => {
   up()
-  renderApp('modern')
+  renderApp()
   await wait(100)
   expect(document.querySelector('.pulse')).toBeNull()
 })

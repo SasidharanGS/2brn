@@ -124,54 +124,6 @@ body::after {
   z-index: 9999;
 }
 
-/* ── macOS top bar (drag handle + app title) ───────────────────────────────
-   Sits at the very top of the window — full width, 38px tall. Acts as the
-   window grab region for dragging and macOS tiling (drag to screen edge).
-   The ::before pseudo-element clears the left 80px so the traffic-light
-   buttons (⬤⬤⬤) remain fully clickable.
-   ────────────────────────────────────────────────────────────────────────── */
-.top-bar {
-  position: relative;
-  height: 38px;
-  display: flex;
-  align-items: center;
-  padding-left: 16px;
-  padding-right: 16px;
-  border-bottom: 1px solid var(--border);
-  background: var(--bg-surface);
-  flex-shrink: 0;
-  -webkit-app-region: drag;
-  user-select: none;
-}
-
-html.macos .top-bar {
-  padding-left: 88px;
-}
-
-html.macos .top-bar::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 80px;
-  height: 38px;
-  -webkit-app-region: no-drag;
-}
-
-.top-bar-title {
-  font-family: var(--font-mono);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--text);
-  -webkit-app-region: no-drag;
-}
-
-/* Any interactive element inside a drag region must opt out */
-.no-drag {
-  -webkit-app-region: no-drag;
-}
-
 /* Scrollbar */
 ::-webkit-scrollbar       { width: 4px; height: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }

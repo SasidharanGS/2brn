@@ -112,14 +112,14 @@ export function AskBox({ value, onChange, onSubmit, placeholder, submitLabel = '
   )
 }
 
-/** Icon that follows the skin: emoji in modern, line-SVG in minimal. */
-export function TileIcon({ name, size = 16 }: { name: IconName; size?: number }) {
-  const { skin } = useKit()
-  if (skin === 'minimal') return <Icon name={name} size={size} />
-  const emoji = ICON_EMOJI[name]
-  return emoji
-    ? <span aria-hidden="true" style={{ fontSize: size, lineHeight: 1 }}>{emoji}</span>
-    : <Icon name={name} size={size} />
+/** An icon the theme picks the look of: the line icon, or the emoji (kit.css .k-icon).
+ *  As big as the text around it. */
+export function TileIcon({ name }: { name: IconName }) {
+  return (
+    <span className="k-icon" data-emoji={ICON_EMOJI[name]} aria-hidden="true">
+      <Icon name={name} size="1em" />
+    </span>
+  )
 }
 
 /** Screen header — title (cased per skin), optional subtitle, right-side actions. */
@@ -548,7 +548,7 @@ export function NavTile({ icon, title, desc, onClick }: {
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--k-space-sm)', color: 'var(--k-fg)' }}>
-        <TileIcon name={icon} />
+        <span style={{ fontSize: 16 }}><TileIcon name={icon} /></span>
         <span style={{
           fontSize: 'var(--k-text-title)', color: 'var(--k-fg)',
           fontWeight: 'var(--k-emphasis-weight)' as CSSProperties['fontWeight'],

@@ -46,8 +46,8 @@
       <span class="layer l2">How it works</span>
       <h2>The stack</h2>
       <div class="grid two">
-        <div class="card"><h3>Daemon · <code>daemon/</code></h3><ul><li>Python ≥ 3.12 (CI: 3.12), managed with <strong>uv</strong></li><li>FastAPI + uvicorn, APScheduler</li><li>mss, imagehash, RapidOCR (models bundled, nothing to install)</li><li>openai SDK, httpx, NumPy, aiosqlite, cryptography, keyring</li><li>ruff, pyright, pytest</li></ul></div>
-        <div class="card"><h3>UI · <code>ui/</code></h3><ul><li>Electron 45 + Vite 5 (<code>vite-plugin-electron</code> 0.28; Vite 6 move tracked in #164)</li><li>React 19, TypeScript, plain CSS</li><li>TanStack Query, React Router 6 (HashRouter)</li><li><strong>pnpm</strong>; Vitest (+ jsdom / Testing Library), ESLint</li><li>electron-builder for packaging</li></ul></div>
+        <div class="card"><h3>Daemon · <code>daemon/</code></h3><ul><li>Python ≥ 3.12 (CI: 3.12), managed with <strong>uv</strong></li><li>FastAPI + uvicorn, APScheduler</li><li>mss, imagehash, RapidOCR (models bundled, nothing to install)</li><li>openai SDK, httpx2, NumPy, aiosqlite, cryptography, keyring</li><li>ruff, pyright, pytest</li></ul></div>
+        <div class="card"><h3>UI · <code>ui/</code></h3><ul><li>Electron 45 + Vite 8 (<code>vite-plugin-electron</code>)</li><li>React 19, TypeScript, plain CSS</li><li>TanStack Query, React Router 6 (HashRouter)</li><li><strong>pnpm</strong>; Vitest (+ jsdom / Testing Library), ESLint</li><li>electron-builder for packaging</li></ul></div>
       </div>
     </section>
 

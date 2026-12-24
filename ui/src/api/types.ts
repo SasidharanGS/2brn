@@ -368,3 +368,31 @@ export interface ConnectionInfo {
   lan_configured?: boolean
   lan_urls: string[]
 }
+
+/** A saved chat conversation in the history list (#373). */
+export interface ChatConversationSummary {
+  id: string
+  title: string
+  created_at: string
+  updated_at: string
+  message_count: number
+  /** The latest successful reply (or the last question), flattened and shortened. */
+  preview: string
+}
+
+export interface ChatStoredMessage {
+  id: number
+  role: 'user' | 'assistant'
+  content: string
+  /** A failed or cut-off reply. */
+  error: boolean
+  created_at: string
+}
+
+export interface ChatConversation {
+  id: string
+  title: string
+  created_at: string
+  updated_at: string
+  messages: ChatStoredMessage[]
+}

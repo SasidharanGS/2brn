@@ -1,17 +1,9 @@
-import { useState, useRef, useEffect } from 'react'
-import { useLocation } from 'react-router-dom'
-import { api, ChatStreamError } from '../api/client'
+import { useEffect, useRef } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useAppDate } from '../context/DateContext'
-import { toChatHistory } from '../lib/chatHistory'
+import { useChatContext } from '../context/ChatContext'
 
-export interface ChatMessage {
-  id: string
-  role: 'user' | 'assistant'
-  content: string
-  streaming?: boolean
-  /** A failed or cut-off reply — shown, but never sent back as conversation history. */
-  error?: boolean
-}
+export type { ChatMessage } from '../context/ChatContext'
 
 export const CHAT_CATEGORIES = ['work','research','play','learning','communication','creative','admin','other']
 
@@ -22,111 +14,41 @@ export const SUGGESTED_PROMPTS = [
   'summarise my day so far',
 ]
 
-/** Chat data + streaming logic, shared by every skin's Chat presentation. */
+/**
+ * The Chat screen's view of the app-level chat session (ChatContext): the session
+ * itself outlives the screen, so leaving Chat keeps the conversation and any reply
+ * still streaming. This hook adds only what belongs to the visible screen: the
+ * question handed over from Home's ask box, scroll-to-latest, and the date reset.
+ */
 export function useChatSession() {
+  const session = useChatContext()
+  const { newChat } = session
   const location = useLocation()
-  const initialQuestion = (location.state as { initialQuestion?: string } | null)?.initialQuestion ?? ''
-  const { selectedDate, chatDateOverridden, setChatDateOverridden } = useAppDate()
-  const [messages, setMessages]             = useState<ChatMessage[]>([])
-  const [input, setInput]                   = useState(initialQuestion)
-  const [loading, setLoading]               = useState(false)
-  const [categories, setCategories]         = useState<string[]>([])
-  const bottomRef   = useRef<HTMLDivElement>(null)
-  const hasAutoSent = useRef(false)
-  const abortRef    = useRef<AbortController | null>(null)
-  const streamAccRef = useRef('')
-  const rafRef = useRef<number | null>(null)
+  const navigate = useNavigate()
+  const { setChatDateOverridden } = useAppDate()
+  const bottomRef = useRef<HTMLDivElement>(null)
+  const handled = useRef(false)
 
-  // Abort any in-flight stream on unmount
+  // A question asked from Home starts a fresh conversation. The router state is
+  // cleared once consumed, so coming back to Chat later doesn't ask it again.
+  const initialQuestion = (location.state as { initialQuestion?: string } | null)?.initialQuestion
   useEffect(() => {
-    return () => { abortRef.current?.abort() }
-  }, [])
+    if (!initialQuestion || handled.current) return
+    handled.current = true
+    navigate(location.pathname, { replace: true, state: null })
+    // Mid-answer, a new conversation can't start yet: leave the question in the box.
+    if (session.loading) session.setInput(initialQuestion)
+    else newChat(initialQuestion)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // When user leaves Chat, reset the override so other sections see the real date
   useEffect(() => {
     return () => { setChatDateOverridden(false) }
   }, [setChatDateOverridden])
 
-  // The effective date filter: empty string if user cleared it, otherwise the shared date
-  const dateFilter = chatDateOverridden ? '' : selectedDate
-
-  const toggleCategory = (c: string) =>
-    setCategories(prev => (prev.includes(c) ? prev.filter(x => x !== c) : [...prev, c]))
-
-  useEffect(() => {
-    if (initialQuestion && !hasAutoSent.current) {
-      hasAutoSent.current = true
-      send(initialQuestion)
-    }
-  }, []) // eslint-disable-line
-
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages])
+  }, [session.messages])
 
-  const send = async (question: string = input) => {
-    if (!question.trim() || loading) return
-    setInput('')
-    setLoading(true)
-    abortRef.current?.abort()
-    const controller = new AbortController()
-    abortRef.current = controller
-    streamAccRef.current = ''
-    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
-
-    // The conversation so far (before this question), so follow-ups keep their context.
-    const history = toChatHistory(messages)
-
-    // Target updates by the assistant message's stable id, not by array index
-    // (index-based updates can hit the wrong message and are fragile).
-    const assistantId = crypto.randomUUID()
-    setMessages(prev => [
-      ...prev,
-      { id: crypto.randomUUID(), role: 'user', content: question },
-      { id: assistantId, role: 'assistant', content: '', streaming: true },
-    ])
-    const setAssistant = (patch: Partial<ChatMessage>) =>
-      setMessages(prev => prev.map(m => (m.id === assistantId ? { ...m, ...patch } : m)))
-    const stopRaf = () => {
-      if (rafRef.current !== null) {
-        cancelAnimationFrame(rafRef.current)
-        rafRef.current = null
-      }
-    }
-
-    const scheduleFlush = () => {
-      if (rafRef.current !== null) return
-      rafRef.current = requestAnimationFrame(() => {
-        rafRef.current = null
-        setAssistant({ content: streamAccRef.current, streaming: true })
-      })
-    }
-
-    try {
-      for await (const chunk of api.chatStream(question, dateFilter || undefined, categories.length ? categories : undefined, controller.signal, history)) {
-        streamAccRef.current += chunk
-        scheduleFlush()
-      }
-      stopRaf()
-      setAssistant({ content: streamAccRef.current, streaming: false })
-    } catch (e) {
-      stopRaf()
-      if (e instanceof DOMException && e.name === 'AbortError') {
-        // Clear the streaming cursor on the partial message instead of leaving
-        // it blinking forever after the user navigates away and back. A cut-off reply
-        // isn't a real answer, so it's kept out of future conversation history.
-        setAssistant({ streaming: false, error: true })
-        return
-      }
-      setAssistant({
-        content: e instanceof ChatStreamError ? e.message : 'Something went wrong. Please try again.',
-        streaming: false,
-        error: true,
-      })
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  return { messages, input, setInput, loading, categories, setCategories, toggleCategory, send, bottomRef }
+  return { ...session, bottomRef }
 }

@@ -18,4 +18,5 @@ export const queryKeys = {
   ruleExecutions: (ruleId: number | null) => ['rule-executions', ruleId ?? 0] as const,
   devices: () => ['devices'] as const,
   connectionInfo: () => ['connection-info'] as const,
+  chatConversations: () => ['chat-conversations'] as const,
 } as const

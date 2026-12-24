@@ -148,6 +148,8 @@ async def test_unversioned_current_schema_db_is_adopted(tmp_path, monkeypatch):
     monkeypatch.setenv("BRN_HOME", str(tmp_path / "current"))
     await init_db()
     async with aiosqlite.connect(get_db_path()) as conn:
+        await conn.execute("DROP TABLE chat_messages")  # undo v3
+        await conn.execute("DROP TABLE chat_conversations")
         await conn.execute("ALTER TABLE captures DROP COLUMN monitor_name")  # undo v2
         await conn.execute("PRAGMA user_version = 0")
         await conn.execute(
@@ -202,6 +204,8 @@ async def test_v1_db_gains_a_null_monitor_name(tmp_home):
     """A database at version 1 gets captures.monitor_name; its captures keep NULL."""
     await init_db()
     async with aiosqlite.connect(get_db_path()) as conn:
+        await conn.execute("DROP TABLE chat_messages")  # undo v3
+        await conn.execute("DROP TABLE chat_conversations")
         await conn.execute("ALTER TABLE captures DROP COLUMN monitor_name")
         await conn.execute("PRAGMA user_version = 1")
         await conn.execute(
@@ -216,3 +220,20 @@ async def test_v1_db_gains_a_null_monitor_name(tmp_home):
         assert await _user_version(conn) == SCHEMA_VERSION
         cur = await conn.execute("SELECT app_name, monitor_index, monitor_name FROM captures")
         assert await cur.fetchall() == [("Browser", 2, None)]
+
+
+async def test_v2_db_gains_the_chat_tables(tmp_home):
+    """A database at version 2 gets the chat history tables (#373), empty."""
+    await init_db()
+    async with aiosqlite.connect(get_db_path()) as conn:
+        await conn.execute("DROP TABLE chat_messages")
+        await conn.execute("DROP TABLE chat_conversations")
+        await conn.execute("PRAGMA user_version = 2")
+        await conn.commit()
+
+    await init_db()
+
+    async with aiosqlite.connect(get_db_path()) as conn:
+        assert await _user_version(conn) == SCHEMA_VERSION
+        cur = await conn.execute("SELECT COUNT(*) FROM chat_conversations")
+        assert (await cur.fetchone())[0] == 0

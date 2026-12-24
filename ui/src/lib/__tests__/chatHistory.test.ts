@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_HISTORY_CHARS, MAX_HISTORY_MESSAGES, toChatHistory } from '../chatHistory'
+import { MAX_HISTORY_CHARS, MAX_HISTORY_MESSAGES, formatConversationTime, toChatHistory } from '../chatHistory'
 
 describe('toChatHistory', () => {
   it('sends finished turns in order, without UI-only fields', () => {
@@ -35,5 +35,26 @@ describe('toChatHistory', () => {
     const out = toChatHistory(many)
     expect(out).toHaveLength(MAX_HISTORY_MESSAGES)
     expect(out.at(-1)?.content).toBe('m29')
+  })
+})
+
+describe('formatConversationTime', () => {
+  const now = new Date(2026, 11, 6, 18, 0) // Sun 6 Dec 2026, local time
+
+  it('shows the time for today, "yesterday", then the weekday within a week', () => {
+    expect(formatConversationTime(new Date(2026, 11, 6, 9, 5).toISOString(), now)).toMatch(/09.05/)
+    expect(formatConversationTime(new Date(2026, 11, 5, 23, 0).toISOString(), now)).toBe('yesterday')
+    expect(formatConversationTime(new Date(2026, 11, 2, 12, 0).toISOString(), now)).toBe(
+      new Date(2026, 11, 2).toLocaleDateString(undefined, { weekday: 'long' }).toLowerCase(),
+    )
+  })
+
+  it('shows the date after a week, with the year only when it differs', () => {
+    expect(formatConversationTime(new Date(2026, 10, 20, 12, 0).toISOString(), now)).toBe('20 nov')
+    expect(formatConversationTime(new Date(2025, 10, 20, 12, 0).toISOString(), now)).toBe('20 nov 2025')
+  })
+
+  it('returns an empty string for an unreadable timestamp', () => {
+    expect(formatConversationTime('not a date', now)).toBe('')
   })
 })

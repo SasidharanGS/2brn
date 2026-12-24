@@ -28,6 +28,7 @@ const BRN_ICON_PATHS = {
   refresh: '<path d="M4 12a8 8 0 0 1 14-5l2 2M20 12a8 8 0 0 1-14 5l-2-2"/><path d="M20 4v3h-3M4 20v-3h3"/>',
   dot: '<circle cx="12" cy="12" r="4"/>',
   warn: '<path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18v.5"/>',
+  history: '<path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5"/><path d="M4 4v4.5h4.5"/><path d="M12 8v4l3 2"/>',
 } as const
 
 export type IconName = keyof typeof BRN_ICON_PATHS

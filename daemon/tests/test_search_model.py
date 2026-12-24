@@ -1,4 +1,6 @@
 """The built-in search model, run for real: it ships with the daemon."""
+import asyncio
+
 import numpy as np
 import pytest
 
@@ -37,10 +39,17 @@ async def test_unrelated_text_is_past_chats_cutoff(model):
 
 
 async def test_vectors_are_unit_length_and_dont_depend_on_the_batch(model):
-    alone = np.array(await model.embed(NOTES[0]))
-    batched = np.array((await model.embed_batch([NOTES[0], "word " * 2000]))[0])
+    alone = await model.embed(NOTES[0])
     assert np.linalg.norm(alone) == pytest.approx(1)
-    assert alone @ batched > 0.98  # quantised: padding moves it slightly
+    assert (await model.embed_batch([NOTES[0], "word " * 2000]))[0] == alone
+
+
+async def test_a_question_does_not_wait_for_a_whole_batch(model):
+    batch = asyncio.create_task(model.embed_batch(["word " * 2000] * 5))
+    await asyncio.sleep(0)  # the batch is first in line
+    await model.embed_query("what did I note?")
+    assert not batch.done()
+    await batch
 
 
 async def test_no_text_is_no_vectors(model):

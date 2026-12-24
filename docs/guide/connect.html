@@ -117,7 +117,7 @@
       <p class="prose">Turn on Settings → Integrations → Joplin sync and restart the daemon, and 2brn reads your Joplin notes so chat can use them alongside your activity history.</p>
       <ul class="prose">
         <li>Reads Joplin's SQLite database <strong>read-only</strong> (default <code>~/.config/joplin-desktop/database.sqlite</code>), and never writes to it.</li>
-        <li>Embeds every note at startup, then checks for changed notes every 60 s.</li>
+        <li>Embeds every note once. At startup and every 60 s it compares the notes with what is stored, embeds what changed and removes what is gone.</li>
         <li>Notes are split into chunks of about 350 words at headings, with the title prepended, and stored in <code>note_vectors</code>.</li>
       </ul>
       <p class="muted"><code>joplin_watcher.py</code>, started from <code>main.py</code> only when <code>joplin_enabled</code> is on.</p>

@@ -48,6 +48,7 @@ from brn_daemon.db import NewerDatabaseError, ensure_brn_home, get_conn, get_db_
 from brn_daemon.dedup import compute_phash
 from brn_daemon.encryption import is_locked, load_encryption_state, verify_password
 from brn_daemon.inference import InferenceQueue
+from brn_daemon.joplin_watcher import DEFAULT_JOPLIN_DB, watch_joplin
 from brn_daemon.journal import JournalGenerator
 from brn_daemon.llm import ChatClient, describe_error, is_rejection
 from brn_daemon.plugins import EventBus, EventNames, PluginOrchestrator
@@ -244,20 +245,10 @@ async def lifespan(app: FastAPI):
         start_wayland_capture()
     capture_task = asyncio.create_task(_capture_loop(ctx, cfg, inference_queue))
 
-    # Optional Joplin note embedding watcher — off by default for OSS users.
-    vault_watcher = None
+    joplin_task = None
     if cfg.joplin_enabled:
-        try:
-            from brn_daemon.joplin_watcher import JoplinWatcher
-            vault_watcher = JoplinWatcher(
-                search_index=search_index,
-                db_path=Path(cfg.joplin_db_path) if cfg.joplin_db_path else None,
-            )
-            ctx.vault_watcher = vault_watcher
-            loop = asyncio.get_running_loop()
-            asyncio.create_task(_start_vault_watcher(vault_watcher, loop))
-        except Exception:
-            logger.exception("Failed to start JoplinWatcher — continuing without it")
+        joplin_db = Path(cfg.joplin_db_path) if cfg.joplin_db_path else DEFAULT_JOPLIN_DB
+        joplin_task = asyncio.create_task(watch_joplin(search_index, joplin_db))
 
     try:
         yield
@@ -267,11 +258,8 @@ async def lifespan(app: FastAPI):
         catch_up_task.cancel()
         fill_index_task.cancel()
         stop_wayland_capture()
-        if vault_watcher is not None:
-            try:
-                vault_watcher.stop()
-            except Exception:
-                logger.exception("Vault watcher stop failed")
+        if joplin_task:
+            joplin_task.cancel()
         try:
             await orchestrator.stop()
         except Exception:
@@ -282,7 +270,8 @@ async def lifespan(app: FastAPI):
             # to ~/.2brn while it's removed. The supervisor (Electron or launchd)
             # restarts the daemon, which then starts fresh — the first-run state.
             await asyncio.gather(
-                capture_task, inference_task, catch_up_task, fill_index_task, return_exceptions=True,
+                capture_task, inference_task, catch_up_task, fill_index_task,
+                *([joplin_task] if joplin_task else []), return_exceptions=True,
             )
             _close_log_file(log_file)  # Windows can't delete an open file
             wipe_brn_home()
@@ -376,15 +365,6 @@ async def _purge_job() -> None:
 
 async def _reset_capture_count_job(ctx: AppContext) -> None:
     ctx.capture_count_today = 0
-
-
-async def _start_vault_watcher(vault_watcher, loop) -> None:
-    """Bulk-embed existing vault files, then start the file watcher."""
-    try:
-        await vault_watcher.bulk_embed_all()
-    except Exception:
-        logger.exception("Vault bulk embed failed")
-    vault_watcher.start(loop)
 
 
 async def _grab_or_hold(ctx: AppContext) -> tuple[list, list] | None:

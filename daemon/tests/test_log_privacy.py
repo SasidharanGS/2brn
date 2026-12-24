@@ -2,6 +2,8 @@
 and a model's reply describes it."""
 import asyncio
 import logging
+import sqlite3
+from contextlib import closing
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -138,9 +140,21 @@ async def test_what_a_plugin_prints(log):
     assert "MCP non-JSON line (39 bytes)" in log.text
 
 
-async def test_a_joplin_note(log):
-    from brn_daemon.joplin_watcher import JoplinWatcher
+async def test_a_damaged_joplin_note(log, db, tmp_path, search_model):
+    """SQLite's error for text that isn't UTF-8 repeats the text."""
+    from brn_daemon.joplin_watcher import watch_joplin
+    from brn_daemon.search_index import SearchIndex
 
-    watcher = JoplinWatcher(search_index=MagicMock(add_joplin_note=AsyncMock()))
-    await watcher._embed_note({"id": "n1", "title": SECRET, "body": "text"})
-    assert "Joplin note n1" in log.text
+    log.set_level(logging.INFO, "aiosqlite")  # at DEBUG it repeats every SQL argument
+    joplin = tmp_path / "database.sqlite"
+    with closing(sqlite3.connect(joplin)) as conn:
+        conn.executescript("CREATE TABLE folders (id, title); CREATE TABLE notes "
+                           "(id, title, body, updated_time, parent_id, is_conflict, encryption_applied)")
+        conn.execute("INSERT INTO notes VALUES ('n1', ?, CAST(? AS TEXT), 1, '', 0, 0)", (SECRET, SECRET.encode() + b"\xff"))
+        conn.commit()
+    async with asyncio.timeout(10):
+        watching = asyncio.create_task(watch_joplin(SearchIndex(search_model), joplin))
+        while "Joplin notes" not in log.text:
+            await asyncio.sleep(0.01)
+    watching.cancel()
+    assert "adding 1" in log.text

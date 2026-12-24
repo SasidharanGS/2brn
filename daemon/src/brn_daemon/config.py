@@ -89,7 +89,7 @@ class Config:
     # change takes effect on the next daemon restart.
     lan_access: bool = False
     # Optional internal Joplin note-embedding watcher (off by default for OSS users).
-    # When True, JoplinWatcher polls joplin_db_path and embeds notes for search.
+    # When True, watch_joplin keeps the notes of joplin_db_path in the search index.
     joplin_enabled: bool = False
     joplin_db_path: str = ""
     journal_schedule: ScheduleConfig = field(default_factory=lambda: ScheduleConfig(hour=21, minute=0))

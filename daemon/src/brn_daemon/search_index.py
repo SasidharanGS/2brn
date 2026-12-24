@@ -150,17 +150,27 @@ class SearchIndex:
             )
             await conn.commit()
 
-    async def add_joplin_note(self, note_id: str, title: str, notebook: str, chunks: list[str]) -> None:
-        vectors = await self._model.embed_batch(chunks)
+    async def set_joplin_chunks(self, chunks: dict[str, tuple[str, str, str]]) -> None:
+        """Make these, ``{id: (title, notebook, text)}``, the only Joplin chunks in the index.
+        Each one is saved as soon as it is embedded, so an interrupted run loses nothing."""
         async with get_conn() as conn:
-            await conn.executemany(
-                "INSERT OR REPLACE INTO note_vectors (id, title, notebook, text, vector) VALUES (?, ?, ?, ?, ?)",
-                [
-                    (f"joplin-{note_id}-{i}", title, notebook, chunk, _to_blob(vector))
-                    for i, (chunk, vector) in enumerate(zip(chunks, vectors))
-                ],
-            )
+            stored = {chunk_id: tuple(chunk) for chunk_id, *chunk in await conn.execute_fetchall(
+                "SELECT id, title, notebook, text FROM note_vectors WHERE id LIKE 'joplin-%'"
+            )}
+            gone = stored.keys() - chunks.keys()
+            await conn.executemany("DELETE FROM note_vectors WHERE id = ?", [(chunk_id,) for chunk_id in gone])
             await conn.commit()
+        changed = [chunk_id for chunk_id, chunk in chunks.items() if stored.get(chunk_id) != chunk]
+        if gone or changed:
+            logger.info("Joplin notes: removed %d chunks, adding %d", len(gone), len(changed))
+        for chunk_id in changed:
+            vector = await self._model.embed(chunks[chunk_id][2])
+            async with get_conn() as conn:
+                await conn.execute(
+                    "INSERT OR REPLACE INTO note_vectors (id, title, notebook, text, vector) VALUES (?, ?, ?, ?, ?)",
+                    (chunk_id, *chunks[chunk_id], _to_blob(vector)),
+                )
+                await conn.commit()
 
     async def discard_other_models(self) -> None:
         """Empty the index if another search model filled it: its vectors can't be compared

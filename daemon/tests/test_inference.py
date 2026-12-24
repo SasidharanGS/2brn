@@ -591,3 +591,13 @@ async def test_heal_pass_stops_when_the_embedding_provider_is_down(tmp_home, db)
 
     assert await q.heal_unembedded() == 0
     assert mock_embed.embed_activity.await_count == 200  # one batch, then stop
+
+
+def test_parse_accepts_small_model_habits():
+    """Capital letters and a comma-separated string of tags are still a classification."""
+    from brn_daemon.inference import parse_inference_response
+    result = parse_inference_response(
+        'Here you go: {"summary": "Coding", "tags": "python, tests", "task_category": "Work", '
+        '"productivity_state": "Focused"}')
+    assert result is not None
+    assert (result.tags, result.task_category, result.productivity_state) == (["python", "tests"], "work", "focused")

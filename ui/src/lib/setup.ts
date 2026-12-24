@@ -16,9 +16,7 @@ export const PRIVACY_URL = 'https://github.com/SasidharanGS/2brn/blob/main/PRIVA
 export const OLLAMA_DOWNLOAD_URL = 'https://ollama.com/download'
 export const OPENAI_KEYS_URL = 'https://platform.openai.com/api-keys'
 
-// Local apps serve an OpenAI-compatible API, so both providers use the same
-// shapes the Settings screen saves for them.
-export const OLLAMA_URL = 'http://localhost:11434/v1'
+export const OLLAMA_URL = 'http://localhost:11434'
 export const LM_STUDIO_URL = 'http://localhost:1234/v1'
 
 /** The model the wizard offers to download into Ollama (size from ollama.com/library):

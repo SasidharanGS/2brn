@@ -4,7 +4,6 @@ from typing import Annotated
 
 import aiosqlite
 import httpx
-import litellm
 import openai
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
@@ -37,7 +36,7 @@ from brn_daemon.encryption import (
     save_encryption_state,
     verify_password,
 )
-from brn_daemon.llm import make_chat_kwargs
+from brn_daemon.llm import complete, make_chat_kwargs
 from brn_daemon.repository import mark_captures_decrypted, mark_captures_encrypted
 from brn_daemon.services import rebuild_ai_clients
 
@@ -273,9 +272,7 @@ async def _check_chat() -> ProviderCheck:
                               cp.extra_headers)
     kwargs["timeout"] = 60  # a quick connection check: shorter than a real call's limit
     try:
-        await litellm.acompletion(
-            **kwargs, messages=[{"role": "user", "content": "Reply with the word OK."}],
-        )
+        await complete(kwargs | {"messages": [{"role": "user", "content": "Reply with the word OK."}]})
     except Exception as exc:  # litellm's exception types vary by provider
         logger.warning("Chat provider test failed: %s", exc)
         return ProviderCheck(ok=False, error=_plain_error(exc, cp.base_url, cp.model))

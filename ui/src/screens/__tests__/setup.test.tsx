@@ -282,7 +282,7 @@ describe('Setup wizard', () => {
     await waitFor(() => expect(bridge.ollamaPull).toHaveBeenCalledWith('llama3.2'))
     fireEvent.click(await screen.findByRole('button', { name: 'Use Ollama' }))
     await waitFor(() => expect(api.updateSettings).toHaveBeenCalledWith({
-      chat_provider: { type: 'openai_compatible', base_url: 'http://localhost:11434/v1', model: 'llama3.2:latest' },
+      chat_provider: { type: 'ollama', base_url: 'http://localhost:11434', model: 'llama3.2:latest' },
     }))
     expect(screen.queryByText(/what goes to/)).not.toBeInTheDocument()
   })
@@ -297,7 +297,7 @@ describe('Setup wizard', () => {
     fireEvent.change(select, { target: { value: 'qwen3:14b' } })
     fireEvent.click(screen.getByRole('button', { name: 'Use Ollama' }))
     await waitFor(() => expect(api.updateSettings).toHaveBeenCalledWith({
-      chat_provider: { type: 'openai_compatible', base_url: 'http://localhost:11434/v1', model: 'qwen3:14b' },
+      chat_provider: { type: 'ollama', base_url: 'http://localhost:11434', model: 'qwen3:14b' },
     }))
   })
 

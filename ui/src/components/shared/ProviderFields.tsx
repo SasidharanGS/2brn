@@ -22,7 +22,7 @@ export default function ProviderFields({ form, setField, hasChatKey, secretStore
           <Select id="chat-type" options={CHAT_PROVIDER_OPTIONS} value={form.chatType} onChange={e => setField('chatType', e.target.value)} />
         </Field>
         <Field label="Base URL">
-          <Input id="chat-url" value={form.chatUrl} onChange={e => setField('chatUrl', e.target.value)} placeholder="e.g. http://localhost:11434/v1 (Ollama)" />
+          <Input id="chat-url" value={form.chatUrl} onChange={e => setField('chatUrl', e.target.value)} placeholder={form.chatType === 'ollama' ? 'e.g. http://localhost:11434' : 'e.g. http://localhost:1234/v1 (LM Studio)'} />
         </Field>
         <Field label="Model">
           <Input id="chat-model" value={form.chatModel} onChange={e => setField('chatModel', e.target.value)} placeholder="e.g. gpt-4o / claude-sonnet-4-6" />

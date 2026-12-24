@@ -70,7 +70,7 @@ export default function LocalAiPanel({ saving, onSave }: {
     <>
       {warning}
       {ollama !== null && (
-        <LocalModelCard app="Ollama" url={OLLAMA_URL} models={chatModels(ollama)} saving={saving} onSave={onSave}>
+        <LocalModelCard app="Ollama" type="ollama" url={OLLAMA_URL} models={chatModels(ollama)} saving={saving} onSave={onSave}>
           <p className="k-field-hint" style={{ marginTop: 0 }}>
             2brn needs one model. This one is small enough for most computers; if you already use a
             larger one in Ollama, it will write better summaries.
@@ -87,7 +87,7 @@ export default function LocalAiPanel({ saving, onSave }: {
         </LocalModelCard>
       )}
       {lmstudio !== null && (
-        <LocalModelCard app="LM Studio" url={LM_STUDIO_URL} models={chatModels(lmstudio)} saving={saving} onSave={onSave}>
+        <LocalModelCard app="LM Studio" type="openai_compatible" url={LM_STUDIO_URL} models={chatModels(lmstudio)} saving={saving} onSave={onSave}>
           <p className="k-field-hint" style={{ marginTop: 0 }}>Download a model in LM Studio, then click Check again.</p>
           <div><Button onClick={detect}>Check again</Button></div>
         </LocalModelCard>
@@ -97,8 +97,9 @@ export default function LocalAiPanel({ saving, onSave }: {
 }
 
 /** A running local AI app: pick one of its models, or `children` when it has none. */
-function LocalModelCard({ app, url, models, saving, onSave, children }: {
+function LocalModelCard({ app, type, url, models, saving, onSave, children }: {
   app: string
+  type: string
   url: string
   models: string[]
   saving: boolean
@@ -118,7 +119,7 @@ function LocalModelCard({ app, url, models, saving, onSave, children }: {
           </Field>
           <div>
             <Button variant="primary" disabled={saving}
-              onClick={() => onSave({ chat_provider: { type: 'openai_compatible', base_url: url, model } })}>
+              onClick={() => onSave({ chat_provider: { type, base_url: url, model } })}>
               {saving ? 'Saving…' : `Use ${app}`}
             </Button>
           </div>

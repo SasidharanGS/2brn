@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 
 _CITATION = re.compile(r"\[(\d{1,3}(?:\s*,\s*\d{1,3})*)\]")
+MAX_PER_STATEMENT = 3  # small models cite everything they were shown
 _MAYBE_CITATION = re.compile(r"\[[\d,\s]{0,24}$")  # a chunk can end inside one
 
 
@@ -23,6 +24,7 @@ class CitationNumbers:
         self._entry_count = entry_count
         self._numbers: dict[int, int] = {}  # number in the prompt -> number in the reply
         self._held = ""
+        self._in_a_row = 0  # citations since the last words
 
     @property
     def cited(self) -> list[int]:
@@ -35,7 +37,16 @@ class CitationNumbers:
         tail = _MAYBE_CITATION.search(text)
         cut = tail.start() if tail else len(text)
         self._held = text[cut:]
-        return _CITATION.sub(self._renumber, text[:cut])
+        shown, end = "", 0
+        for match in _CITATION.finditer(text, 0, cut):
+            shown += self._words(text[end : match.start()]) + self._renumber(match)
+            end = match.end()
+        return shown + self._words(text[end:cut])
+
+    def _words(self, text: str) -> str:
+        if text.strip(" ,;"):
+            self._in_a_row = 0
+        return text
 
     def finish(self) -> str:
         """Whatever is still held once the reply ends."""
@@ -46,4 +57,6 @@ class CitationNumbers:
         known = [n for n in map(int, match[1].split(",")) if 1 <= n <= self._entry_count]
         if not known:
             return match[0]  # not one of ours: leave the text alone
+        known = known[: max(0, MAX_PER_STATEMENT - self._in_a_row)]
+        self._in_a_row += len(known)
         return "".join(f"[{self._numbers.setdefault(n, len(self._numbers) + 1)}]" for n in known)

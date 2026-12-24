@@ -101,7 +101,7 @@
             <table>
               <thead><tr><th>Table</th><th>Holds</th></tr></thead>
               <tbody>
-                <tr><td><code>captures</code></td><td>One row per kept screenshot: time, app, window title, file path, OCR text, hash, trigger (heartbeat / change), monitor index</td></tr>
+                <tr><td><code>captures</code></td><td>One row per kept frame: time, app, window title, file path (rows of an unchanged screen share one file; if the data folder has moved, the file is still found by its <code>YYYY/MM/DD/name</code>), OCR text, hash, trigger (heartbeat / change), monitor index</td></tr>
                 <tr><td><code>activities</code></td><td>AI classification per capture: summary, tags (JSON), <code>chroma_id</code>, category, state, <code>category_overridden_by_user</code>, <code>app_name_override</code>. <code>ON DELETE CASCADE</code> from captures</td></tr>
                 <tr><td><code>journals</code> / <code>blog_posts</code></td><td>One per date: content, <code>generated_at</code>, <code>edited_by_user</code></td></tr>
                 <tr><td><code>chat_conversations</code> / <code>chat_messages</code></td><td>Saved chats: title and times; each question and reply, with the period and the entries (<code>sources</code>) it used</td></tr>
@@ -135,9 +135,8 @@
       <div class="flow">
         <div class="step"><h4>Daily at 02:00</h4><p>Captures older than <code>purge_months</code> (default <strong>12</strong>, whole calendar months) are selected.</p></div>
         <div class="step"><h4>Rows first</h4><p>Activity and capture rows are deleted.</p></div>
-        <div class="step"><h4>Then files</h4><p>Their screenshot files are removed.</p></div>
         <div class="step"><h4>Then vectors</h4><p>Matching Chroma documents are deleted.</p></div>
-        <div class="step"><h4>Orphan sweep</h4><p>Unreferenced screenshot files older than 1 h are cleaned up.</p></div>
+        <div class="step"><h4>Then files</h4><p>Screenshot files older than 1 h that no capture uses any more are deleted. Captures of an unchanged screen share one file, which goes with the last of them.</p></div>
         <div class="step"><h4>Old backup</h4><p>The copy made before a database upgrade is deleted once it is a week old.</p></div>
       </div>
       <p class="muted"><code>purge.py</code>. Journals, blog posts, chats and instructions are not purged. A chat is deleted from its history panel.</p>

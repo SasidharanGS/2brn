@@ -12,14 +12,14 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
 import secrets
 from collections.abc import Callable
 from datetime import UTC, datetime
+from pathlib import Path
 
 from brn_daemon.chat_citations import strip_citations
-from brn_daemon.db import get_conn
+from brn_daemon.db import get_conn, screenshot_path
 
 
 def _hash_token(token: str) -> str:
@@ -93,6 +93,14 @@ async def delete_device(device_id: int) -> bool:
         return (cur.rowcount or 0) > 0
 
 
+async def capture_screenshot(capture_id: int) -> Path | None:
+    """The capture's screenshot file, or None if there is no such capture or it has none."""
+    async with get_conn() as conn:
+        cur = await conn.execute("SELECT file_path FROM captures WHERE id = ?", (capture_id,))
+        row = await cur.fetchone()
+    return screenshot_path(row[0]) if row and row[0] else None
+
+
 async def mark_captures_encrypted() -> int:
     """Point each capture whose screenshot is now encrypted at its ``.enc`` file.
 
@@ -100,7 +108,7 @@ async def mark_captures_encrypted() -> int:
     on disk, so a screenshot that couldn't be encrypted keeps its ``.jpg`` path.
     Returns the number of rows updated.
     """
-    return await _repoint_captures(".jpg", lambda p: p + ".enc")
+    return await _repoint_captures(".jpg", lambda p: p.with_name(p.name + ".enc"))
 
 
 async def mark_captures_decrypted() -> int:
@@ -110,18 +118,18 @@ async def mark_captures_decrypted() -> int:
     disk, so a screenshot that couldn't be decrypted keeps its ``.enc`` path.
     Returns the number of rows updated.
     """
-    return await _repoint_captures(".jpg.enc", lambda p: p.removesuffix(".enc"))
+    return await _repoint_captures(".jpg.enc", lambda p: p.with_suffix(""))
 
 
-async def _repoint_captures(suffix: str, converted: Callable[[str], str]) -> int:
+async def _repoint_captures(suffix: str, converted: Callable[[Path], Path]) -> int:
     async with get_conn() as conn:
         cur = await conn.execute(
             "SELECT id, file_path FROM captures WHERE file_path LIKE ?", (f"%{suffix}",),
         )
         moved = [
-            (converted(path), row_id)
-            for row_id, path in await cur.fetchall()
-            if not os.path.exists(path) and os.path.exists(converted(path))
+            (str(converted(path)), row_id)
+            for row_id, path in [(r[0], screenshot_path(r[1])) for r in await cur.fetchall()]
+            if not path.exists() and converted(path).exists()
         ]
         await conn.executemany("UPDATE captures SET file_path = ? WHERE id = ?", moved)
         await conn.commit()

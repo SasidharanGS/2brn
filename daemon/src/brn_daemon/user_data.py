@@ -37,7 +37,8 @@ journals/YYYY-MM-DD.md   one Markdown file per daily journal
 blog/YYYY-MM-DD.md       one Markdown file per blog post
 chats/                   one Markdown file per chat conversation
 activities.json          every classified activity (times are UTC)
-screenshots/             the captured screenshots as JPEGs (only if you chose to include them)
+screenshots/             the captured screenshots as JPEGs (only if you chose to include them);
+                         an unchanged screen is saved once, not once a minute
 """
 
 

@@ -12,11 +12,14 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass
+from pathlib import Path
 
 from brn_daemon.capture import save_screenshot
 from brn_daemon.capture_policy import KeptFrame
+from brn_daemon.encryption import ENCRYPTED_EXT
 from brn_daemon.inference import InferenceQueue, clone_activity
 from brn_daemon.ocr import extract_text, is_text_sparse
+from brn_daemon.repository import capture_screenshot
 from brn_daemon.timeutil import utc_now_iso
 
 logger = logging.getLogger(__name__)
@@ -70,6 +73,41 @@ class CaptureRecorder:
     def __init__(self) -> None:
         self.ocr_memos: dict[int, MonitorMemo] = {}
         self.sparse_memos: dict[int, SparseMemo] = {}
+
+    async def save_kept_frames(
+        self,
+        loop: asyncio.AbstractEventLoop,
+        kept: list[KeptFrame],
+        *,
+        key: bytes | None,
+    ) -> list[Path]:
+        """Each kept frame's screenshot file, in order: a new one, or for an unchanged
+        frame the one its monitor's last fresh capture already has."""
+        for item in kept:
+            if not item.unchanged:
+                # If this tick fails before record(), later heartbeats are unchanged from
+                # a screen that was never recorded: they mustn't reuse the one before it.
+                self.ocr_memos.pop(item.frame.monitor_index, None)
+        previous = [await self._previous_screenshot(item, key) for item in kept]
+        saved = iter(await asyncio.gather(*[
+            save_screenshot_off_loop(
+                loop, item.frame.image, key=key, monitor_index=item.frame.monitor_index,
+            )
+            for item, path in zip(kept, previous) if path is None
+        ]))
+        return [path or next(saved) for path in previous]
+
+    async def _previous_screenshot(self, item: KeptFrame, key: bytes | None) -> Path | None:
+        """The file an unchanged frame can share. Read from the row, which follows the file
+        when encryption is turned on or off. None if it's gone, or isn't encrypted (or
+        plain) the way new screenshots are now."""
+        memo = self.ocr_memos.get(item.frame.monitor_index)
+        if not item.unchanged or memo is None:
+            return None
+        path = await capture_screenshot(memo.capture_id)
+        if path is None or path.name.endswith(ENCRYPTED_EXT) != (key is not None) or not path.exists():
+            return None
+        return path
 
     async def ocr_kept_frames(
         self,

@@ -1,5 +1,6 @@
 import os
 import platform
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -88,6 +89,16 @@ def ensure_brn_home() -> Path:
 
 def get_db_path() -> Path:
     return get_brn_home() / "2brn.db"
+
+
+def screenshot_path(stored: str) -> Path:
+    """Where the screenshot a captures row names is now.
+
+    Rows hold the full path at the time of capture, but the data folder can have moved
+    since (even to another OS). Screenshots are always at screenshots/YYYY/MM/DD/<name>,
+    so only those last four parts count.
+    """
+    return get_brn_home() / "screenshots" / Path(*re.split(r"[\\/]", stored)[-4:])
 
 
 def get_db_backup_path() -> Path:

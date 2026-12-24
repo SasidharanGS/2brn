@@ -65,7 +65,7 @@ export default function DataSection() {
 
   return (
     <Section title="Data">
-      <SettingRow label="Export my data" hint="Journals and blog posts as Markdown, activities as JSON, in a zip you can open without 2brn.">
+      <SettingRow label="Export my data" hint="Journals, blog posts and chats as Markdown, activities as JSON, in a zip you can open without 2brn.">
         <Button variant="primary" onClick={exportData} disabled={exportState.kind === 'exporting' || busy}>
           {exportState.kind === 'exporting' ? 'Exporting…' : 'Export…'}
         </Button>

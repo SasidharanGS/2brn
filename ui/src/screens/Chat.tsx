@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
@@ -48,7 +48,8 @@ function AnswerActions({ message, onRegenerate, busy }: {
   )
 }
 
-/** Saved conversations, newest first: click one to reopen it, × to delete (confirmed inline). */
+/** Saved conversations, newest first: click one to reopen it, ✎ to rename it, × to
+ *  delete it (confirmed inline). */
 function ChatHistoryPanel({ activeId, busy, onOpen, onDeleteActive }: {
   activeId: string; busy: boolean; onOpen: (id: string) => void; onDeleteActive: () => void
 }) {
@@ -59,6 +60,19 @@ function ChatHistoryPanel({ activeId, busy, onOpen, onDeleteActive }: {
     staleTime: 0,
   })
   const [confirming, setConfirming] = useState<string | null>(null)
+  const [renaming, setRenaming] = useState<{ id: string; title: string } | null>(null)
+
+  // Closing the box can also blur it, so Enter mustn't save twice, nor Escape save at all.
+  const editing = useRef(false)
+  const rename = async (from: string) => {
+    if (!renaming || !editing.current) return
+    editing.current = false
+    const { id, title } = renaming
+    setRenaming(null)
+    if (!title.trim() || title.trim() === from) return
+    await api.renameChatConversation(id, title.trim())
+    void queryClient.invalidateQueries({ queryKey: queryKeys.chatConversations() })
+  }
 
   const remove = async (id: string) => {
     setConfirming(null)
@@ -83,6 +97,18 @@ function ChatHistoryPanel({ activeId, busy, onOpen, onDeleteActive }: {
                 <button type="button" className="k-quiet k-quiet--danger" onClick={() => void remove(c.id)}>delete</button>
                 <button type="button" className="k-quiet" onClick={() => setConfirming(null)}>cancel</button>
               </div>
+            ) : renaming?.id === c.id ? (
+              <input
+                className="k-chat-history-rename" aria-label="conversation title" autoFocus maxLength={200}
+                value={renaming.title}
+                onChange={e => setRenaming({ id: c.id, title: e.target.value })}
+                onFocus={e => e.target.select()}
+                onBlur={() => void rename(c.title)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) void rename(c.title)
+                  if (e.key === 'Escape') { editing.current = false; setRenaming(null) }
+                }}
+              />
             ) : (
               <>
                 <button
@@ -95,12 +121,20 @@ function ChatHistoryPanel({ activeId, busy, onOpen, onDeleteActive }: {
                   {c.preview && c.preview !== c.title && <span className="k-chat-history-preview">{c.preview}</span>}
                   <span className="k-chat-history-when">{formatConversationTime(c.updated_at)}</span>
                 </button>
-                <button
-                  type="button" className="k-chat-history-delete" disabled={busy} aria-label={`delete “${c.title}”`}
-                  onClick={() => setConfirming(c.id)}
-                >
-                  <Icon name="close" size={12} />
-                </button>
+                <div className="k-chat-history-tools">
+                  <button
+                    type="button" className="k-chat-history-tool" aria-label={`rename “${c.title}”`}
+                    onClick={() => { editing.current = true; setRenaming({ id: c.id, title: c.title }) }}
+                  >
+                    <Icon name="edit" size={12} />
+                  </button>
+                  <button
+                    type="button" className="k-chat-history-tool" disabled={busy} aria-label={`delete “${c.title}”`}
+                    onClick={() => setConfirming(c.id)}
+                  >
+                    <Icon name="close" size={12} />
+                  </button>
+                </div>
               </>
             )}
           </li>

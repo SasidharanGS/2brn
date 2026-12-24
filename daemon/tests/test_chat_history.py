@@ -222,3 +222,53 @@ async def test_a_reply_stopped_between_chunks_is_kept(make_client):
         await asyncio.gather(*chat_routes._background_saves)
         conv = await repository.get_chat_conversation(str(cid))
     assert [(m["content"], m["error"]) for m in conv["messages"]] == [("q", False), ("Mostly ", True)]
+
+
+async def test_rename_keeps_the_order_and_survives_new_questions(make_client):
+    older, newer = str(uuid.uuid4()), str(uuid.uuid4())
+    async with make_client() as client:
+        await client.post("/chat", json={"question": "old", "conversation_id": older})
+        await client.post("/chat", json={"question": "new", "conversation_id": newer})
+        resp = await client.patch(f"/chat/conversations/{older}", json={"title": "  Release\n notes "})
+        assert resp.status_code == 200
+        listed = (await client.get("/chat/conversations")).json()
+        assert [c["title"] for c in listed] == ["new", "Release notes"]
+
+        await client.post("/chat", json={"question": "more", "conversation_id": older})
+        listed = (await client.get("/chat/conversations")).json()
+        assert [c["title"] for c in listed] == ["Release notes", "new"]
+
+        for title in ("   ", "x" * 201):
+            assert (await client.patch(f"/chat/conversations/{older}", json={"title": title})).status_code == 422
+        assert (await client.patch(f"/chat/conversations/{uuid.uuid4()}", json={"title": "x"})).status_code == 404
+
+
+async def test_export_has_every_conversation(make_client, tmp_path):
+    from zipfile import ZipFile
+
+    from brn_daemon.user_data import build_export_zip
+
+    ids = [str(uuid.uuid4()) for _ in range(3)]
+    source = {"title": "Code", "start": "2026-12-05T09:12:00", "text": "Wrote the\nparser"}
+    await repository.add_chat_message(ids[0], "user", "What/did: I do?")
+    await repository.add_chat_message(ids[0], "assistant", "You coded [1].", sources=[source])
+    await repository.add_chat_message(ids[1], "user", "What/did: I do?")
+    await repository.add_chat_message(ids[1], "assistant", "", error=True)
+    await repository.add_chat_message(ids[2], "user", "???")
+
+    await build_export_zip(tmp_path / "out.zip", include_screenshots=False, screenshot_key=None)
+    with ZipFile(tmp_path / "out.zip") as zf:
+        chats = {n.removeprefix("chats/"): zf.read(n).decode() for n in zf.namelist() if n.startswith("chats/")}
+    assert len(chats) == 3
+    assert not any(set(name) & set('/\\:?*"<>| ') for name in chats)
+    by_id = {cid: next(text for name, text in chats.items() if name.endswith(f"-{cid[:8]}.md")) for cid in ids}
+    assert by_id[ids[0]].startswith("# What/did: I do?\n")
+    assert by_id[ids[0]].endswith(
+        "## You\n\nWhat/did: I do?\n\n## 2brn\n\nYou coded [1].\n\n"
+        "Sources:\n\n1. Code, 2026-12-05 09:12: Wrote the parser\n")
+    assert "_No reply_" in by_id[ids[1]] and "stopped" in by_id[ids[1]]
+
+
+def test_previews_are_plain_text():
+    reply = "## Your day\n\nYou were **focused** [1][2].\n\n- Ran `pytest` [3]\n1. Rested"
+    assert repository._chat_preview(reply) == "Your day You were focused. Ran pytest Rested"

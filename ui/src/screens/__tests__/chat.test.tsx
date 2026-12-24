@@ -14,6 +14,7 @@ vi.mock('../../api/client', () => ({
     listChatConversations: vi.fn(),
     getChatConversation: vi.fn(),
     deleteChatConversation: vi.fn(),
+    renameChatConversation: vi.fn(),
     getCaptureImage: vi.fn(),
   },
   ApiError: class extends Error { constructor(public status: number) { super() } },
@@ -316,6 +317,37 @@ describe('Chat (unified screen)', () => {
       fireEvent.click(screen.getByRole('button', { name: /^delete “/ }))
       fireEvent.click(screen.getByRole('button', { name: 'delete' }))
       expect(await screen.findByText(/Ask anything about your past activity/i)).toBeInTheDocument()
+    })
+  })
+
+  describe('rename', () => {
+    async function startRenaming() {
+      ;(api.renameChatConversation as Mock).mockResolvedValue({ ok: true })
+      renderApp()
+      fireEvent.click(screen.getByRole('button', { name: 'history' }))
+      fireEvent.click(await screen.findByRole('button', { name: /^rename “/ }))
+      return screen.getByRole('textbox', { name: 'conversation title' })
+    }
+
+    it('saves on Enter, once', async () => {
+      const input = await startRenaming()
+      expect(input).toHaveValue(SAVED.title)
+      fireEvent.change(input, { target: { value: ' Release notes ' } })
+      fireEvent.keyDown(input, { key: 'Enter' })
+      fireEvent.blur(input)
+      expect((api.renameChatConversation as Mock).mock.calls).toEqual([[SAVED.id, 'Release notes']])
+    })
+
+    it('keeps the old title on Escape, and when left blank', async () => {
+      const input = await startRenaming()
+      fireEvent.change(input, { target: { value: 'nope' } })
+      fireEvent.keyDown(input, { key: 'Escape' })
+      fireEvent.click(await screen.findByRole('button', { name: /^rename “/ }))
+      const again = screen.getByRole('textbox', { name: 'conversation title' })
+      fireEvent.change(again, { target: { value: '  ' } })
+      fireEvent.blur(again)
+      expect(api.renameChatConversation).not.toHaveBeenCalled()
+      expect(screen.getByText(SAVED.title)).toBeInTheDocument()
     })
   })
 })

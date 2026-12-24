@@ -41,7 +41,7 @@ class DeleteAllRequest(BaseModel):
 
 @router.get("/data/export")
 async def export_data(screenshots: bool = False, ctx: AppContext = Depends(get_context)):
-    """Zip of journals + blog posts (Markdown) and activities (JSON); screenshots optional."""
+    """Zip of journals, blog posts and chats (Markdown) and activities (JSON); screenshots optional."""
     tmp_dir = Path(tempfile.mkdtemp(prefix="2brn-export-"))
     filename = f"2brn-export-{date.today().isoformat()}.zip"
     dest = tmp_dir / filename

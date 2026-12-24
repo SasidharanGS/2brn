@@ -1,4 +1,6 @@
 import sys
+from types import SimpleNamespace
+
 import pytest
 from PIL import Image
 import numpy as np
@@ -116,21 +118,49 @@ def test_save_screenshot_encrypted_writes_enc_file(tmp_home):
     assert pt[:2] == b"\xff\xd8"
 
 
-@pytest.mark.skipif(sys.platform != "darwin", reason="mss requires a display; Linux CI is headless")
-def test_capture_all_monitors_with_rects_returns_tuples():
-    """Each element should be (int, PIL.Image, dict with left/top/width/height)."""
-    from brn_daemon.capture import capture_all_monitors_with_rects
-    results = capture_all_monitors_with_rects()
-    assert isinstance(results, list)
-    assert len(results) >= 1
-    for monitor_idx, img, rect in results:
-        assert isinstance(monitor_idx, int)
-        assert monitor_idx >= 1
-        assert isinstance(img, Image.Image)
-        assert isinstance(rect, dict)
-        for key in ("left", "top", "width", "height"):
-            assert key in rect
+def test_each_grab_covers_the_displays_connected_right_now(monkeypatch):
+    """A display plugged in later is captured, an unplugged one isn't (#248)."""
+    from brn_daemon import capture
 
+    built_in = {"left": 0, "top": 0, "width": 4, "height": 2}
+    external = {"left": 4, "top": 0, "width": 6, "height": 3}
+    connected = [built_in]
+    open_grabbers = []
+
+    class FakeMSS:
+        """Like mss.MSS: reads the list of displays once, and works only until closed."""
+
+        def __init__(self):
+            self.monitors = [{"left": 0, "top": 0, "width": 10, "height": 3}, *connected]
+            open_grabbers.append(self)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            open_grabbers.remove(self)
+
+        def grab(self, monitor):
+            assert self in open_grabbers
+            size = (monitor["width"], monitor["height"])
+            return SimpleNamespace(size=size, bgra=b"\x01\x02\x03\x00" * (size[0] * size[1]))
+
+    monkeypatch.setattr(capture, "is_wayland_session", lambda: False)
+    monkeypatch.setattr(capture.mss, "MSS", FakeMSS)
+
+    def grabbed():
+        grabs = capture.capture_all_monitors_with_rects()
+        for _, image, rect in grabs:
+            assert image.size == (rect["width"], rect["height"])
+            assert image.getpixel((0, 0)) == (3, 2, 1)  # BGRX to RGB
+        return [(index, rect) for index, _, rect in grabs]
+
+    assert grabbed() == [(1, built_in)]
+    connected.append(external)
+    assert grabbed() == [(1, built_in), (2, external)]
+    connected.remove(built_in)
+    assert grabbed() == [(1, external)]
+    assert open_grabbers == []
 
 
 # ── windows_on_monitor: every visible window, not only the largest ──────────

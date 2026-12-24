@@ -4,6 +4,7 @@ per-capture classification routing.
 The keep/skip policy itself is covered in test_capture_policy.py.
 """
 import asyncio
+import threading
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from PIL import Image
@@ -297,6 +298,45 @@ async def test_only_monitors_labelled_with_another_app_reach_the_keep_policy(tmp
     await asyncio.wait_for(main_mod._capture_loop(AppContext(), load_config(), MagicMock()), timeout=10)
 
     assert [(f.monitor_index, f.app_name) for f in offered] == [(2, "Code")]
+
+
+# ── A slow grab (#248) ──────────────────────────────────────────────────────
+
+
+async def test_a_slow_grab_leaves_the_event_loop_free_and_never_overlaps_another(tmp_home, monkeypatch):
+    from brn_daemon import main as main_mod
+    from brn_daemon.capture_policy import CapturePolicy
+    from brn_daemon.config import load_config
+    from brn_daemon.context import AppContext
+    from brn_daemon.db import init_db
+
+    await init_db()
+    loop = asyncio.get_running_loop()
+    started, second = asyncio.Event(), asyncio.Event()
+    release = threading.Event()
+    calls: list[int] = []
+    released: list[bool] = []
+
+    def slow_grab():
+        calls.append(1)
+        loop.call_soon_threadsafe(started.set if len(calls) == 1 else second.set)
+        released.append(release.wait(timeout=5))  # False: the event loop couldn't set it
+        return []
+
+    monkeypatch.setattr(main_mod, "get_windows_snapshot", lambda: [])
+    monkeypatch.setattr(main_mod, "capture_all_monitors_with_rects", slow_grab)
+    monkeypatch.setattr(CapturePolicy, "next_tick_seconds", lambda self, now: 0)
+
+    capture_loop = asyncio.create_task(main_mod._capture_loop(AppContext(), load_config(), MagicMock()))
+    await asyncio.wait_for(started.wait(), timeout=10)
+    await asyncio.sleep(0.05)  # many ticks' worth: another grab would have started by now
+    assert len(calls) == 1
+    release.set()
+    await asyncio.wait_for(second.wait(), timeout=10)  # and capture carries on
+    capture_loop.cancel()
+    await capture_loop
+
+    assert released[0] is True
 
 
 def test_own_window_is_matched_by_exact_name_in_any_case():

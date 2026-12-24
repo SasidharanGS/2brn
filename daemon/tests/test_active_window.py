@@ -658,8 +658,7 @@ def test_wayland_grabs_through_the_portal_never_mss(monkeypatch, env):
     monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
     for name, value in env.items():
         monkeypatch.setenv(name, value)
-    monkeypatch.setattr(capture, "_mss_instance", None)
-    monkeypatch.setattr(capture.mss, "mss", lambda: pytest.fail("must not open mss"))
+    monkeypatch.setattr(capture.mss, "MSS", lambda: pytest.fail("must not open mss"))
     grabs = [(1, "image", {"left": 0, "top": 0, "width": 10, "height": 10})]
     monkeypatch.setattr(capture, "_wayland_capture", SimpleNamespace(grab=lambda: grabs))
     assert capture.capture_all_monitors_with_rects() == grabs

@@ -47,7 +47,7 @@
       <h2>Which features use AI</h2>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Feature</th><th>Chat model</th><th>Embedding model</th><th>Follows Instructions?</th><th>When it runs</th></tr></thead>
+          <thead><tr><th>Feature</th><th>Chat model</th><th>Search model (built in)</th><th>Follows Instructions?</th><th>When it runs</th></tr></thead>
           <tbody>
             <tr><td>Classify captures</td><td><span class="tag warn">yes</span></td><td><span class="tag warn">yes</span> (stores summary)</td><td><span class="tag ok">yes</span></td><td>continuously</td></tr>
             <tr><td>Chat</td><td><span class="tag warn">yes</span></td><td><span class="tag warn">yes</span> (searches)</td><td><span class="tag ok">yes</span></td><td>when you ask</td></tr>
@@ -67,13 +67,13 @@
       <figure class="diagram">
         <svg viewBox="0 0 900 310" role="img" aria-labelledby="ch-t ch-d">
           <title id="ch-t">Chat retrieval flow</title>
-          <desc id="ch-d">The question (plus the previous question, for follow-ups) is embedded, then two vector searches run: top 10 activities filtered by date and category, and top 5 notes. Results farther than distance 0.8 are dropped. A prompt with sources, recent conversation and your Instructions is built and the answer streams back as server-sent events.</desc>
+          <desc id="ch-d">The question (plus the previous question, for follow-ups) is embedded, then two vector searches run: top 10 activities filtered by date and category, and top 5 notes. Results farther than distance 0.5 are dropped. A prompt with sources, recent conversation and your Instructions is built and the answer streams back as server-sent events.</desc>
           <defs><marker id="ch-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
           <rect class="n" x="15" y="115" width="130" height="64" rx="9"/><text class="t" x="80" y="142" text-anchor="middle">❓ Question</text><text class="ts" x="80" y="160" text-anchor="middle">+ date, categories</text>
           <rect class="n" x="175" y="115" width="120" height="64" rx="9"/><text class="t" x="235" y="142" text-anchor="middle">🧭 Embed</text><text class="ts" x="235" y="160" text-anchor="middle">question</text>
           <rect class="n-info" x="330" y="40" width="210" height="80" rx="10"/><text class="t" x="435" y="66" text-anchor="middle">activity_memories</text><text class="ts" x="435" y="86" text-anchor="middle">top 10 · filter by local date</text><text class="ts" x="435" y="103" text-anchor="middle">and category ($eq / $in)</text>
           <rect class="n-info" x="330" y="175" width="210" height="80" rx="10"/><text class="t" x="435" y="201" text-anchor="middle">note_memories</text><text class="ts" x="435" y="221" text-anchor="middle">top 5 · Joplin notes +</text><text class="ts" x="435" y="238" text-anchor="middle">notes shared from phone</text>
-          <rect class="n-soft" x="575" y="115" width="140" height="64" rx="9"/><text class="t" x="645" y="142" text-anchor="middle">✂️ Filter</text><text class="ts" x="645" y="160" text-anchor="middle">drop distance &gt; 0.8</text>
+          <rect class="n-soft" x="575" y="115" width="140" height="64" rx="9"/><text class="t" x="645" y="142" text-anchor="middle">✂️ Filter</text><text class="ts" x="645" y="160" text-anchor="middle">drop distance &gt; 0.5</text>
           <rect class="n-warn" x="745" y="105" width="140" height="84" rx="10"/><text class="t" x="815" y="133" text-anchor="middle">🤖 Chat model</text><text class="ts" x="815" y="153" text-anchor="middle">prompt cites source,</text><text class="ts" x="815" y="169" text-anchor="middle">time, app / note</text>
           <path class="edge" d="M145 147 L173 147" marker-end="url(#ch-a)"/>
           <path class="edge" d="M295 140 L328 85" marker-end="url(#ch-a)"/><path class="edge" d="M295 155 L328 210" marker-end="url(#ch-a)"/>
@@ -176,15 +176,15 @@
           <p class="muted">Fields: type, base_url, model, extra_headers (API only, no UI field found) + API key.</p>
         </div>
         <div class="card">
-          <h3>Embed provider</h3>
-          <p>Used to embed activity summaries and notes, and chat questions.</p>
-          <p>Types: <code>openai_compatible</code> (<code>/embeddings</code>) or <code>custom</code> (<code>{base}/v1/embeddings</code> with <code>{"inputs": […]}</code>).</p>
-          <p class="muted">Same fields + API key. No default model.</p>
+          <h3>Search model</h3>
+          <p>Turns activity summaries, notes and chat questions into vectors. Built into 2brn and run on this computer (<code>search_model.py</code>), so there is nothing to set up.</p>
+          <p>Each collection is named after the model that filled it. A new model rebuilds the index from the stored text at the next start.</p>
+          <p class="muted">snowflake-arctic-embed-xs, Apache 2.0, about 23 MB.</p>
         </div>
       </div>
       <ul class="prose" style="margin-top:1rem">
-        <li>API keys are stored in the <strong>OS keychain</strong> (service <code>2brn</code>), never in <code>config.json</code>. Environment fallbacks: <code>BRN_CHAT_API_KEY</code>, <code>BRN_EMBED_API_KEY</code>.</li>
-        <li>Saving providers in Settings <strong>hot-swaps</strong> the clients (<code>services.rebuild_ai_clients</code>), with no restart.</li>
+        <li>API keys are stored in the <strong>OS keychain</strong> (service <code>2brn</code>), never in <code>config.json</code>. Environment fallback: <code>BRN_CHAT_API_KEY</code>.</li>
+        <li>Saving the provider in Settings <strong>hot-swaps</strong> the client (<code>services.rebuild_ai_clients</code>), with no restart.</li>
         <li>There's no setting for temperature, max tokens or per-feature models: one chat model does everything.</li>
       </ul>
     </section>

@@ -88,7 +88,7 @@ async def purge_old_captures(months: int = 12, chroma_store=None) -> int:
     # Remove stale ChromaDB embeddings outside the SQLite transaction
     if chroma_store is not None and chroma_ids:
         try:
-            chroma_store.collection.delete(ids=chroma_ids)
+            chroma_store.delete_activities(chroma_ids)
             logger.info("Removed %d stale embeddings from ChromaDB", len(chroma_ids))
         except Exception:
             logger.exception("Failed to clean ChromaDB during purge")

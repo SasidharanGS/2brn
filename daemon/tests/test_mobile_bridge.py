@@ -361,8 +361,7 @@ async def test_ingest_note_chroma_delete_best_effort(client):
     fake_embed.embed = AsyncMock(return_value=[0.1] * 3)
     fake_chroma = MagicMock()
     fake_chroma.add_note = AsyncMock()
-    fake_chroma.note_collection = MagicMock()
-    fake_chroma.note_collection.delete.side_effect = RuntimeError("chroma down")
+    fake_chroma.delete_notes.side_effect = RuntimeError("chroma down")
     client.ctx.embed_client = fake_embed
     client.ctx.chroma_store = fake_chroma
 

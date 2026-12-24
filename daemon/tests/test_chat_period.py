@@ -35,7 +35,7 @@ async def _add(start: datetime, minutes: int, app: str, summary: str, category="
 
 def _service(captured: list, found=EMPTY) -> ChatService:
     embed = MagicMock()
-    embed.embed = AsyncMock(return_value=[0.1] * 8)
+    embed.embed_query = AsyncMock(return_value=[0.1] * 8)
     embed.aclose = AsyncMock()
     store = MagicMock()
     store.query = AsyncMock(return_value=found)

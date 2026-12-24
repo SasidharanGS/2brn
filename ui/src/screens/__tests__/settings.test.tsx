@@ -22,10 +22,9 @@ vi.mock('../../api/client', () => ({
 import { api } from '../../api/client'
 
 const baseSettings = {
-  paused: false, purge_months: 3, has_chat_key: false, has_embed_key: false, secret_store_available: true,
+  paused: false, purge_months: 3, has_chat_key: false, secret_store_available: true,
   screenshot_encryption_enabled: false,
   chat_provider: { type: 'openai', base_url: '', model: '' },
-  embed_provider: { type: 'openai', base_url: '', model: '' },
   capture_interval_seconds: 30, change_cooldown_seconds: 2, max_idle_tick_seconds: 60, similarity_threshold: 0.9,
   joplin_enabled: false, joplin_db_path: '', lan_access: false,
 }
@@ -68,7 +67,7 @@ describe('Settings (unified screen)', () => {
   it.each<Skin>(['modern', 'minimal'])('renders the core sections in %s skin', async skin => {
     renderSettings(skin)
     expect(await screen.findByText('Appearance')).toBeInTheDocument()
-    expect(screen.getByText('Chat Provider')).toBeInTheDocument()
+    expect(screen.getByText('AI model')).toBeInTheDocument()
     expect(screen.getByText('Screenshot Encryption')).toBeInTheDocument()
   })
 

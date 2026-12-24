@@ -135,17 +135,15 @@ def test_get_notes_since_returns_empty_on_missing_db(tmp_path):
 # ── JoplinWatcher integration tests ──────────────────────────────────────────
 
 def _make_watcher(tmp_path: Path, db_path: Path) -> tuple[JoplinWatcher, MagicMock, MagicMock]:
-    """Create a JoplinWatcher with mocked embed_client and chroma_client."""
+    """Create a JoplinWatcher with mocked embed_client and collection."""
     embed_client = MagicMock()
     embed_client.embed_batch = AsyncMock(return_value=[[0.1] * 4, [0.2] * 4])
 
     fake_collection = MagicMock()
-    chroma_client = MagicMock()
-    chroma_client.get_or_create_collection.return_value = fake_collection
 
     watcher = JoplinWatcher(
         embed_client=embed_client,
-        chroma_client=chroma_client,
+        collection=fake_collection,
         db_path=db_path,
     )
     return watcher, embed_client, fake_collection
@@ -177,11 +175,11 @@ async def test_bulk_embed_all_skips_when_db_missing(tmp_path):
     missing = tmp_path / "nope.sqlite"
     embed_client = MagicMock()
     embed_client.embed_batch = AsyncMock(return_value=[])
-    chroma_client = MagicMock()
+    collection = MagicMock()
 
     watcher = JoplinWatcher(
         embed_client=embed_client,
-        chroma_client=chroma_client,
+        collection=collection,
         db_path=missing,
     )
     # Should not raise, just log a warning

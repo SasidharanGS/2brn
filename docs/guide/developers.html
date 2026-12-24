@@ -63,7 +63,7 @@ uv run python -m brn_daemon.main          # serves 127.0.0.1:7842
 cd ui
 pnpm install
 pnpm electron:dev                         # Vite on :5173 + Electron window</code></pre>
-      <p class="prose">If no daemon is running, the dev app spawns one itself from <code>daemon/.venv</code>. Then open Settings and fill in the chat and embed providers. Nothing gets classified until they're set.</p>
+      <p class="prose">If no daemon is running, the dev app spawns one itself from <code>daemon/.venv</code>. Then open Settings and fill in the AI model. Nothing gets classified until it's set.</p>
       <div class="callout"><strong>Daemon as a login item (macOS)</strong><p>Copy <code>daemon/com.2brn.daemon.plist</code> to <code>~/Library/LaunchAgents/</code>, <strong>replace the placeholder paths</strong>, then <code>launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.2brn.daemon.plist</code>. Logs: <code>~/.2brn/daemon.log</code>. Windows / Linux auto-start isn't built (<code>docs/platform-daemon-autostart.md</code>).</p></div>
     </section>
 
@@ -115,7 +115,7 @@ pnpm build</code></pre>
             <tr><td><code>…/context.py</code> · <code>services.py</code> · <code>config.py</code></td><td>Typed app context · AI client rebuild · config.json + keychain</td></tr>
             <tr><td><code>…/capture.py</code> · <code>capture_policy.py</code> · <code>capture_pipeline.py</code></td><td>Grab + save · keep policy &amp; tick · OCR reuse &amp; routing</td></tr>
             <tr><td><code>…/dedup.py</code> · <code>ocr.py</code></td><td>Wavelet hash · RapidOCR</td></tr>
-            <tr><td><code>…/inference.py</code> · <code>llm.py</code> · <code>providers.py</code></td><td>Classification queue / clone / backfill · LiteLLM · embed clients</td></tr>
+            <tr><td><code>…/inference.py</code> · <code>llm.py</code> · <code>search_model.py</code></td><td>Classification queue / clone / backfill · LiteLLM · built-in search model</td></tr>
             <tr><td><code>…/embeddings.py</code> · <code>chat.py</code></td><td>Chroma store · RAG chat</td></tr>
             <tr><td><code>…/journal.py</code> · <code>blog.py</code> · <code>sessions.py</code></td><td>Writing · sessionizer</td></tr>
             <tr><td><code>…/db.py</code> · <code>repository.py</code> · <code>purge.py</code> · <code>encryption.py</code></td><td>Schema · SQL helpers · retention · screenshot crypto</td></tr>

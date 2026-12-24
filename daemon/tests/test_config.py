@@ -21,9 +21,6 @@ def test_load_config_returns_defaults_when_no_file(tmp_home):
     assert cfg.chat_provider.base_url == ""
     assert cfg.chat_provider.model == ""
     assert cfg.chat_provider.type == "openai_compatible"
-    assert cfg.embed_provider.base_url == ""
-    assert cfg.embed_provider.model == ""
-    assert cfg.embed_provider.type == "custom"
     assert cfg.capture_interval_seconds == 60
     assert cfg.purge_months == 12
     assert cfg.paused is False
@@ -46,7 +43,7 @@ def test_config_file_written_as_json(tmp_home):
     assert config_path.exists()
     data = json.loads(config_path.read_text())
     assert "chat_provider" in data
-    assert "embed_provider" in data
+    assert "embed_provider" not in data
     assert "gateway_url" not in data
     assert "llm_model" not in data
     assert "embed_model" not in data

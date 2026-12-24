@@ -1,20 +1,12 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import type { SettingsUpdateRequest } from '../../api/types'
-import { Badge, Button, Card, Field, Notice, Select, SectionLabel } from '../../ui-kit'
-import { LM_STUDIO_URL, OLLAMA_DOWNLOAD_URL, OLLAMA_MODELS, OLLAMA_URL, hasModel } from '../../lib/setup'
+import { Button, Card, Field, Notice, Select, SectionLabel } from '../../ui-kit'
+import { LM_STUDIO_URL, OLLAMA_DOWNLOAD_URL, OLLAMA_STARTER_MODEL, OLLAMA_URL, chatModels } from '../../lib/setup'
 
 type Detected = { ollama: string[] | null; lmstudio: string[] | null }
 
-/** The provider shapes a local OpenAI-compatible app is saved with. */
-export function localProviders(baseUrl: string, chatModel: string, embedModel: string): SettingsUpdateRequest {
-  return {
-    chat_provider: { type: 'openai_compatible', base_url: baseUrl, model: chatModel },
-    embed_provider: { type: 'openai', base_url: baseUrl, model: embedModel },
-  }
-}
-
 // "Private & free": find Ollama / LM Studio running on this computer, help get
-// the recommended models into Ollama, then save. Nothing leaves the computer.
+// a model into Ollama if it has none, then save. Nothing leaves the computer.
 export default function LocalAiPanel({ saving, onSave }: {
   saving: boolean
   onSave: (body: SettingsUpdateRequest) => void
@@ -78,77 +70,56 @@ export default function LocalAiPanel({ saving, onSave }: {
     <>
       {warning}
       {ollama !== null && (
-        <Card>
-          <SectionLabel>Ollama is running</SectionLabel>
+        <LocalModelCard app="Ollama" url={OLLAMA_URL} models={chatModels(ollama)} saving={saving} onSave={onSave}>
           <p className="k-field-hint" style={{ marginTop: 0 }}>
-            2brn needs two models: one to understand and write, one to search. Download both (once).
+            2brn needs one model. This one is small enough for most computers; if you already use a
+            larger one in Ollama, it will write better summaries.
           </p>
-          {([
-            ['Writing & chat', OLLAMA_MODELS.chat],
-            ['Search', OLLAMA_MODELS.embed],
-          ] as const).map(([label, model]) => (
-            <div key={model.name} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--k-space-sm)' }}>
-              <span style={{ fontSize: 'var(--k-text-body)', color: 'var(--k-fg)' }}>
-                {label}: <code style={{ fontFamily: 'var(--k-font-mono)' }}>{model.name}</code>{' '}
-                <span style={{ color: 'var(--k-muted)' }}>({model.size})</span>
-              </span>
-              {hasModel(ollama, model.name)
-                ? <Badge tone="ok">Downloaded</Badge>
-                : (
-                  <Button onClick={() => { void pull(model.name) }} disabled={pulling !== null}>
-                    {pulling === model.name ? (percent === null ? 'Downloading…' : `Downloading… ${percent}%`) : 'Download'}
-                  </Button>
-                )}
-            </div>
-          ))}
-          {pulling && <p className="k-field-hint" style={{ marginTop: 0 }}>Downloading — this can take several minutes. Keep 2brn open.</p>}
-          {pullError && <p className="k-field-hint" style={{ marginTop: 0, color: 'var(--k-danger)' }}>{pullError}</p>}
           <div>
-            <Button
-              variant="primary"
-              disabled={saving || !hasModel(ollama, OLLAMA_MODELS.chat.name) || !hasModel(ollama, OLLAMA_MODELS.embed.name)}
-              onClick={() => onSave(localProviders(OLLAMA_URL, OLLAMA_MODELS.chat.name, OLLAMA_MODELS.embed.name))}
-            >
-              {saving ? 'Saving…' : 'Use Ollama'}
+            <Button onClick={() => { void pull(OLLAMA_STARTER_MODEL.name) }} disabled={pulling !== null}>
+              {pulling === null
+                ? `Download ${OLLAMA_STARTER_MODEL.name} (${OLLAMA_STARTER_MODEL.size})`
+                : percent === null ? 'Downloading…' : `Downloading… ${percent}%`}
             </Button>
           </div>
-        </Card>
+          {pulling && <p className="k-field-hint" style={{ marginTop: 0 }}>Downloading — this can take several minutes. Keep 2brn open.</p>}
+          {pullError && <p className="k-field-hint" style={{ marginTop: 0, color: 'var(--k-danger)' }}>{pullError}</p>}
+        </LocalModelCard>
       )}
-      {lmstudio !== null && <LmStudioCard models={lmstudio} saving={saving} onSave={onSave} onRecheck={detect} />}
+      {lmstudio !== null && (
+        <LocalModelCard app="LM Studio" url={LM_STUDIO_URL} models={chatModels(lmstudio)} saving={saving} onSave={onSave}>
+          <p className="k-field-hint" style={{ marginTop: 0 }}>Download a model in LM Studio, then click Check again.</p>
+          <div><Button onClick={detect}>Check again</Button></div>
+        </LocalModelCard>
+      )}
     </>
   )
 }
 
-function LmStudioCard({ models, saving, onSave, onRecheck }: {
+/** A running local AI app: pick one of its models, or `children` when it has none. */
+function LocalModelCard({ app, url, models, saving, onSave, children }: {
+  app: string
+  url: string
   models: string[]
   saving: boolean
   onSave: (body: SettingsUpdateRequest) => void
-  onRecheck: () => void
+  children: ReactNode
 }) {
-  const embedGuess = models.find(m => m.includes('embed')) ?? models[0] ?? ''
-  const [chat, setChat] = useState(models.find(m => !m.includes('embed')) ?? models[0] ?? '')
-  const [embed, setEmbed] = useState(embedGuess)
-  const options = models.map(m => ({ value: m, label: m }))
+  const [picked, setPicked] = useState('')
+  const model = models.includes(picked) ? picked : models[0]
 
   return (
     <Card>
-      <SectionLabel>LM Studio is running</SectionLabel>
-      {models.length === 0 ? (
+      <SectionLabel>{app} is running</SectionLabel>
+      {models.length === 0 ? children : (
         <>
-          <p className="k-field-hint" style={{ marginTop: 0 }}>
-            Download a chat model and an embedding model in LM Studio, then click Check again.
-          </p>
-          <div><Button onClick={onRecheck}>Check again</Button></div>
-        </>
-      ) : (
-        <>
-          <Field label="Chat model"><Select value={chat} onChange={e => setChat(e.target.value)} options={options} /></Field>
-          <Field label="Embedding model" hint="Used for search. Its name usually contains “embed”.">
-            <Select value={embed} onChange={e => setEmbed(e.target.value)} options={options} />
+          <Field label="Model" hint="Used to understand your activity, write and chat. Search is built in.">
+            <Select value={model} onChange={e => setPicked(e.target.value)} options={models.map(m => ({ value: m, label: m }))} />
           </Field>
           <div>
-            <Button variant="primary" disabled={saving || !chat || !embed} onClick={() => onSave(localProviders(LM_STUDIO_URL, chat, embed))}>
-              {saving ? 'Saving…' : 'Use LM Studio'}
+            <Button variant="primary" disabled={saving}
+              onClick={() => onSave({ chat_provider: { type: 'openai_compatible', base_url: url, model } })}>
+              {saving ? 'Saving…' : `Use ${app}`}
             </Button>
           </div>
         </>

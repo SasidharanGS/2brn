@@ -15,7 +15,7 @@ from brn_daemon.db import SCHEMA_VERSION, get_db_path, init_db
 
 def _service(stream_fn) -> ChatService:
     embed = MagicMock()
-    embed.embed = AsyncMock(return_value=[0.1] * 8)
+    embed.embed_query = AsyncMock(return_value=[0.1] * 8)
     embed.aclose = AsyncMock()
     store = MagicMock()
     empty = {"documents": [[]], "metadatas": [[]], "distances": [[]]}

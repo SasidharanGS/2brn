@@ -122,10 +122,10 @@
       <span class="layer l2">How it works</span>
       <h2>The vector store</h2>
       <div class="grid two">
-        <div class="card"><h3><code>activity_memories</code></h3><p>One vector per activity <strong>summary</strong> (<code>activity-&lt;id&gt;</code>), with timestamp, app, tags, local date, category and state as filterable metadata.</p></div>
-        <div class="card"><h3><code>note_memories</code></h3><p>Joplin note chunks (<code>joplin-{note}-{chunk}</code>) and notes shared from the phone (<code>shared-note-{id}</code>).</p></div>
+        <div class="card"><h3><code>activity_memories-*</code></h3><p>One vector per activity <strong>summary</strong> (<code>activity-&lt;id&gt;</code>), with timestamp, app, tags, local date, category and state as filterable metadata.</p></div>
+        <div class="card"><h3><code>note_memories-*</code></h3><p>Joplin note chunks (<code>joplin-{note}-{chunk}</code>) and notes shared from the phone (<code>shared-note-{id}</code>).</p></div>
       </div>
-      <p class="muted" style="margin-top:1rem">Both use cosine distance (<code>embeddings.py</code>). If the vector store gets out of sync, Settings → Maintenance → re-sync rebuilds activity vectors in the background (batches of 64).</p>
+      <p class="muted" style="margin-top:1rem">Both use cosine distance (<code>embeddings.py</code>). If the vector store gets out of sync, Settings → Maintenance → re-sync adds the missing activities in the background.</p>
     </section>
 
     <section id="retention">
@@ -176,7 +176,6 @@
           <thead><tr><th>Secret</th><th>Stored in</th><th>Environment fallback</th></tr></thead>
           <tbody>
             <tr><td>Chat API key</td><td>keychain <code>2brn</code> / <code>chat_api_key</code></td><td><code>BRN_CHAT_API_KEY</code></td></tr>
-            <tr><td>Embed API key</td><td>keychain <code>2brn</code> / <code>embed_api_key</code></td><td><code>BRN_EMBED_API_KEY</code></td></tr>
             <tr><td>Screenshot password</td><td>keychain <code>2brn</code> / <code>screenshot_password</code></td><td><code>BRN_SCREENSHOT_PASSWORD</code></td></tr>
             <tr><td>Plugin env values</td><td>keychain <code>2brn-plugins</code> / <code>plugin.&lt;name&gt;.&lt;KEY&gt;</code></td><td><code>BRN_PLUGIN_&lt;NAME&gt;_&lt;KEY&gt;</code></td></tr>
             <tr><td>Master API token</td><td><code>~/.2brn/api_token</code> (0600)</td><td><code>BRN_API_TOKEN</code></td></tr>

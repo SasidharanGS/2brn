@@ -43,7 +43,8 @@ are kept only while the app is open; they aren't saved to disk.
 - **For journals, blog posts and chat**: your activity summaries, your instructions,
   your chat messages (including earlier messages in the same conversation), and
   relevant notes
-- **For search (embeddings)**: activity summaries and notes
+
+Search is never part of this: its model is built into 2brn and runs on your computer.
 
 With a **local provider** (Ollama, LM Studio on your Mac), these never leave your
 computer. With a **cloud provider** (OpenAI and others), they go to that company and

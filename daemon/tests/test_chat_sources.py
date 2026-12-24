@@ -55,7 +55,7 @@ async def client(tmp_home):
         await conn.commit()
 
     embed = MagicMock()
-    embed.embed = AsyncMock(return_value=[0.1] * 8)
+    embed.embed_query = AsyncMock(return_value=[0.1] * 8)
     embed.aclose = AsyncMock()
     store = MagicMock()
     store.query = AsyncMock(return_value={

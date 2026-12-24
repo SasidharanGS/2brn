@@ -108,7 +108,7 @@ Only needed to develop 2brn. To just use it, [download the app](#download--insta
 
 - **Python 3.12+** with [uv](https://docs.astral.sh/uv/) installed
 - **Node.js 20+** with [pnpm](https://pnpm.io/) installed
-- **An AI provider** for chat and embeddings — any OpenAI-compatible endpoint works:
+- **An AI model**, local or cloud. One is enough: search has its own, built in. For example:
   - [OpenAI](https://platform.openai.com/) — `base_url: https://api.openai.com/v1`
   - [Ollama](https://ollama.com/) (local, no API key needed) — `base_url: http://localhost:11434/v1`
   - [LM Studio](https://lmstudio.ai/) (local) — `base_url: http://localhost:1234/v1`
@@ -137,8 +137,7 @@ pnpm electron:dev
 
 ### 3. Configure your AI provider
 
-Open the app → **Settings** → fill in your **Chat Provider** and **Embed
-Provider** details. Your API key is stored in the OS keychain (never written to
+Open the app → **Settings** → fill in **AI model**. Your API key is stored in the OS keychain (never written to
 disk). Until a provider is configured, capture and OCR still run — inference,
 chat, journal and blog wait for a reachable provider and heal once one is set.
 
@@ -188,7 +187,7 @@ Open the DMG and drag **2brn** to **Applications**. Or skip the DMG with
 │                                                                        │
 │  LOCAL STORAGE              AI Provider (your choice)                  │
 │  ~/.2brn/  (SQLite,    ←──► /v1/chat/completions                       │
-│  ChromaDB, screenshots)     /v1/embeddings                             │
+│  ChromaDB, screenshots)                                                │
 └──────────────────────┬─────────────────────────────────────────────────┘
                        │  opt-in LAN bridge (bind 0.0.0.0; per-device tokens)
 ┌──────────────────────▼─────────────────────────────────────────────────┐
@@ -212,7 +211,6 @@ they live in the OS keychain.
 | Setting | Key | Description |
 |---|---|---|
 | Chat provider | `chat_provider` | LLM for inference, journal, blog, and chat (`type`, `base_url`, `model`, optional `extra_headers`) |
-| Embed provider | `embed_provider` | Embeddings for semantic search — `openai_compatible` or `custom` format |
 | Capture interval | `capture_interval_seconds` | Heartbeat seconds between forced captures (default: `60`) |
 | Change cooldown | `change_cooldown_seconds` | Min seconds between change-triggered captures per monitor (default: `5`) |
 | Max idle tick | `max_idle_tick_seconds` | Ceiling for the idle sampling backoff (default: `16`; must stay below the capture interval) |
@@ -227,13 +225,6 @@ they live in the OS keychain.
 **Excluded apps** aren't a `config.json` setting: manage them in **Settings →
 Excluded Apps**, which stores them in the database. (An `excluded_apps` key in
 `config.json` is ignored.)
-
-### Embed provider types
-
-- **`openai_compatible`** — standard OpenAI `/v1/embeddings` format
-  (`{"input": [...]}` → `{"data": [{"embedding": [...]}]}`)
-- **`custom`** — non-standard format used by some gateways
-  (`{"inputs": [...]}` → `{"data": {"embeddings": [[...]]}}`)
 
 ## Plugins (outbound integrations)
 
@@ -390,7 +381,7 @@ remove 2brn completely (macOS):
 | Capture | mss (multi-monitor), imagehash (perceptual-hash dedup) |
 | OCR | RapidOCR (PP-OCR models on ONNX Runtime) |
 | LLM chat | litellm (100+ providers), SSE streaming via sse-starlette |
-| Embeddings | Custom EmbedClient protocol (OpenAI-compatible + custom format) |
+| Search model | [snowflake-arctic-embed-xs](daemon/src/brn_daemon/models/search/README.md), built in, on ONNX Runtime |
 | Vector store | ChromaDB |
 | Database | SQLite via aiosqlite |
 | Plugins | Local MCP servers over stdio (stdlib JSON-RPC), APScheduler triggers |

@@ -49,11 +49,8 @@ async def test_put_settings_with_provider_rebuilds_clients(test_client, tmp_home
     original_chat_service = ctx.chat_service
 
     new_chat_fn = AsyncMock(return_value="new")
-    new_embed = MagicMock()
-    new_embed.aclose = AsyncMock()
 
-    with patch("brn_daemon.services.make_chat_fn", return_value=(new_chat_fn, AsyncMock())) as mock_chat, \
-         patch("brn_daemon.services.make_embed_client", return_value=new_embed):
+    with patch("brn_daemon.services.make_chat_fn", return_value=(new_chat_fn, AsyncMock())) as mock_chat:
         resp = await client.put("/settings", json={
             "chat_provider": {"type": "openai", "base_url": "http://new", "model": "gpt-4o"}
         })
@@ -62,6 +59,8 @@ async def test_put_settings_with_provider_rebuilds_clients(test_client, tmp_home
     mock_chat.assert_called_once()
     # ChatService must have been replaced with a new instance
     assert ctx.chat_service is not original_chat_service
+    # ...that still searches with the built-in model
+    assert ctx.chat_service._embed_client is ctx.embed_client
 
 
 async def test_put_settings_without_provider_skips_rebuild(test_client, tmp_home):
@@ -192,11 +191,10 @@ async def test_settings_reports_missing_secret_store(test_client, tmp_home, no_s
     assert (await client.get("/settings")).json()["secret_store_available"] is False
 
 
-@pytest.mark.parametrize("provider", ["chat_provider", "embed_provider"])
-async def test_saving_api_key_without_secret_store_says_why(test_client, tmp_home, no_secret_store, provider):
+async def test_saving_api_key_without_secret_store_says_why(test_client, tmp_home, no_secret_store):
     from brn_daemon.config import NO_SECRET_STORE_MESSAGE
     client, _ = test_client
-    resp = await client.put("/settings", json={provider: {"model": "m", "api_key": "sk-secret"}})
+    resp = await client.put("/settings", json={"chat_provider": {"model": "m", "api_key": "sk-secret"}})
     assert resp.status_code == 503
     assert resp.json()["detail"] == NO_SECRET_STORE_MESSAGE
     assert not (tmp_home / "config.json").exists()  # nothing saved, not even the model

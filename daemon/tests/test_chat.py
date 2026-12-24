@@ -46,7 +46,7 @@ async def test_chat_service_streams_answer(tmp_home):
     await init_db()
 
     mock_embed_client = MagicMock()
-    mock_embed_client.embed = AsyncMock(return_value=[0.1] * 384)
+    mock_embed_client.embed_query = AsyncMock(return_value=[0.1] * 384)
 
     mock_chroma = MagicMock()
     mock_chroma.query_notes = AsyncMock(return_value={"documents": [[]], "metadatas": [[]], "distances": [[]]})
@@ -103,7 +103,7 @@ async def test_rag_distance_cutoff_filters_high_distance_docs():
     })
 
     embed_client = MagicMock()
-    embed_client.embed = fake_embed
+    embed_client.embed_query = fake_embed
 
     svc = ChatService(
         chat_fn=MagicMock(),

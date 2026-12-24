@@ -331,7 +331,8 @@ class InferenceQueue:
         return {"sparse_cloned": cloned, "sparse_queued": rep_queued, "sparse_deferred": deferred}
 
     async def heal_unembedded(self) -> int:
-        """Re-embed activities where chroma_id IS NULL. Called at daemon startup."""
+        """Embed activities that aren't in the search index. Called at daemon startup and
+        by POST /settings/resync-chroma."""
         if not self._embedding_service:
             return 0
         import aiosqlite
@@ -345,7 +346,7 @@ class InferenceQueue:
                               a.started_at, c.app_name
                        FROM activities a
                        LEFT JOIN captures c ON c.id = a.capture_id
-                       WHERE a.chroma_id IS NULL AND a.summary IS NOT NULL AND trim(a.summary) != ''
+                       WHERE COALESCE(a.chroma_id, '') = '' AND a.summary IS NOT NULL AND trim(a.summary) != ''
                        LIMIT ?""",
                     (BATCH,),
                 )
@@ -376,7 +377,7 @@ class InferenceQueue:
                 except Exception:
                     logger.exception("Heal-pass failed for activity #%d", row["id"])
             healed += batch_healed
-            # Stop if a whole batch made no progress (e.g. embed provider down) so a
+            # Stop if a whole batch made no progress  so a
             # persistent failure can't loop forever; otherwise continue until drained.
             if batch_healed == 0 or len(rows) < BATCH:
                 break
@@ -402,9 +403,6 @@ class InferenceQueue:
     def set_chat_fn(self, chat_fn) -> None:
         """Swap the chat fn after a config change (avoids poking a private attr)."""
         self._chat_fn = chat_fn
-
-    def set_embedding_service(self, service) -> None:
-        self._embedding_service = service
 
     async def _process_one(self, capture_id: int, app_name: str, window_title: str, ocr_text: str,
                            captured_at: str | None = None) -> None:

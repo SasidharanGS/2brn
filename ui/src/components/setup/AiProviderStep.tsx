@@ -5,7 +5,7 @@ import { queryKeys } from '../../api/queryKeys'
 import type { SettingsUpdateRequest } from '../../api/types'
 import { useSettingsForm } from '../../hooks/useSettingsForm'
 import { Button, Field, Heading, Input, Notice } from '../../ui-kit'
-import { OPENAI_CHAT_MODEL, OPENAI_EMBED_MODEL, OPENAI_KEYS_URL, OPENAI_URL, hostOf, isLocalUrl } from '../../lib/setup'
+import { OPENAI_CHAT_MODEL, OPENAI_KEYS_URL, OPENAI_URL, hostOf, isLocalUrl } from '../../lib/setup'
 import ProviderFields from '../shared/ProviderFields'
 import NoSecretStoreNotice from '../shared/NoSecretStoreNotice'
 import CloudNotice from './CloudNotice'
@@ -89,12 +89,12 @@ function OpenAiPanel({ saving, onSave }: { saving: boolean; onSave: (body: Setti
       </Field>
       <Notice>
         This costs money: OpenAI bills your account for what 2brn uses. 2brn will use{' '}
-        <code>{OPENAI_CHAT_MODEL}</code> for writing and chat and <code>{OPENAI_EMBED_MODEL}</code> for search.
+        <code>{OPENAI_CHAT_MODEL}</code>.
       </Notice>
       {confirming ? (
         <CloudNotice
           provider="OpenAI" saving={saving} onCancel={() => setConfirming(false)}
-          onConfirm={() => onSave({ chat_provider: provider(OPENAI_CHAT_MODEL), embed_provider: provider(OPENAI_EMBED_MODEL) })}
+          onConfirm={() => onSave({ chat_provider: provider(OPENAI_CHAT_MODEL) })}
         />
       ) : (
         <div><Button variant="primary" disabled={noSecretStore || !key.trim()} onClick={() => setConfirming(true)}>Continue</Button></div>
@@ -108,28 +108,26 @@ function AdvancedPanel({ onSaved }: { onSaved: () => void }) {
   const [confirming, setConfirming] = useState(false)
   if (!s.settings) return <p className="k-field-hint" style={{ marginTop: 0 }}>Loading…</p>
 
-  // Where the text would go: every provider address that isn't this computer.
-  const cloudHosts = [...new Set([s.form.chatUrl, s.form.embedUrl]
-    .filter(url => !isLocalUrl(url))
-    .map(url => hostOf(url) || 'your AI provider'))]
+  // Where the text would go, unless that's this computer.
+  const cloudHost = isLocalUrl(s.form.chatUrl) ? null : hostOf(s.form.chatUrl) || 'your AI provider'
   const saveNow = () => s.saveProviders.mutate(undefined, { onSuccess: onSaved })
 
   return (
     <>
       <ProviderFields form={s.form} setField={(k, v) => { s.setField(k, v); setConfirming(false) }}
-        hasChatKey={s.settings.has_chat_key} hasEmbedKey={s.settings.has_embed_key}
+        hasChatKey={s.settings.has_chat_key}
         secretStore={s.settings.secret_store_available}>
         {!confirming && (
           <div>
             <Button variant="primary" disabled={s.saveProviders.isPending}
-              onClick={() => (cloudHosts.length ? setConfirming(true) : saveNow())}>
+              onClick={() => (cloudHost ? setConfirming(true) : saveNow())}>
               {s.saveProviders.isPending ? 'Saving…' : 'Save'}
             </Button>
           </div>
         )}
       </ProviderFields>
-      {confirming && (
-        <CloudNotice provider={cloudHosts.join(' and ')} saving={s.saveProviders.isPending}
+      {confirming && cloudHost && (
+        <CloudNotice provider={cloudHost} saving={s.saveProviders.isPending}
           onCancel={() => setConfirming(false)} onConfirm={saveNow} />
       )}
       {s.saveMessage && <div className="k-ok-banner">{s.saveMessage}</div>}

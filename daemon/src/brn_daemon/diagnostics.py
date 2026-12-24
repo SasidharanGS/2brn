@@ -145,8 +145,6 @@ def build_report(status: Mapping, lines: list[dict]) -> str:
         f"  memories: {int(s['activity_memories'])} activities, {int(s['note_memories'])} notes",
         f"  chat provider: {s['chat_provider_type']} / {s['chat_model'] or 'no model'}"
         f" ({s['chat_provider_location']})",
-        f"  embed provider: {s['embed_provider_type']} / {s['embed_model'] or 'no model'}"
-        f" ({s['embed_provider_location']})",
         f"  phone access over Wi-Fi: {_on_off(s['lan_access'])}",
         f"  Joplin sync: {_on_off(s['joplin_enabled'])}",
         "",

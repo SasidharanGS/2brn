@@ -24,8 +24,7 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 POLL_INTERVAL_SECONDS = 60
-NOTE_COLLECTION = "note_memories"
-CHUNK_SIZE = 400  # words per chunk
+CHUNK_SIZE = 350  # words per chunk: about as much as the search model reads (512 tokens)
 
 # Default Joplin SQLite path on macOS/Linux
 DEFAULT_JOPLIN_DB = Path.home() / ".config" / "joplin-desktop" / "database.sqlite"
@@ -133,7 +132,7 @@ class JoplinWatcher:
     Polls Joplin's SQLite database and keeps note_memories ChromaDB in sync.
 
     Usage (mirrors VaultWatcher API so main.py needs minimal changes):
-        watcher = JoplinWatcher(gateway=gateway, chroma_client=chroma.chroma_client)
+        watcher = JoplinWatcher(embed_client=model, collection=chroma.note_collection)
         await watcher.bulk_embed_all()   # call once on startup
         watcher.start(loop)              # starts background polling task
         watcher.stop()                   # call on shutdown
@@ -142,23 +141,14 @@ class JoplinWatcher:
     def __init__(
         self,
         embed_client,
-        chroma_client,
+        collection,
         db_path: Path | None = None,
     ):
         self._embed_client = embed_client
-        self._chroma_client = chroma_client
+        self._collection = collection
         self._db_path = db_path or DEFAULT_JOPLIN_DB
-        self._collection = None
         self._last_poll_ms: int = 0
         self._poll_task: asyncio.Task | None = None
-
-    def _get_collection(self):
-        if self._collection is None:
-            self._collection = self._chroma_client.get_or_create_collection(
-                name=NOTE_COLLECTION,
-                metadata={"hnsw:space": "cosine"},
-            )
-        return self._collection
 
     async def bulk_embed_all(self) -> None:
         """Embed all existing Joplin notes on daemon startup."""
@@ -244,7 +234,6 @@ class JoplinWatcher:
         if not chunks:
             return
 
-        collection = self._get_collection()
         note_id = note["id"]
         notebook = note.get("notebook") or ""
 
@@ -269,7 +258,7 @@ class JoplinWatcher:
         await loop.run_in_executor(
             None,
             partial(
-                collection.upsert,
+                self._collection.upsert,
                 ids=ids,
                 documents=chunks,
                 metadatas=metadatas,

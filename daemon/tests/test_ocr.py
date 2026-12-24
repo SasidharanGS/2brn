@@ -25,6 +25,30 @@ def test_extract_text_reads_text():
     assert "Hello" in result and "World" in result
 
 
+def test_extract_text_reads_every_line_of_small_text():
+    # RapidOCR's angle classifier reads some small lines upside down.
+    lines = [
+        "Yesterday the search index was rebuilt from scratch, so results",
+        "should now include every note that was added over the weekend.",
+        "Please check that older meetings still appear near the top,",
+        "and tell me if a page you expect to see is missing.",
+        "The next release changes how the timeline groups short visits.",
+        "Two visits to the same window within a minute become one entry,",
+        "which keeps the day readable without hiding any real work.",
+        "Nothing is deleted: the original records stay on this computer.",
+        "Battery use is lower when the screen has not changed for a while.",
+        "Let me know before Tuesday if the wording needs another review.",
+    ]
+    img = Image.new("RGB", (560, 240), color=(255, 255, 255))
+    ImageDraw.Draw(img).text(
+        (20, 12), "\n".join(lines), fill=(0, 0, 0), font=ImageFont.load_default(size=12), spacing=8
+    )
+    words = " ".join(lines).split()
+    found = set(extract_text(img).split())
+    recall = sum(word in found for word in words) / len(words)
+    assert recall > 0.95
+
+
 def test_extract_text_accepts_non_rgb_images():
     # Screenshots can arrive as RGBA (or grayscale); OCR must not choke on them.
     assert "Hello" in extract_text(_text_image("Hello World", mode="RGBA"))

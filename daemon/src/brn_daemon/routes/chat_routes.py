@@ -18,6 +18,7 @@ from brn_daemon.chat_dates import Period, day_period, parse_period
 from brn_daemon.content_generator import load_active_instruction_bodies
 from brn_daemon.context import AppContext, get_context
 from brn_daemon.llm import describe_error
+from brn_daemon.shutdown import end_on_shutdown
 
 logger = logging.getLogger(__name__)
 
@@ -183,7 +184,7 @@ async def chat_endpoint(body: ChatRequest, ctx: AppContext = Depends(get_context
             yield "data: " + json.dumps({"evidence": {"sources": sources(), "period": period_record}}) + "\n\n"
         yield "data: [DONE]\n\n"
 
-    return StreamingResponse(event_stream(), media_type="text/event-stream")
+    return StreamingResponse(end_on_shutdown(event_stream()), media_type="text/event-stream")
 
 
 # ── Saved conversations (desktop only: not in auth.DEVICE_ROUTES) ─────────────

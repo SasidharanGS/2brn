@@ -31,6 +31,12 @@ def _service(captured: list):
     return ChatService(chat_fn=AsyncMock(), stream_fn=fake_stream, embed_client=embed, chroma_store=store)
 
 
+async def _ask(svc, question, **kwargs):
+    """Prepare and stream a question, as the route does."""
+    async for chunk in svc.stream(await svc.prepare(question, **kwargs)):
+        yield chunk
+
+
 # ── helpers ────────────────────────────────────────────────────────────────────
 
 def test_system_prompt_unchanged_without_instructions():
@@ -90,7 +96,7 @@ async def test_chat_messages_are_system_then_history_then_question():
     svc = _service(captured)
     history = [{"role": "user", "content": "what did I do monday?"},
                {"role": "assistant", "content": "You coded in VS Code."}]
-    out = [c async for c in svc.chat(question="and tuesday?", instructions=["be brief"], history=history)]
+    out = [c async for c in _ask(svc, "and tuesday?", instructions=["be brief"], history=history)]
     assert out == ["ok"]
     msgs = captured[0]
     assert msgs[0]["role"] == "system" and "- be brief" in msgs[0]["content"]
@@ -101,7 +107,7 @@ async def test_chat_messages_are_system_then_history_then_question():
 async def test_chat_without_history_or_instructions_is_unchanged():
     captured: list = []
     svc = _service(captured)
-    _ = [c async for c in svc.chat(question="hi")]
+    _ = [c async for c in _ask(svc, "hi")]
     msgs = captured[0]
     assert [m["role"] for m in msgs] == ["system", "user"]
     assert msgs[0]["content"] == CHAT_SYSTEM_PROMPT
@@ -112,7 +118,7 @@ async def test_retrieval_includes_the_previous_question_for_follow_ups():
     svc = _service(captured)
     history = [{"role": "user", "content": "what did I do monday?"},
                {"role": "assistant", "content": "You coded."}]
-    _ = [c async for c in svc.chat(question="and tuesday?", history=history)]
+    _ = [c async for c in _ask(svc, "and tuesday?", history=history)]
     svc._embed_client.embed.assert_awaited_once_with("what did I do monday?\nand tuesday?")
     # ...and the model is told it may answer follow-ups from the conversation.
     assert "Earlier messages in this conversation" in captured[0][0]["content"]
@@ -121,7 +127,7 @@ async def test_retrieval_includes_the_previous_question_for_follow_ups():
 async def test_retrieval_uses_just_the_question_without_history():
     captured: list = []
     svc = _service(captured)
-    _ = [c async for c in svc.chat(question="current question")]
+    _ = [c async for c in _ask(svc, "current question")]
     svc._embed_client.embed.assert_awaited_once_with("current question")
 
 
@@ -130,7 +136,7 @@ async def test_embed_failure_raises_instead_of_streaming_an_apology():
     svc = _service(captured)
     svc._embed_client.embed = AsyncMock(side_effect=ConnectionError("embed down"))
     with pytest.raises(RuntimeError, match="couldn't process"):
-        _ = [c async for c in svc.chat(question="hi")]
+        _ = [c async for c in _ask(svc, "hi")]
     assert captured == []  # nothing was sent to the model
 
 

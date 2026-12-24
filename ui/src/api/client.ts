@@ -29,6 +29,10 @@ export interface ChatStreamOptions {
   categories?: string[]
   history?: ChatTurn[]
   conversationId?: string
+  /** Answer the conversation's latest question again, replacing its answer. */
+  regenerate?: boolean
+  /** Aborting stops the answer; the daemon keeps what it had written. */
+  signal?: AbortSignal
   onEvidence?: (evidence: ChatEvidence) => void
 }
 
@@ -230,7 +234,7 @@ export const api = {
   },
 
   /** Streams the answer's text; `onEvidence` gets what it was based on, at the end. */
-  chatStream: async function* (question: string, { date, categories, history, conversationId, onEvidence }: ChatStreamOptions) {
+  chatStream: async function* (question: string, { date, categories, history, conversationId, regenerate, signal, onEvidence }: ChatStreamOptions) {
     const res = await authedFetch('/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -240,7 +244,9 @@ export const api = {
         category_filters: categories,
         history: history?.length ? history : undefined,
         conversation_id: conversationId,
+        regenerate,
       }),
+      signal,
     })
     if (!res.ok) throw new ApiError(res.status, `POST /chat failed: ${res.status}`)
     if (!res.body) return

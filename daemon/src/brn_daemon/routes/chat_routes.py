@@ -27,6 +27,11 @@ router = APIRouter()
 # stops it being garbage-collected before it finishes.
 _background_saves: set[asyncio.Task] = set()
 
+# The request now answering each conversation. A stopped answer is saved a moment after
+# its client hangs up; if a newer request got there first, that late save is dropped, or
+# it would land after (or duplicate) the new answer.
+_answering: dict[str, object] = {}
+
 
 def _save_in_background(coro: Coroutine[Any, Any, None]) -> None:
     task = asyncio.get_running_loop().create_task(coro)
@@ -54,6 +59,9 @@ class ChatRequest(BaseModel):
     # When set, the question and its reply are saved to this conversation (created on
     # its first question). Clients that omit it (the phone) get nothing saved.
     conversation_id: UUID | None = None
+    # Answer the conversation's latest question again, replacing its reply. `question`
+    # is that question, and `history` the turns before it.
+    regenerate: bool = False
 
 
 async def _choose_period(
@@ -85,8 +93,9 @@ async def chat_endpoint(body: ChatRequest, ctx: AppContext = Depends(get_context
     } if period else None
 
     async def save_reply(content: str, error: bool, sources: list[dict] | None = None) -> None:
-        if conversation_id is None:
+        if conversation_id is None or _answering.get(conversation_id) is not request_token:
             return
+        del _answering[conversation_id]
         try:
             await repository.add_chat_message(
                 conversation_id, "assistant", content, error=error, period=period_record, sources=sources,
@@ -94,8 +103,13 @@ async def chat_endpoint(body: ChatRequest, ctx: AppContext = Depends(get_context
         except Exception:
             logger.exception("Could not save the chat reply")
 
-    # The question is saved before anything streams, so it is kept even if the reply fails.
+    request_token = object()
     if conversation_id is not None:
+        _answering[conversation_id] = request_token
+    # The question is saved before anything streams, so it is kept even if the reply fails.
+    if conversation_id is not None and body.regenerate:
+        await repository.drop_last_reply(conversation_id)
+    elif conversation_id is not None:
         await repository.add_chat_message(conversation_id, "user", body.question)
 
     if not service:
@@ -139,8 +153,9 @@ async def chat_endpoint(body: ChatRequest, ctx: AppContext = Depends(get_context
             if rest:
                 reply.append(rest)
                 yield "data: " + json.dumps({"chunk": rest}) + "\n\n"
-        except asyncio.CancelledError:
-            # The client went away mid-answer: keep what arrived, marked as cut off.
+        except (asyncio.CancelledError, GeneratorExit):
+            # The user stopped the answer, or the client went away: keep what arrived,
+            # marked as cut off. (GeneratorExit when that happens between two chunks.)
             logger.debug("Chat SSE client disconnected")
             if conversation_id is not None:
                 _save_in_background(save_reply("".join(reply), error=True, sources=sources()))

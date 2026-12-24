@@ -74,3 +74,8 @@ export function formatSourceTime(source: { start: string | null; end: string | n
   const start = new Date(source.start)
   return `${day(start, now)}, ${clock(start)}`
 }
+
+/** An answer's text to copy elsewhere, without its [1] markers: their sources stay behind. */
+export function withoutCitations(text: string, sourceCount: number): string {
+  return text.replace(/ ?\[(\d{1,3})\]/g, (marker, n) => (Number(n) >= 1 && Number(n) <= sourceCount ? '' : marker))
+}

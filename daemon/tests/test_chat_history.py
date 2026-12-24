@@ -169,3 +169,56 @@ def test_conversation_routes_are_desktop_only():
     assert device_may_call("POST", "/chat")
     assert not device_may_call("GET", "/chat/conversations")
     assert not device_may_call("DELETE", f"/chat/conversations/{uuid.uuid4()}")
+
+
+async def test_regenerate_replaces_the_last_reply_only(make_client):
+    cid = str(uuid.uuid4())
+    replies = iter(["one", "two", "better two"])
+
+    async def stream(messages):
+        yield next(replies)
+
+    async with make_client(stream) as client:
+        await client.post("/chat", json={"question": "q1", "conversation_id": cid})
+        await client.post("/chat", json={"question": "q2", "conversation_id": cid})
+        await client.post("/chat", json={"question": "q2", "conversation_id": cid, "regenerate": True})
+        conv = (await client.get(f"/chat/conversations/{cid}")).json()
+    assert [m["content"] for m in conv["messages"]] == ["q1", "one", "q2", "better two"]
+
+
+async def test_a_stopped_reply_saved_late_does_not_follow_its_replacement(make_client):
+    """Stop, then Regenerate before the daemon notices the first client left."""
+    from brn_daemon.routes import chat_routes
+
+    cid = uuid.uuid4()
+
+    async def slow(messages):
+        yield "Half an "
+        await asyncio.Event().wait()
+
+    async with make_client(slow) as client:
+        ctx = client._transport.app.state.context
+        first = await chat_routes.chat_endpoint(chat_routes.ChatRequest(question="q", conversation_id=cid), ctx)
+        assert "Half an " in await first.body_iterator.__anext__()
+
+        ctx.chat_service = _service(_answer)
+        await client.post("/chat", json={"question": "q", "conversation_id": str(cid), "regenerate": True})
+        await first.body_iterator.aclose()  # only now does the stopped request end
+        await asyncio.gather(*chat_routes._background_saves)
+        conv = await repository.get_chat_conversation(str(cid))
+    assert [m["content"] for m in conv["messages"]] == ["q", "Mostly focused."]
+    assert str(cid) not in chat_routes._answering
+
+
+async def test_a_reply_stopped_between_chunks_is_kept(make_client):
+    from brn_daemon.routes import chat_routes
+
+    cid = uuid.uuid4()
+    async with make_client(_answer) as client:
+        response = await chat_routes.chat_endpoint(
+            chat_routes.ChatRequest(question="q", conversation_id=cid), client._transport.app.state.context)
+        await response.body_iterator.__anext__()
+        await response.body_iterator.aclose()
+        await asyncio.gather(*chat_routes._background_saves)
+        conv = await repository.get_chat_conversation(str(cid))
+    assert [(m["content"], m["error"]) for m in conv["messages"]] == [("q", False), ("Mostly ", True)]

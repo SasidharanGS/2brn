@@ -12,6 +12,9 @@ export const ALL_STATES = ['productive','focused','chilling','procrastinating','
 export type TimelineCategory = typeof ALL_CATEGORIES[number]
 export type TimelineState = typeof ALL_STATES[number]
 
+// Defined once so the list isn't sorted again on every render.
+const newestFirst = (acts: ActivityRecord[]) => [...acts].sort((a, b) => b.started_at.localeCompare(a.started_at))
+
 /** Timeline data + filter/selection state for the selected date. */
 export function useTimelineFeed() {
   const { selectedDate } = useAppDate()
@@ -28,20 +31,15 @@ export function useTimelineFeed() {
     setSearch('')
   }, [selectedDate])
 
-  const { data: activities = [], isLoading: loadActs } = useQuery({
+  const { data: activities = [], isLoading: loading } = useQuery({
     queryKey: queryKeys.activities(selectedDate),
     queryFn: () => api.getActivities({ date: selectedDate }),
-    select: acts => [...acts].sort((a, b) => b.started_at.localeCompare(a.started_at)),
-  })
-  const { data: captures = [], isLoading: loadCaps } = useQuery({
-    queryKey: queryKeys.captures(selectedDate),
-    queryFn: () => api.getCaptures(selectedDate),
+    select: newestFirst,
   })
   const { data: sessions } = useQuery({
     queryKey: queryKeys.sessions(selectedDate),
     queryFn: () => api.getSessions(selectedDate),
   })
-  const loading = loadActs || loadCaps
 
   // Apply filters
   const filtered = useMemo(() => {
@@ -70,7 +68,7 @@ export function useTimelineFeed() {
 
   return {
     selectedDate,
-    activities, captures, sessions, loading,
+    activities, sessions, loading,
     filtered, presentCategories, presentStates,
     selected, setSelected,
     categoryFilter, setCategoryFilter,

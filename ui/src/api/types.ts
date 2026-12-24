@@ -17,16 +17,6 @@ export interface DaemonStatus {
   daemon_version: string
 }
 
-export interface CaptureRecord {
-  id: number
-  captured_at: string
-  app_name: string | null
-  window_title: string | null
-  file_path: string | null
-  trigger: string | null
-  monitor_index: number | null
-}
-
 export interface ActivityRecord {
   id: number
   capture_id: number | null
@@ -72,6 +62,7 @@ export interface SessionBlock {
 
 export interface SessionsResponse {
   date: string
+  capture_count: number
   capture_interval_seconds: number
   gap_split_seconds: number
   blocks: SessionBlock[]

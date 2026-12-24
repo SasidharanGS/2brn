@@ -275,6 +275,18 @@ async def test_sessions_route_groups_by_app(sessions_client):
     assert "work" in data["totals"]["by_category"]
 
 
+async def test_sessions_route_counts_each_capture_once(sessions_client):
+    async with aiosqlite.connect(get_db_path()) as conn:
+        await conn.execute(
+            "INSERT INTO activities (capture_id, started_at, summary, task_category) "
+            "SELECT capture_id, started_at, 'a second activity', 'work' FROM activities WHERE capture_id = 1"
+        )
+        await conn.commit()
+    sessions = (await sessions_client.get("/sessions?date=2026-05-28")).json()
+    captures = (await sessions_client.get("/captures?date=2026-05-28")).json()
+    assert sessions["capture_count"] == len(captures) == 3
+
+
 async def test_sessions_route_rejects_malformed_date(sessions_client):
     resp = await sessions_client.get("/sessions?date=not-a-date")
     assert resp.status_code == 400
@@ -284,6 +296,7 @@ async def test_sessions_route_empty_day(sessions_client):
     resp = await sessions_client.get("/sessions?date=2026-05-29")
     assert resp.status_code == 200
     data = resp.json()
+    assert data["capture_count"] == 0
     assert data["blocks"] == []
     assert data["totals"]["observed_seconds"] == 0
 
@@ -333,6 +346,7 @@ async def test_activityless_captures_become_unclassified_blocks(unclassified_cli
     resp = await unclassified_client.get("/sessions?date=2026-05-28")
     assert resp.status_code == 200
     data = resp.json()
+    assert data["capture_count"] == 4  # with or without an activity
     assert len(data["blocks"]) == 2
     work, unclassified = data["blocks"]
     assert work["task_category"] == "work"

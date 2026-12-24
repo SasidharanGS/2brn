@@ -36,6 +36,10 @@ async def get_sessions(date: str = Query(..., description="Local day, YYYY-MM-DD
     async with get_conn() as conn:
         conn.row_factory = aiosqlite.Row
         samples = await fetch_samples(conn, lo, hi)
+        # Counted apart from the samples: one capture can have several activities.
+        [[capture_count]] = await conn.execute_fetchall(
+            "SELECT COUNT(*) FROM captures WHERE captured_at >= ? AND captured_at <= ?", (lo, hi)
+        )
 
     # Blocks never extend past the day or, for today, past the present moment.
     range_end = min(
@@ -46,6 +50,7 @@ async def get_sessions(date: str = Query(..., description="Local day, YYYY-MM-DD
 
     return {
         "date": date,
+        "capture_count": capture_count,
         "capture_interval_seconds": policy.capture_interval_seconds,
         "gap_split_seconds": policy.gap_split_seconds,
         "blocks": [

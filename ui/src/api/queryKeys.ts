@@ -5,7 +5,6 @@ export const queryKeys = {
   activities: (date: string) => ['activities', date] as const,
   activityDates: (month: string) => ['activity-dates', month] as const,
   sessions: (date: string) => ['sessions', date] as const,
-  captures: (date: string) => ['captures', date] as const,
   journal: (date: string) => ['journal', date] as const,
   blog: (date: string) => ['blog', date] as const,
   settings: () => ['settings'] as const,

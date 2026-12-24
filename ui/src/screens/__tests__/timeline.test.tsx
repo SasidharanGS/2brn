@@ -9,12 +9,18 @@ import Timeline from '../Timeline'
 vi.mock('../../api/client', () => ({
   api: {
     getActivities: vi.fn(),
-    getCaptures: vi.fn(),
     getSessions: vi.fn(),
   },
 }))
 
+// Every row draws its title once per render, so this counts row renders.
+vi.mock('../../utils/timeline', async importActual => {
+  const actual = await importActual<typeof import('../../utils/timeline')>()
+  return { ...actual, activityTitle: vi.fn(actual.activityTitle) }
+})
+
 import { api } from '../../api/client'
+import { activityTitle } from '../../utils/timeline'
 
 function renderTimeline(skin: Skin) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -29,12 +35,11 @@ function renderTimeline(skin: Skin) {
   )
 }
 
-const emptySessions = { blocks: [], totals: { observed_seconds: 0, by_category: {} } }
+const emptySessions = { capture_count: 0, blocks: [], totals: { observed_seconds: 0, by_category: {} } }
 
 describe('Timeline (unified screen)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    ;(api.getCaptures as Mock).mockResolvedValue([])
     ;(api.getSessions as Mock).mockResolvedValue(emptySessions)
   })
 
@@ -130,12 +135,12 @@ describe('Timeline behaves the same in both themes', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    ;(api.getCaptures as Mock).mockResolvedValue([])
     ;(api.getActivities as Mock).mockResolvedValue([report])
   })
 
   it.each<Skin>(['modern', 'minimal'])('draws one session lane per monitor, labelled (%s)', async skin => {
     ;(api.getSessions as Mock).mockResolvedValue({
+      capture_count: 2,
       blocks: [
         block(1, '2026-06-14T09:00:00', '2026-06-14T09:30:00', 'Pages'),
         block(2, '2026-06-14T09:10:00', '2026-06-14T09:40:00', 'Safari'),
@@ -155,6 +160,7 @@ describe('Timeline behaves the same in both themes', () => {
 
   it.each<Skin>(['modern', 'minimal'])('labels lanes with the monitor name, else "Monitor N" (%s)', async skin => {
     ;(api.getSessions as Mock).mockResolvedValue({
+      capture_count: 2,
       blocks: [
         { ...block(1, '2026-06-14T09:00:00', '2026-06-14T09:30:00', 'Pages'), monitor_name: 'Built-in Retina Display' },
         // An older capture on the same monitor has no name; the most common name wins.
@@ -170,6 +176,7 @@ describe('Timeline behaves the same in both themes', () => {
 
   it.each<Skin>(['modern', 'minimal'])('omits the lane label with a single monitor (%s)', async skin => {
     ;(api.getSessions as Mock).mockResolvedValue({
+      capture_count: 2,
       blocks: [block(1, '2026-06-14T09:00:00', '2026-06-14T09:30:00', 'Pages')],
       totals: { observed_seconds: 1800, by_category: { work: 1800 } },
     })
@@ -205,6 +212,39 @@ describe('Timeline behaves the same in both themes', () => {
     await screen.findByText('Scrolled')
     const tick = screen.getAllByTitle(/11:00 am/i).find(el => el.tagName === 'BUTTON')!
     expect(tick.querySelector('span')!.style.background).toBe('var(--k-state-productive)')
+  })
+
+  it.each<Skin>(['modern', 'minimal'])('takes the capture count from the sessions (%s)', async skin => {
+    ;(api.getSessions as Mock).mockResolvedValue({ ...emptySessions, capture_count: 1234 })
+    renderTimeline(skin)
+    expect(await screen.findByText('1234 captures · 1 activities')).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search activities' }), { target: { value: 'report' } })
+    expect(screen.getByText('1 of 1 activities · 1234 captures')).toBeInTheDocument()
+  })
+
+  it.each<Skin>(['modern', 'minimal'])('lists the activities without a capture count when sessions fail (%s)', async skin => {
+    ;(api.getSessions as Mock).mockRejectedValue(new Error('down'))
+    renderTimeline(skin)
+    expect(await screen.findByText('Wrote the report')).toBeInTheDocument()
+    expect(screen.getByText('1 activities')).toBeInTheDocument()
+  })
+
+  it.each<Skin>(['modern', 'minimal'])('redraws no row on a rail hover and one row on expand (%s)', async skin => {
+    ;(api.getSessions as Mock).mockResolvedValue(emptySessions)
+    ;(api.getActivities as Mock).mockResolvedValue([report, { ...report, id: 2, summary: 'Watched a video' }])
+    renderTimeline(skin)
+    const row = await screen.findByRole('button', { name: /Wrote the report/ })
+    await screen.findByText('0 captures · 2 activities')
+    const tick = screen.getAllByTitle(/09:00 am/i).find(el => el.tagName === 'BUTTON')!
+    ;(activityTitle as Mock).mockClear()
+    fireEvent.mouseEnter(tick)
+    expect(tick.querySelector('span')).toHaveStyle({ width: '44px' })
+    fireEvent.mouseLeave(tick)
+    expect(tick.querySelector('span')).toHaveStyle({ width: '28px' })
+    expect(activityTitle).not.toHaveBeenCalled()
+    fireEvent.click(row)
+    expect(row).toHaveAttribute('aria-expanded', 'true')
+    expect((activityTitle as Mock).mock.calls.map(([a]) => a.id)).toEqual([1])
   })
 
   it.each<Skin>(['modern', 'minimal'])('toggles a filter chip and filters the list (%s)', async skin => {

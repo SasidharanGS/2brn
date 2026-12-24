@@ -37,11 +37,6 @@ const STUB_ACTIVITIES = [
   { id: 3, capture_id: 3, started_at: new Date(Date.now() - 10800000).toISOString(), ended_at: new Date(Date.now() - 7200000).toISOString(), summary: 'Writing tests for daemon module', tags: 'testing,python', task_category: 'work', task_category_confidence: 0.92, productivity_state: 'deep_work', productivity_confidence: 0.88, category_overridden_by_user: false },
 ]
 
-const STUB_CAPTURES = [
-  { id: 1, captured_at: new Date().toISOString(), app_name: 'Visual Studio Code', window_title: 'capture-screenshots.mjs — 2brn', file_path: null, trigger: 'interval', monitor_index: 0 },
-  { id: 2, captured_at: new Date(Date.now() - 60000).toISOString(), app_name: 'Safari', window_title: 'Playwright Docs', file_path: null, trigger: 'interval', monitor_index: 0 },
-]
-
 const STUB_JOURNAL = {
   date: TODAY,
   content: `# Journal — ${TODAY}\n\nToday was a productive day focused on the 2brn project. Spent most of the morning implementing the screenshot export feature using Playwright. The work required understanding the Electron + Vite dev server setup and how to mock API responses for headless capture.\n\n## Highlights\n- Implemented Playwright-based screenshot script\n- Mocked all daemon API endpoints\n- Captured all 9 sections in both light and dark themes\n\n## Tomorrow\n- Review generated screenshots\n- Share with design team for feedback`,
@@ -148,6 +143,7 @@ const STUB_DEBUG_STATUS = {
 }
 
 const STUB_SESSIONS = {
+  capture_count: 42,
   blocks: [
     { start: `${TODAY}T07:53:00`, end: `${TODAY}T09:10:00`, monitor_index: 0, app_name: 'Visual Studio Code', task_category: 'work', duration_seconds: 4620, summary: 'Writing tests for daemon module' },
     { start: `${TODAY}T09:15:00`, end: `${TODAY}T09:50:00`, monitor_index: 0, app_name: 'Safari', task_category: 'research', duration_seconds: 2100, summary: 'Reading documentation' },
@@ -169,7 +165,6 @@ function stubResponse(url) {
   const p = new URL(url).pathname
   if (p === '/status') return STUB_STATUS
   if (p.startsWith('/activities')) return STUB_ACTIVITIES
-  if (p.startsWith('/captures')) return STUB_CAPTURES
   if (p.match(/^\/journal\//)) return STUB_JOURNAL
   if (p.match(/^\/blog\//)) return STUB_BLOG
   if (p.startsWith('/insights/daily')) return STUB_DAILY_INSIGHTS

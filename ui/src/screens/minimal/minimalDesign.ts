@@ -19,8 +19,3 @@ export const STATE_INK: Record<string, number> = {
 export function stateInk(state: string | null | undefined): number {
   return STATE_INK[state ?? ''] ?? 0
 }
-
-/** CSS color for a state's ramp step. */
-export function inkVar(level: number): string {
-  return `var(--ink-${Math.max(0, Math.min(4, level))})`
-}

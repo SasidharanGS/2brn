@@ -7,6 +7,8 @@ import logging
 from datetime import UTC, datetime
 
 from brn_daemon.db import get_conn
+from brn_daemon.inference import UNCLASSIFIED_SQL
+from brn_daemon.ocr import is_text_sparse
 from brn_daemon.timeutil import local_day_bounds_utc
 
 logger = logging.getLogger(__name__)
@@ -67,6 +69,24 @@ def condense_summaries(summaries: list[str]) -> list[str]:
         return kept
     step = len(kept) / MAX_SUMMARIES
     return [kept[int(i * step)] for i in range(MAX_SUMMARIES)]
+
+
+async def is_entry_missing(table: str, date_str: str) -> bool:
+    """Whether a past day has activities but no entry in ``table``, and nothing left to
+    classify: an entry written before that would miss part of the day."""
+    lo, hi = local_day_bounds_utc(date_str)
+    async with get_conn() as conn:
+        cur = await conn.execute(f"SELECT 1 FROM {table} WHERE date = ?", (date_str,))
+        if await cur.fetchone():
+            return False
+        cur = await conn.execute(
+            f"SELECT c.ocr_text {UNCLASSIFIED_SQL} AND c.captured_at >= ? AND c.captured_at <= ?",
+            (lo, hi),
+        )
+        async for (text,) in cur:
+            if not is_text_sparse(text):
+                return False
+    return bool(await fetch_day_summaries(date_str))
 
 
 async def upsert_generated_content(

@@ -35,12 +35,12 @@ from brn_daemon.capture_pipeline import CaptureRecorder
 from brn_daemon.capture_policy import CapturePolicy, Frame, is_own_window, shows_private_window
 from brn_daemon.chat import ChatService
 from brn_daemon.config import (
-    BlogScheduleConfig,
-    ScheduleConfig,
     blog_cron_kwargs,
     get_screenshot_password,
+    is_blog_day,
     load_config,
 )
+from brn_daemon.content_generator import is_entry_missing
 from brn_daemon.context import AppContext
 from brn_daemon.db import NewerDatabaseError, get_conn, get_db_path, init_db
 from brn_daemon.dedup import compute_phash
@@ -48,7 +48,7 @@ from brn_daemon.embeddings import ChromaStore, EmbeddingService
 from brn_daemon.encryption import is_locked, load_encryption_state, verify_password
 from brn_daemon.inference import InferenceQueue
 from brn_daemon.journal import JournalGenerator
-from brn_daemon.llm import describe_error, make_chat_fn
+from brn_daemon.llm import describe_error, is_rejection, make_chat_fn
 from brn_daemon.plugins import EventBus, EventNames, PluginOrchestrator
 from brn_daemon.purge import delete_old_db_backup, purge_old_captures, sweep_orphaned_screenshots
 from brn_daemon.repository import device_id_for_token, plugin_env_keys, touch_device
@@ -187,6 +187,13 @@ async def lifespan(app: FastAPI):
         id="blog_job",
         args=[blog_gen, event_bus],
     )
+    scheduler.add_job(
+        _write_missing_entry,
+        # At half past, a journal scheduled just before midnight is done.
+        "cron", minute=30, id="missing_entries",
+        args=[ctx, journal_gen, blog_gen],
+        next_run_time=datetime.now().astimezone() + STARTUP_DELAY,
+    )
     schedule_purge(scheduler, ctx)
     scheduler.add_job(
         _reset_capture_count_job,
@@ -199,9 +206,6 @@ async def lifespan(app: FastAPI):
     orchestrator = PluginOrchestrator(event_bus=event_bus, scheduler=scheduler, chat_fn=chat_fn)
     await orchestrator.start()
     ctx.plugin_orchestrator = orchestrator
-
-    asyncio.create_task(_startup_backfill_journal(journal_gen, event_bus, cfg.journal_schedule))
-    asyncio.create_task(_startup_backfill_blog(blog_gen, event_bus, cfg.blog_schedule))
 
     inference_task = asyncio.create_task(inference_queue.run())
     asyncio.create_task(_prepare_search_index(chroma, embed_client, inference_queue))
@@ -265,13 +269,8 @@ async def _prepare_search_index(
     await inference_queue.heal_unembedded()
 
 
-async def _journal_job(
-    journal_gen: JournalGenerator,
-    event_bus,
-    target_date: dt_date | None = None,
-) -> None:
-    if target_date is None:
-        target_date = dt_date.today()
+async def _journal_job(journal_gen: JournalGenerator, event_bus) -> None:
+    target_date = dt_date.today()
     try:
         journal_content = await journal_gen.generate(target_date=target_date)
         if journal_content and event_bus:
@@ -283,13 +282,8 @@ async def _journal_job(
         logger.error("Journal job failed for %s: %s", target_date, describe_error(exc))
 
 
-async def _blog_job(
-    blog_gen: BlogGenerator,
-    event_bus,
-    target_date: dt_date | None = None,
-) -> None:
-    if target_date is None:
-        target_date = dt_date.today()
+async def _blog_job(blog_gen: BlogGenerator, event_bus) -> None:
+    target_date = dt_date.today()
     try:
         blog_content = await blog_gen.generate(target_date=target_date)
         if blog_content and event_bus:
@@ -301,50 +295,42 @@ async def _blog_job(
         logger.error("Blog job failed for %s: %s", target_date, describe_error(exc))
 
 
-async def _startup_backfill_journal(
-    journal_gen: JournalGenerator,
-    event_bus,
-    schedule: ScheduleConfig,
+MISSING_ENTRY_DAYS = 30
+
+
+async def _write_missing_entry(
+    ctx: AppContext, journal_gen: JournalGenerator, blog_gen: BlogGenerator,
 ) -> None:
-    # Local clock: APScheduler fires the journal job at the local schedule hour,
-    # so the "have we already passed it today?" check must be local too.
-    now = datetime.now()
-    if now.hour < schedule.hour or (now.hour == schedule.hour and now.minute < schedule.minute):
-        return
+    """Write the newest journal or blog post missing from the last 30 days.
+
+    One per run, so a slow local model isn't kept busy for hours. No event is emitted: a
+    plugin rule acts on every event at once, so it would send old entries to other apps.
+    """
+    blog_schedule = load_config().blog_schedule
     today = dt_date.today()
-    async with get_conn() as conn:
-        cur = await conn.execute("SELECT id FROM journals WHERE date = ?", (today.isoformat(),))
-        if await cur.fetchone():
-            return
-    logger.info("Startup backfill: journal missed for %s — running now", today)
-    await _journal_job(journal_gen, event_bus, target_date=today)
+    for days_ago in range(1, MISSING_ENTRY_DAYS + 1):
+        day = today - timedelta(days=days_ago)
+        date_str = day.isoformat()
+        entries: list = [("journals", journal_gen, ctx.journal_generating)]
+        if is_blog_day(blog_schedule, day):
+            entries.append(("blog_posts", blog_gen, ctx.blog_generating))
+        for table, generator, generating in entries:
+            if not await is_entry_missing(table, date_str) or date_str in generating:
+                continue
+            generating.add(date_str)
+            try:
+                await generator.generate(target_date=day)
+                return
+            except Exception as exc:
+                logger.error("Missing entry for %s (%s) failed: %s", date_str, table, describe_error(exc))
+                # A refused day is refused every time, so it mustn't hold up the older ones.
+                if not is_rejection(exc):
+                    return
+            finally:
+                generating.discard(date_str)
 
 
-async def _startup_backfill_blog(
-    blog_gen: BlogGenerator,
-    event_bus,
-    schedule: "BlogScheduleConfig",
-) -> None:
-    # Local clock — see _startup_backfill_journal.
-    now = datetime.now()
-    if schedule.frequency == "monthly" and now.day != schedule.day:
-        return
-    if schedule.frequency == "weekly" and schedule.days_of_week:
-        day_names = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
-        if day_names[now.weekday()] not in schedule.days_of_week:
-            return
-    if now.hour < schedule.hour or (now.hour == schedule.hour and now.minute < schedule.minute):
-        return
-    today = dt_date.today()
-    async with get_conn() as conn:
-        cur = await conn.execute("SELECT id FROM blog_posts WHERE date = ?", (today.isoformat(),))
-        if await cur.fetchone():
-            return
-    logger.info("Startup backfill: blog missed for %s — running now", today)
-    await _blog_job(blog_gen, event_bus, target_date=today)
-
-
-PURGE_STARTUP_DELAY = timedelta(minutes=1)
+STARTUP_DELAY = timedelta(minutes=1)
 
 
 def schedule_purge(scheduler: AsyncIOScheduler, ctx: AppContext) -> None:
@@ -356,7 +342,7 @@ def schedule_purge(scheduler: AsyncIOScheduler, ctx: AppContext) -> None:
         "cron", hour=2, minute=0, id="purge_daily",
         args=[ctx],
         misfire_grace_time=None,
-        next_run_time=datetime.now().astimezone() + PURGE_STARTUP_DELAY,
+        next_run_time=datetime.now().astimezone() + STARTUP_DELAY,
     )
 
 

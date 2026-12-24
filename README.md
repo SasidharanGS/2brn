@@ -217,7 +217,7 @@ they live in the OS keychain.
 | Similarity threshold | `similarity_threshold` | Perceptual-hash similarity above which a frame counts as unchanged (default: `0.95`) |
 | Purge after | `purge_months` | Auto-delete screenshots older than N months (default: `12`) |
 | Paused | `paused` | Pause/resume capture |
-| Journal schedule | `journal_schedule` | `{hour, minute}` the daily journal is written (default: `21:00`) |
+| Journal schedule | `journal_schedule` | `{hour, minute}` the daily journal is written (default: `21:00`). One missed in the last 30 days is written later |
 | Blog schedule | `blog_schedule` | `{frequency, hour, minute, day, days_of_week}` — `daily` / `weekly` / `monthly` |
 | LAN access | `lan_access` | Bind `0.0.0.0` for the mobile companion — the **Settings → Network** toggle (default: `false`; takes effect when the daemon restarts) |
 | Joplin embedding | `joplin_enabled`, `joplin_db_path` | Optional note embedding (default: off) |

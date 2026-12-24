@@ -21,12 +21,6 @@ def build_journal_prompt(target_date: str, summaries: list[str]) -> str:
     from datetime import date as _date
     parsed = _date.fromisoformat(target_date)
     date_line = f"Date: {target_date} ({parsed.strftime('%A')})"
-    if not summaries:
-        return (
-            f"{date_line}\n"
-            "There were no recorded activities for this period. "
-            "Write a brief journal entry noting that this was an unrecorded period."
-        )
     joined = "\n".join(f"- {s}" for s in summaries)
     return f"{date_line}\n\nActivities:\n{joined}\n\nWrite the journal entry."
 
@@ -46,7 +40,8 @@ class JournalGenerator:
         self._chat_fn = chat_fn
 
     async def generate(self, target_date: date) -> str | None:
-        """Generate a full-day journal for target_date. Returns content or None if skipped."""
+        """Generate a full-day journal for target_date. Returns content, or None if
+        the day was edited by the user or has no activities."""
         date_str = target_date.isoformat()
 
         async with get_conn() as conn:
@@ -59,6 +54,9 @@ class JournalGenerator:
                 return None
 
         summaries = await fetch_day_summaries(date_str)
+        if not summaries:
+            logger.info("No activities on %s — no journal", date_str)
+            return None
         active_instructions = await load_active_instruction_bodies()
         system_prompt = _build_journal_system_prompt(active_instructions)
         prompt = build_journal_prompt(date_str, summaries)

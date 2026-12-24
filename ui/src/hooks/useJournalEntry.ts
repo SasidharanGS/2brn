@@ -48,10 +48,18 @@ export function useJournalEntry() {
     retry: false,
   })
 
-  const generate = useMutation({
-    mutationFn: () => api.generateJournal(selectedDate),
-    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.journal(selectedDate) }),
+  const generation = useMutation({
+    mutationFn: (date: string) => api.generateJournal(date),
+    onSuccess: (_result, date) => qc.invalidateQueries({ queryKey: queryKeys.journal(date) }),
   })
+  // It takes a while, so the user may be looking at another day by now
+  const isForThisDay = generation.variables === selectedDate
+  const generate = {
+    run: () => generation.mutate(selectedDate),
+    isPending: isForThisDay && generation.isPending,
+    isError: isForThisDay && generation.isError,
+    nothingToWrite: isForThisDay && generation.data?.generated === false,
+  }
 
   const save = useMutation({
     mutationFn: (content: string) => api.updateJournal(selectedDate, content),

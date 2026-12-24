@@ -83,8 +83,8 @@ The parsed form is cached in SQLite. At runtime the orchestrator does **not** ca
 
 | Trigger | Fires when | Payload (placeholders) |
 |---|---|---|
-| `journal_generated` | Nightly pipeline finishes a journal | `{date}`, `{journal_content}` |
-| `blog_generated` | Nightly pipeline finishes a blog post | `{date}`, `{blog_content}` |
+| `journal_generated` | Nightly pipeline finishes today's journal (not one written later for a missed day) | `{date}`, `{journal_content}` |
+| `blog_generated` | Nightly pipeline finishes today's blog post (not one written later for a missed day) | `{date}`, `{blog_content}` |
 | `capture_inferred` | Inference completes for one capture | `{summary}`, `{task_category}`, `{productivity_state}`, `{app_name}`, `{timestamp}`, `{tags}` |
 | `daily_at_HH:MM` | Cron schedule | `{date}`, `{time}` |
 | `every_Xs` | Interval schedule | `{date}`, `{time}` |

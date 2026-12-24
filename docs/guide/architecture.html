@@ -144,13 +144,14 @@
           <tbody>
             <tr><td>Journal</td><td><code>journal_schedule</code> (default 21:00)</td></tr>
             <tr><td>Blog</td><td><code>blog_schedule</code> (daily / weekly / monthly, default daily 21:00)</td></tr>
+            <tr><td>Missing journals and blog posts</td><td>shortly after start-up, then hourly: one entry for a missed day in the last 30</td></tr>
             <tr><td>Purge old captures + orphan sweep</td><td>daily 02:00</td></tr>
             <tr><td>Reset "captures today" counter</td><td>midnight</td></tr>
             <tr><td>Plugin rules</td><td><code>daily_at_HH:MM</code> / <code>every_Xs</code> (min 60 s)</td></tr>
           </tbody>
         </table>
       </div>
-      <p class="muted">Plus startup tasks: re-embed missing vectors, catch up on unclassified captures, backfill today's journal/blog if overdue, and (if enabled) the Joplin watcher.</p>
+      <p class="muted">Plus startup tasks: re-embed missing vectors, catch up on unclassified captures, and (if enabled) the Joplin watcher.</p>
     </section>
 
     <section id="api">

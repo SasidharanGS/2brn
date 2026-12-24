@@ -7,7 +7,10 @@ wherever the tests run, which is exactly how the endpoints bucket time.
 from __future__ import annotations
 
 import asyncio
+import random
 import sqlite3
+import threading
+import time
 from datetime import datetime, timedelta
 
 import pytest
@@ -15,6 +18,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from brn_daemon.db import get_db_path, init_db
+from brn_daemon.routes import insights_routes
 from brn_daemon.routes.insights_routes import _cluster_summaries
 from brn_daemon.routes.insights_routes import router as insights_router
 from brn_daemon.timeutil import local_day_bounds_utc
@@ -304,6 +308,23 @@ def test_summary_recurring_clusters_with_approx_time(seeded_client):
     assert "github" in top["canonical_summary"].lower()
 
 
+def test_summary_groups_recurring_off_the_event_loop(seeded_client, monkeypatch):
+    loop_ran = []
+
+    def cluster_once_the_loop_has_run(rows):
+        ran = threading.Event()
+        loop.call_soon_threadsafe(ran.set)
+        loop_ran.append(ran.wait(timeout=2))
+        return _cluster_summaries(rows)
+
+    monkeypatch.setattr(insights_routes, "_cluster_summaries", cluster_once_the_loop_has_run)
+
+    with asyncio.Runner() as runner:
+        loop = runner.get_loop()
+        runner.run(insights_routes.insights_summary(date=TODAY, period="day"))
+    assert loop_ran == [True]
+
+
 def test_summary_week_period_widens_range(seeded_client):
     r = seeded_client.get(f"/insights/summary?period=week&date={TODAY}")
     data = r.json()
@@ -387,3 +408,37 @@ def test_cluster_summaries_canonical_is_highest_count():
     ]
     clusters = _cluster_summaries(rows, threshold=0.3)
     assert len(clusters) == 1
+
+
+def _made_up_summaries(count: int, vocabulary: int, longest: int) -> list[str]:
+    rng = random.Random(400)
+    words = [f"word{i}" for i in range(vocabulary)]
+    made = (" ".join(rng.sample(words, rng.randint(1, longest))) for _ in range(count))
+    return list(dict.fromkeys(made))
+
+
+def test_cluster_summaries_joins_exactly_the_pairs_at_the_threshold():
+    summaries = [*_made_up_summaries(300, vocabulary=14, longest=8), "to be", "of it"]
+    words = {s: {w for w in s.split() if len(w) >= 3} for s in summaries}
+
+    expected = {s: {s} for s in summaries}
+    for a in summaries:
+        for b in summaries:
+            shared, either = words[a] & words[b], words[a] | words[b]
+            if shared and len(shared) / len(either) >= 0.6 and expected[a] is not expected[b]:
+                expected[a] |= expected[b]
+                for member in expected[b]:
+                    expected[member] = expected[a]
+
+    clusters = _cluster_summaries([(s, 1) for s in summaries])
+    got = {frozenset(v["summary"] for v in c["variants"]) for c in clusters}
+    assert got == {frozenset(group) for group in expected.values()}
+    assert 10 < len(got) < len(summaries)
+
+
+def test_cluster_summaries_handles_a_busy_month():
+    rows = [(s, 1) for s in _made_up_summaries(6000, vocabulary=200, longest=20)]
+    started = time.perf_counter()
+    _cluster_summaries(rows)
+    # Normally well under a second; comparing the 18 million pairs one by one is not.
+    assert time.perf_counter() - started < 3

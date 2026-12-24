@@ -1,28 +1,20 @@
 import { memo } from 'react'
 import type { CSSProperties, ReactNode, InputHTMLAttributes, SelectHTMLAttributes } from 'react'
 import ReactMarkdown from 'react-markdown'
-import { useKit } from './KitProvider'
 import Icon, { ICON_EMOJI, type IconName } from './Icon'
 import { catVar } from '../utils/design'
 
-// Shared presentation primitives. Each renders ONE markup tree for both skins;
-// all skin variation comes from the `--k-*` token contract (theme/tokens.css)
-// plus a handful of structural branches on `useKit().skin` where the designs
-// genuinely diverge (e.g. emoji vs SVG icons).
+// The shared building blocks of every screen. Each is one tree of markup for every theme:
+// the look comes from the --k-* tokens (theme/tokens.css) and the .k-* classes (kit.css),
+// which a theme's own file can restyle.
 
 export type { IconName }
 export { Icon }
 
-/** Centered (modern) / left-aligned (minimal) page container with skin padding. */
-export function Page({ children, max, enter = true, style }: {
-  children: ReactNode; max?: number | string; enter?: boolean; style?: CSSProperties
-}) {
-  const { skin } = useKit()
+/** Page container with the theme's padding. */
+export function Page({ children, max }: { children: ReactNode; max?: number | string }) {
   return (
-    <div
-      className={skin === 'modern' && enter ? 'page-enter' : undefined}
-      style={{ padding: 'var(--k-page-pad)', ...style }}
-    >
+    <div className="k-page" style={{ padding: 'var(--k-page-pad)' }}>
       <div style={{ maxWidth: max ?? 'var(--k-page-max)', margin: '0 var(--k-page-align)' }}>
         {children}
       </div>
@@ -57,7 +49,7 @@ export function Caption({ children, style }: { children: ReactNode; style?: CSSP
   )
 }
 
-/** Tiny tracked section micro-label (UPPERCASE in modern, lowercase in minimal). */
+/** Tiny tracked section micro-label. */
 export function SectionLabel({ children, style }: { children: ReactNode; style?: CSSProperties }) {
   return (
     <div style={{
@@ -122,7 +114,7 @@ export function TileIcon({ name }: { name: IconName }) {
   )
 }
 
-/** Screen header — title (cased per skin), optional subtitle, right-side actions. */
+/** Screen header: title, optional subtitle, right-side actions. */
 export function PageHeader({ title, subtitle, right }: {
   title: ReactNode; subtitle?: ReactNode; right?: ReactNode
 }) {
@@ -159,7 +151,7 @@ export function PageHeader({ title, subtitle, right }: {
   )
 }
 
-/** Small status pill. `tone='ok'` is a success/health badge (green / neutral). */
+/** Small status pill. `tone='ok'` is a success/health badge. */
 export function Badge({ children, tone = 'default' }: { children: ReactNode; tone?: 'default' | 'ok' }) {
   const bg = tone === 'ok' ? 'var(--k-badge-ok-bg)' : 'var(--k-badge-bg)'
   const fg = tone === 'ok' ? 'var(--k-badge-ok-fg)' : 'var(--k-badge-fg)'
@@ -177,8 +169,7 @@ export function Badge({ children, tone = 'default' }: { children: ReactNode; ton
 
 export type ButtonVariant = 'ghost' | 'primary' | 'soft' | 'danger'
 
-/** Action button. `primary` = filled accent (modern) / accent-on-hover (minimal);
- *  `soft` = a tinted accent action; `ghost`/`danger` as named. */
+/** Action button: `primary` is the main one, `soft` a tinted one, `ghost` a quiet one. */
 export function Button({ children, onClick, disabled, variant = 'ghost', type = 'button' }: {
   children: ReactNode; onClick?: () => void; disabled?: boolean
   variant?: ButtonVariant; type?: 'button' | 'submit'
@@ -259,64 +250,30 @@ export function ReadingCard({ children, footer }: { children: ReactNode; footer?
   )
 }
 
-/** Large empty/error state — icon follows the skin (emoji / line-SVG). */
+/** Large empty/error state. */
 export function EmptyState({ icon, title, children, dashed }: {
   icon?: IconName; title?: ReactNode; children?: ReactNode; dashed?: boolean
 }) {
-  const { skin } = useKit()
-  const boxed = skin === 'modern' && !dashed
   return (
-    <div style={{
-      border: dashed ? '1px dashed var(--k-rule)' : boxed ? '1px solid var(--k-rule)' : 'none',
-      borderRadius: 'var(--k-radius)', background: boxed ? 'var(--k-surface)' : 'transparent',
-      padding: 'var(--k-empty-pad)', textAlign: 'center', display: 'flex', flexDirection: 'column',
-      alignItems: 'center', justifyContent: 'center', gap: 'var(--k-space-md)', minHeight: 280,
-    }}>
+    <div className="k-empty" data-dashed={dashed}>
       {icon && <EmptyIcon name={icon} />}
-      {title && (
-        <div style={{
-          fontSize: skin === 'minimal' ? 'var(--k-text-lg)' : 'var(--k-text-body)',
-          color: skin === 'minimal' ? 'var(--k-fg)' : 'var(--k-muted)',
-          fontWeight: 'var(--k-body-weight)' as CSSProperties['fontWeight'],
-          textTransform: 'var(--k-text-transform)' as CSSProperties['textTransform'],
-        }}>
-          {title}
-        </div>
-      )}
-      {children && (
-        <div style={{
-          fontSize: 'var(--k-text-body)', color: 'var(--k-muted)', maxWidth: 440, lineHeight: 1.6,
-          fontWeight: 'var(--k-body-weight)' as CSSProperties['fontWeight'],
-          textTransform: 'var(--k-text-transform)' as CSSProperties['textTransform'],
-        }}>
-          {children}
-        </div>
-      )}
+      {title && <div className="k-empty-title">{title}</div>}
+      {children && <div className="k-empty-text">{children}</div>}
     </div>
   )
 }
 
-function EmptyIcon({ name }: { name: IconName }) {
-  const { skin } = useKit()
-  if (skin === 'minimal') {
-    return <span style={{ color: 'var(--k-muted)', opacity: 0.6 }}><Icon name={name} size={28} strokeWidth={1.2} /></span>
-  }
-  const emoji = ICON_EMOJI[name]
-  return emoji
-    ? <span aria-hidden="true" style={{ fontSize: 36, lineHeight: 1, opacity: 0.2 }}>{emoji}</span>
-    : <Icon name={name} size={28} />
+export function EmptyIcon({ name, big }: { name: IconName; big?: boolean }) {
+  return <span className="k-empty-icon" data-big={big}><TileIcon name={name} /></span>
 }
 
 const SAFE_URL_RE = /^(https?:|mailto:)/i
 
-/** Markdown body. Modern uses the simple `.k-prose` style; minimal uses the
- *  elaborate per-variant `.m-prose` reading style (a genuine per-skin leaf).
- *  Memoised because parsing is slow: typing in Chat re-renders every earlier answer. */
+/** Markdown body. Memoised because parsing is slow: typing in Chat re-renders every
+ *  earlier answer. */
 export const Markdown = memo(function Markdown({ content, variant }: { content: string; variant: 'journal' | 'blog' | 'chat' }) {
-  const { skin } = useKit()
-  const className = skin === 'minimal' ? `m-prose m-prose--${variant}` : 'k-prose'
   return (
-    <div className={className}>
+    <div className={`k-prose k-prose--${variant}`}>
       <ReactMarkdown urlTransform={url => (SAFE_URL_RE.test(url) ? url : '')}>
         {content}
       </ReactMarkdown>
@@ -374,12 +331,12 @@ export function SettingRow({ label, hint, children }: { label: ReactNode; hint?:
   )
 }
 
-/** Token-driven text input (full-bordered modern / bottom-rule minimal). */
+/** Text input. */
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={`k-input ${props.className ?? ''}`} style={{ width: '100%', fontSize: 'var(--k-text-sm)', ...props.style }} />
 }
 
-/** Token-driven select. */
+/** Select. */
 export function Select({ options, ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { options: { value: string; label: string }[] }) {
   return (
     <select {...rest} className={`k-input ${rest.className ?? ''}`} style={{ width: '100%', fontSize: 'var(--k-text-sm)', cursor: 'pointer', ...rest.style }}>
@@ -388,7 +345,7 @@ export function Select({ options, ...rest }: SelectHTMLAttributes<HTMLSelectElem
   )
 }
 
-/** Segmented control — display casing follows the skin (Day/day). */
+/** Segmented control. */
 export function Segmented<T extends string>({ value, options, onChange }: {
   value: T; options: readonly T[]; onChange: (v: T) => void
 }) {
@@ -419,22 +376,12 @@ export function TokenField({ label, value, mono }: { label: ReactNode; value: st
   )
 }
 
-/** Multi-select category filter chip. Modern is colour-coded per category;
- *  minimal is monochrome (accent fill + × when selected) — a per-skin leaf. */
+/** A chip in a filter that takes several. */
 export function CategoryChip({ label, cat, active, onClick }: {
   label: string; cat?: string; active: boolean; onClick: () => void
 }) {
-  const { skin } = useKit()
-  if (skin === 'minimal') {
-    return (
-      <button type="button" className="k-catpill" data-active={active} aria-pressed={active} onClick={onClick}>
-        {label}
-        {active && <span aria-hidden="true" style={{ fontSize: 'var(--text-xs)', lineHeight: 1, opacity: 0.85 }}>×</span>}
-      </button>
-    )
-  }
   return (
-    <button type="button" className="k-fchip" style={{ '--c': cat ? catVar(cat) : 'var(--k-accent)' } as CSSProperties} aria-pressed={active} onClick={onClick}>
+    <button type="button" className="k-fchip k-fchip--multi" style={{ '--c': cat ? catVar(cat) : 'var(--k-accent)' } as CSSProperties} aria-pressed={active} onClick={onClick}>
       {cat && <span aria-hidden="true" className="k-dot" />}
       {label}
     </button>
@@ -443,51 +390,29 @@ export function CategoryChip({ label, cat, active, onClick }: {
 
 export interface ChatMsg { id: string; role: 'user' | 'assistant'; content: string; streaming?: boolean }
 
-/** One chat message — a bubble (modern) or a labelled block (minimal). `children` go
- *  under the text: an answer's sources and actions. `waiting` stands in for an answer
- *  until its first words. */
+/** One chat message. `children` go under the text: an answer's sources and actions.
+ *  `waiting` stands in for an answer until its first words. */
 export function ChatMessage({ msg, waiting, children }: { msg: ChatMsg; waiting: string; children?: ReactNode }) {
-  const { skin } = useKit()
-  const answer = msg.streaming && !msg.content
-    ? <span role="status" className="k-chat-waiting">{waiting}</span>
-    : <Markdown content={msg.content} variant="chat" />
-  if (skin === 'minimal') {
-    return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--k-space-xs)' }}>
-        <SectionLabel>{msg.role === 'user' ? 'you' : '2brn'}</SectionLabel>
-        {msg.role === 'assistant'
-          ? answer
-          : <p style={{ margin: 0, fontSize: 'var(--k-text-body)', lineHeight: 1.7, color: 'var(--k-fg)', whiteSpace: 'pre-wrap' }}>{msg.content}</p>}
-        {children}
-      </div>
-    )
-  }
   return (
-    <div style={{ display: 'flex', justifyContent: msg.role === 'user' ? 'flex-end' : 'flex-start' }}>
-      <div className="k-bubble" data-role={msg.role}>
-        {msg.role === 'assistant' ? answer : msg.content}
-        {msg.streaming && (
-          <span className="pulse" style={{
-            display: 'inline-block', width: 6, height: 14, marginLeft: 4, borderRadius: 2,
-            verticalAlign: 'middle', background: 'var(--k-accent)',
-          }} />
-        )}
+    <div className="k-msg" data-role={msg.role}>
+      <div className="k-msg-role"><SectionLabel>{msg.role === 'user' ? 'you' : '2brn'}</SectionLabel></div>
+      <div className="k-bubble">
+        {msg.role === 'user' ? msg.content
+          : msg.streaming && !msg.content ? <span role="status" className="k-chat-waiting">{waiting}</span>
+          : <Markdown content={msg.content} variant="chat" />}
+        {msg.streaming && <span className="k-msg-cursor pulse" />}
         {children}
       </div>
     </div>
   )
 }
 
-/** Chat composer — joined accent button (modern) / bordered icon row (minimal). Enter
- *  sends and Shift+Enter adds a line. While an answer streams the box stays editable, for
- *  the next question, and the button stops the answer. */
+/** Chat composer. Enter sends and Shift+Enter adds a line. While an answer streams the box
+ *  stays editable, for the next question, and the button stops the answer. */
 export function ChatComposer({ value, onChange, onSubmit, onStop, loading }: {
   value: string; onChange: (v: string) => void; onSubmit: () => void; onStop: () => void; loading: boolean
 }) {
-  const { skin } = useKit()
-  const minimal = skin === 'minimal'
   const submit = () => { if (!loading && value.trim()) onSubmit() }
-  const buttonClass = minimal ? 'm-fill-btn k-composer-btn' : 'k-composer-send'
   return (
     <form className="k-composer" onSubmit={e => { e.preventDefault(); submit() }}>
       <textarea
@@ -496,17 +421,17 @@ export function ChatComposer({ value, onChange, onSubmit, onStop, loading }: {
         onKeyDown={e => {
           if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() }
         }}
-        placeholder="Ask your second brain…" aria-label="Ask your second brain" className={minimal ? 'k-askbox-input' : 'k-composer-input'}
+        placeholder="Ask your second brain…" aria-label="Ask your second brain"
       />
       {loading ? (
         // The keys keep these two apart: as one element, stopping turns it into the submit
         // button mid-click, and the browser then submits the draft.
-        <button key="stop" type="button" aria-label="stop" title="Stop answering" className={buttonClass} onClick={onStop}>
-          <Icon name="stop" size={minimal ? 16 : 14} />
+        <button key="stop" type="button" aria-label="stop" title="Stop answering" className="k-composer-send" onClick={onStop}>
+          <TileIcon name="stop" />
         </button>
       ) : (
-        <button key="send" type="submit" aria-label="send" disabled={!value.trim()} className={buttonClass}>
-          {minimal ? <Icon name="send" size={16} /> : '↵'}
+        <button key="send" type="submit" aria-label="send" disabled={!value.trim()} className="k-composer-send">
+          <TileIcon name="send" />
         </button>
       )}
     </form>
@@ -527,7 +452,7 @@ export function TextArea({ value, onChange, rows = 22 }: {
         background: 'var(--k-surface)', border: '1px solid var(--k-rule-strong)',
         borderRadius: 'var(--k-radius)', padding: 'var(--k-space-md)',
         color: 'var(--k-fg)', fontFamily: 'var(--k-font-mono)', fontSize: 'var(--k-text-body)',
-        fontWeight: 'var(--k-body-weight)' as CSSProperties['fontWeight'], lineHeight: 1.7, outline: 'none',
+        fontWeight: 'var(--k-body-weight)' as CSSProperties['fontWeight'], lineHeight: 1.7,
       }}
     />
   )

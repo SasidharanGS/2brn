@@ -7,19 +7,9 @@ import { ChatSources } from '../components/shared/ChatSources'
 import type { ChatMessage as Message } from '../context/ChatContext'
 import { useChatSession, CHAT_CATEGORIES, SUGGESTED_PROMPTS } from '../hooks/useChatSession'
 import { formatConversationTime, waitingText, withoutCitations } from '../lib/chatHistory'
-import { SectionLabel, CategoryChip, ChatMessage, PromptPill, ChatComposer, Icon, useKit } from '../ui-kit'
+import { SectionLabel, CategoryChip, ChatMessage, PromptPill, ChatComposer, EmptyIcon, Icon } from '../ui-kit'
 
-// Unified Chat — one component for both skins. The session lives in ChatContext (above
-// the routes, so it survives navigation); the chrome is token-driven CSS, and the
-// genuinely-divergent pieces (message bubble vs labelled block, colour vs monochrome
-// chips, joined vs bordered composer) are ui-kit leaves that branch on skin.
-function ChatEmptyIcon() {
-  const { skin } = useKit()
-  if (skin === 'minimal') {
-    return <span style={{ color: 'var(--k-muted)', opacity: 0.5 }}><Icon name="chat" size={34} strokeWidth={1.2} /></span>
-  }
-  return <span aria-hidden="true" style={{ fontSize: 48, opacity: 0.15 }}>💬</span>
-}
+// The session lives in ChatContext, above the routes, so it survives navigation.
 
 /** Copy (every answer) and regenerate (the latest one). */
 function AnswerActions({ message, onRegenerate, busy }: {
@@ -184,7 +174,7 @@ export default function Chat() {
               height: '100%', minHeight: 320, display: 'flex', flexDirection: 'column',
               alignItems: 'center', justifyContent: 'center', gap: 'var(--k-space-md)', textAlign: 'center',
             }}>
-              <ChatEmptyIcon />
+              <EmptyIcon name="chat" big />
               <div style={{
                 fontSize: 'var(--k-text-lg)', color: 'var(--k-dim)',
                 textTransform: 'var(--k-text-transform)' as CSSProperties['textTransform'],

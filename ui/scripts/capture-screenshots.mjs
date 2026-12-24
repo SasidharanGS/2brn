@@ -1,10 +1,10 @@
 import { chromium } from 'playwright'
-import { mkdir, writeFile } from 'fs/promises'
+import { mkdir, readFile, writeFile } from 'fs/promises'
 import path from 'path'
 import { fileURLToPath } from 'url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const OUT_DIR = path.resolve(__dirname, '../../docs/screenshots')
+const OUT_DIR = process.env.OUT_DIR ?? path.resolve(__dirname, '../../docs/screenshots')
 const BASE_URL = process.env.VITE_URL ?? 'http://localhost:5173'
 
 const TODAY = new Date().toISOString().slice(0, 10)
@@ -18,11 +18,12 @@ const SECTIONS = [
   { route: '/insights',     name: 'insights',     hasCalendar: true  },
   { route: '/instructions', name: 'instructions', hasCalendar: false },
   { route: '/plugins',      name: 'plugins',      hasCalendar: false },
+  { route: '/devices',      name: 'devices',      hasCalendar: false },
   { route: '/settings',     name: 'settings',     hasCalendar: false },
 ]
 
-const THEMES = ['dark', 'light']
-const SKINS = ['modern', 'minimal']
+const MODES = ['dark', 'light']
+const THEMES = [...(await readFile(path.resolve(__dirname, '../src/themes/index.ts'), 'utf8')).matchAll(/id: '([\w-]+)'/g)].map(m => m[1])
 
 const STUB_STATUS = {
   status: 'capturing',
@@ -32,14 +33,14 @@ const STUB_STATUS = {
 }
 
 const STUB_ACTIVITIES = [
-  { id: 1, capture_id: 1, started_at: new Date(Date.now() - 3600000).toISOString(), ended_at: new Date().toISOString(), summary: 'Working on the 2brn UI', tags: 'coding,react', task_category: 'work', task_category_confidence: 0.95, productivity_state: 'deep_work', productivity_confidence: 0.9, category_overridden_by_user: false },
+  { id: 1, capture_id: 1, started_at: new Date(Date.now() - 3600000).toISOString(), ended_at: new Date().toISOString(), summary: 'Working on the 2brn UI', tags: 'coding,react', task_category: 'work', task_category_confidence: 0.95, productivity_state: 'focused', productivity_confidence: 0.9, category_overridden_by_user: false },
   { id: 2, capture_id: 2, started_at: new Date(Date.now() - 7200000).toISOString(), ended_at: new Date(Date.now() - 3600000).toISOString(), summary: 'Reading documentation', tags: 'research', task_category: 'research', task_category_confidence: 0.85, productivity_state: 'productive', productivity_confidence: 0.8, category_overridden_by_user: false },
-  { id: 3, capture_id: 3, started_at: new Date(Date.now() - 10800000).toISOString(), ended_at: new Date(Date.now() - 7200000).toISOString(), summary: 'Writing tests for daemon module', tags: 'testing,python', task_category: 'work', task_category_confidence: 0.92, productivity_state: 'deep_work', productivity_confidence: 0.88, category_overridden_by_user: false },
+  { id: 3, capture_id: 3, started_at: new Date(Date.now() - 10800000).toISOString(), ended_at: new Date(Date.now() - 7200000).toISOString(), summary: 'Writing tests for daemon module', tags: 'testing,python', task_category: 'work', task_category_confidence: 0.92, productivity_state: 'focused', productivity_confidence: 0.88, category_overridden_by_user: false },
 ]
 
 const STUB_JOURNAL = {
   date: TODAY,
-  content: `# Journal — ${TODAY}\n\nToday was a productive day focused on the 2brn project. Spent most of the morning implementing the screenshot export feature using Playwright. The work required understanding the Electron + Vite dev server setup and how to mock API responses for headless capture.\n\n## Highlights\n- Implemented Playwright-based screenshot script\n- Mocked all daemon API endpoints\n- Captured all 9 sections in both light and dark themes\n\n## Tomorrow\n- Review generated screenshots\n- Share with design team for feedback`,
+  content: `# Journal — ${TODAY}\n\nToday was a productive day focused on the 2brn project. Spent most of the morning implementing the screenshot export feature using Playwright. The work required understanding the Electron + Vite dev server setup and how to mock API responses for headless capture.\n\n## Highlights\n- Implemented Playwright-based screenshot script\n- Mocked all daemon API endpoints\n- Captured every screen in light and dark\n\n## Tomorrow\n- Review generated screenshots\n- Share with design team for feedback`,
   generated_at: new Date().toISOString(),
   edited_by_user: false,
 }
@@ -51,28 +52,6 @@ const STUB_BLOG = {
   edited_by_user: false,
 }
 
-const STUB_DAILY_INSIGHTS = {
-  date: TODAY,
-  categories: [
-    { task_category: 'coding', count: 28, avg_confidence: 0.92 },
-    { task_category: 'research', count: 8, avg_confidence: 0.85 },
-    { task_category: 'communication', count: 4, avg_confidence: 0.78 },
-    { task_category: 'other', count: 2, avg_confidence: 0.6 },
-  ],
-  productivity_states: [
-    { productivity_state: 'deep_work', count: 22 },
-    { productivity_state: 'productive', count: 14 },
-    { productivity_state: 'distracted', count: 4 },
-    { productivity_state: 'idle', count: 2 },
-  ],
-  top_apps: [
-    { app_name: 'Visual Studio Code', count: 24 },
-    { app_name: 'Terminal', count: 10 },
-    { app_name: 'Safari', count: 6 },
-    { app_name: 'Slack', count: 2 },
-  ],
-}
-
 const STUB_INSIGHTS_SUMMARY = {
   period: 'day',
   date: TODAY,
@@ -80,13 +59,13 @@ const STUB_INSIGHTS_SUMMARY = {
   total_captures: 42,
   observed_seconds: 23400,
   categories: [
-    { task_category: 'coding', count: 28, pct: 66.7, avg_confidence: 0.92 },
+    { task_category: 'work', count: 28, pct: 66.7, avg_confidence: 0.92 },
     { task_category: 'research', count: 8, pct: 19.0, avg_confidence: 0.85 },
     { task_category: 'communication', count: 4, pct: 9.5, avg_confidence: 0.78 },
     { task_category: 'other', count: 2, pct: 4.8, avg_confidence: 0.6 },
   ],
   productivity_states: [
-    { productivity_state: 'deep_work', count: 22, pct: 52.4 },
+    { productivity_state: 'focused', count: 22, pct: 52.4 },
     { productivity_state: 'productive', count: 14, pct: 33.3 },
     { productivity_state: 'distracted', count: 4, pct: 9.5 },
     { productivity_state: 'idle', count: 2, pct: 4.8 },
@@ -102,8 +81,8 @@ const STUB_INSIGHTS_SUMMARY = {
     .map((pct, hour) => ({
       hour,
       pct,
-      dominant_state: pct > 0 ? 'deep_work' : null,
-      by_state_pct: { deep_work: 0.6, productive: 0.3, distracted: 0.1 },
+      dominant_state: pct > 0 ? 'focused' : null,
+      by_state_pct: { focused: 0.6, productive: 0.3, distracted: 0.1 },
     })),
   comparison: {
     baseline_label: '7-day average',
@@ -121,6 +100,7 @@ const STUB_INSIGHTS_SUMMARY = {
 const STUB_SETTINGS = {
   chat_provider: { type: 'openai', base_url: 'https://api.openai.com/v1', model: 'gpt-4o' },
   has_chat_key: true,
+  secret_store_available: true,
   capture_interval_seconds: 60,
   change_cooldown_seconds: 10,
   max_idle_tick_seconds: 300,
@@ -129,6 +109,8 @@ const STUB_SETTINGS = {
   paused: false,
   blog_mirror_enabled: false,
   screenshot_encryption_enabled: false,
+  screenshot_encryption_locked: false,
+  lan_access: false,
   journal_schedule: { hour: 22, minute: 0 },
   blog_schedule: { frequency: 'daily', hour: 23, minute: 0, day: 1, days_of_week: [] },
   joplin_enabled: false,
@@ -156,7 +138,7 @@ const STUB_LOGS = {
   lines: [
     { ts: '09:53:04', level: 'INFO', msg: 'capture #42 saved' },
     { ts: '09:53:05', level: 'INFO', msg: 'ocr ok — 1240 chars' },
-    { ts: '09:53:07', level: 'INFO', msg: 'inference → deep_work / work' },
+    { ts: '09:53:07', level: 'INFO', msg: 'inference → focused / work' },
     { ts: '09:53:08', level: 'INFO', msg: 'search index: up to date' },
   ],
 }
@@ -164,13 +146,16 @@ const STUB_LOGS = {
 function stubResponse(url) {
   const p = new URL(url).pathname
   if (p === '/status') return STUB_STATUS
-  if (p.startsWith('/activities')) return STUB_ACTIVITIES
+  if (p === '/activities/dates') return [TODAY]
+  if (p === '/activities') return STUB_ACTIVITIES
+  if (p === '/chat/conversations') return []
+  if (p === '/devices') return []
+  if (p === '/connection-info') return { hostname: 'my-mac', port: 7842, lan_access: false, lan_configured: false, lan_urls: [] }
   if (p.match(/^\/journal\//)) return STUB_JOURNAL
   if (p.match(/^\/blog\//)) return STUB_BLOG
-  if (p.startsWith('/insights/daily')) return STUB_DAILY_INSIGHTS
   if (p.startsWith('/insights/summary')) return STUB_INSIGHTS_SUMMARY
   if (p === '/settings') return STUB_SETTINGS
-  if (p.startsWith('/settings/exclusions')) return []
+  if (p === '/settings/exclusions' || p === '/settings/seen-apps') return []
   if (p.startsWith('/settings')) return STUB_SETTINGS
   if (p.startsWith('/instructions')) return []
   if (p.startsWith('/plugins')) return []
@@ -181,21 +166,20 @@ function stubResponse(url) {
   return {}
 }
 
-async function setupMocks(page, skin) {
-  // Mock window.electronAPI + pin the skin — must be set before page load
-  await page.addInitScript((s) => {
-    localStorage.setItem('2brn-skin', s)
-    window.electronAPI = {
-      getDaemonPort: () => Promise.resolve(7842),
-      getApiToken: () => Promise.resolve('mock-token'),
-      getPlatform: () => Promise.resolve('darwin'),
-      getTheme: () => Promise.resolve('dark'),
-      onThemeChanged: () => () => {},
-      onDaemonStatus: () => () => {},
-      isDaemonOwned: () => Promise.resolve(true),
-      restartDaemon: () => Promise.resolve({ ok: true }),
+async function setupMocks(page, theme, mode) {
+  // Stand in for the Electron bridge and choose the theme, before the page loads
+  await page.addInitScript(([theme, mode]) => {
+    localStorage.setItem('2brn-skin', theme)
+    localStorage.setItem('2brn-theme-mode', mode)
+    const bridge = {
+      getDaemonPort: async () => 7842,
+      getApiToken: async () => 'mock-token',
+      getPlatform: async () => 'darwin',
+      isDaemonOwned: async () => true,
+      getAppVersion: async () => '0.2.0',
     }
-  }, skin)
+    window.electronAPI = new Proxy(bridge, { get: (known, name) => known[name] ?? (async () => null) })
+  }, [theme, mode])
 
   // Intercept all daemon API calls (127.0.0.1:7842)
   await page.route('http://127.0.0.1:7842/**', async (route) => {
@@ -213,26 +197,11 @@ async function setupMocks(page, skin) {
   })
 }
 
-async function forceTheme(page, theme) {
-  await page.evaluate((t) => {
-    document.documentElement.setAttribute('data-theme', t === 'light' ? 'light' : 'dark')
-  }, theme)
-  await page.waitForTimeout(200)
-}
-
 async function capture(page, filePath) {
+  await page.mouse.move(0, 0) // no hover on the button just clicked
   await page.waitForTimeout(700)
   await page.screenshot({ path: filePath, fullPage: false })
   console.log('  saved:', path.relative(process.cwd(), filePath))
-}
-
-/** Find the calendar / debug toggle for the active skin. */
-function chromeButton(page, skin, kind) {
-  // modern: "\u25c8 calendar" / "\u2b21 debug" sidebar buttons; minimal: plain rail labels
-  const label = skin === 'modern'
-    ? (kind === 'calendar' ? '\u25c8 calendar' : '\u2b21 debug')
-    : kind
-  return page.locator('button', { hasText: label }).first()
 }
 
 async function run() {
@@ -241,69 +210,42 @@ async function run() {
   const browser = await chromium.launch({ headless: true })
   const gallery = []
 
-  for (const skin of SKINS) {
-    for (const theme of THEMES) {
-      console.log(`\n=== ${skin} / ${theme} ===`)
-
-      // New context + page per skin/theme so init scripts apply cleanly
+  let errors = 0
+  for (const theme of THEMES) {
+    for (const mode of MODES) {
+      console.log(`\n=== ${theme} / ${mode} ===`)
       const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
       const page = await context.newPage()
-      page.on('pageerror', err => console.error(`  [pageerror ${skin}/${theme}]`, String(err).slice(0, 200)))
-      await setupMocks(page, skin)
+      page.on('pageerror', err => {
+        errors++
+        console.error(`  [pageerror ${theme}/${mode} ${page.url()}]`, String(err).slice(0, 200))
+      })
+      await setupMocks(page, theme, mode)
 
-      const suffix = `${skin}-${theme}`
-
-      for (const section of SECTIONS) {
-        console.log(`\n[${suffix}] ${section.name}`)
-
-        await page.goto(`${BASE_URL}/#${section.route}`, { waitUntil: 'networkidle' })
-        await forceTheme(page, theme)
-
-        if (section.hasCalendar) {
-          const calBtn = chromeButton(page, skin, 'calendar')
-
-          // Each goto reloads the shell, so the calendar starts at the skin's
-          // default: open on modern, closed on minimal.
-          if (skin === 'modern') {
-            await calBtn.click()
-            await page.waitForTimeout(300)
-          }
-
-          const defaultFile = path.join(OUT_DIR, `${section.name}--default--${suffix}.png`)
-          await capture(page, defaultFile)
-          gallery.push({ file: path.basename(defaultFile), section: section.name, variant: 'default', skin, theme })
-
-          await calBtn.click()
-          await page.waitForTimeout(400)
-
-          const calFile = path.join(OUT_DIR, `${section.name}--calendar-open--${suffix}.png`)
-          await capture(page, calFile)
-          gallery.push({ file: path.basename(calFile), section: section.name, variant: 'calendar-open', skin, theme })
-
-          await calBtn.click()
-          await page.waitForTimeout(200)
-
-        } else {
-          const defaultFile = path.join(OUT_DIR, `${section.name}--default--${suffix}.png`)
-          await capture(page, defaultFile)
-          gallery.push({ file: path.basename(defaultFile), section: section.name, variant: 'default', skin, theme })
+      const shoot = async (section, variant) => {
+        const file = `${section}--${variant}--${theme}-${mode}.png`
+        await capture(page, path.join(OUT_DIR, file))
+        if (await page.getByText('Something went wrong').count()) { // a crash the app caught
+          errors++
+          console.error('  the screen crashed')
         }
+        gallery.push({ file, section, variant, theme, mode })
+      }
+      const toggle = name => page.getByRole('button', { name, exact: true }).click()
 
-        // Debug panel variant — only on home
-        if (section.name === 'home') {
-          const dbgBtn = chromeButton(page, skin, 'debug')
-          await dbgBtn.click()
-          await page.waitForTimeout(400)
-
-          const dbgFile = path.join(OUT_DIR, `home--debug-panel--${suffix}.png`)
-          await capture(page, dbgFile)
-          gallery.push({ file: path.basename(dbgFile), section: 'home', variant: 'debug-panel', skin, theme })
-
-          await dbgBtn.click()
-          await page.waitForTimeout(200)
+      for (const { route, name, hasCalendar } of SECTIONS) {
+        await page.goto(`${BASE_URL}/#${route}`, { waitUntil: 'networkidle' })
+        await page.reload({ waitUntil: 'networkidle' }) // a new hash alone keeps the panels as they were
+        if (hasCalendar) { // it starts open
+          await shoot(name, 'calendar-open')
+          await toggle('calendar')
+        }
+        await shoot(name, 'default')
+        if (name === 'home') {
+          await toggle('debug')
+          await shoot(name, 'debug-panel')
         }
       }
-
       await context.close()
     }
   }
@@ -313,6 +255,7 @@ async function run() {
   console.log('\nDone!')
   console.log('Gallery:', path.join(OUT_DIR, 'index.html'))
   console.log('Images:', gallery.length)
+  if (errors) throw new Error(`${errors} error(s), see above`)
 }
 
 async function generateGallery(items) {
@@ -325,7 +268,7 @@ async function generateGallery(items) {
         <a href="${i.file}" target="_blank">
           <img src="${i.file}" alt="${i.file}" loading="lazy" style="width:100%;border-radius:8px;border:1px solid #2a2a3a;display:block;transition:opacity .2s" onmouseover="this.style.opacity='.8'" onmouseout="this.style.opacity='1'">
         </a>
-        <figcaption style="font-size:11px;color:#666;margin-top:6px;font-family:monospace">${i.variant} · ${i.skin} · ${i.theme}</figcaption>
+        <figcaption style="font-size:11px;color:#666;margin-top:6px;font-family:monospace">${i.variant} · ${i.theme} · ${i.mode}</figcaption>
       </figure>`).join('\n')
 
     return `

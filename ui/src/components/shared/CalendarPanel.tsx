@@ -1,7 +1,7 @@
 import { useCalendarPanel } from '../../hooks/useCalendarPanel'
 import { Icon, SectionLabel } from '../../ui-kit'
 
-// The calendar side panel, for both skins: one month grid with the selected
+// The calendar side panel: one month grid with the selected
 // day, today, and greyed-out past days without recordings. The look comes from
 // the .k-cal-* classes in ui-kit/kit.css (casing too, via --k-text-transform).
 

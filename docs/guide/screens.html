@@ -36,7 +36,7 @@
         <li><a href="#layout">The layout</a></li>
         <li><a href="#tour">Tour of the ten screens</a></li>
         <li><a href="#wiring">What powers each screen</a></li>
-        <li><a href="#skins">Two skins</a></li>
+        <li><a href="#themes">Themes</a></li>
         <li><a href="#theming">How theming is built</a></li>
       </ol></nav>
     </section>
@@ -66,7 +66,7 @@
           <text class="ts" x="765" y="300" text-anchor="middle">on Chat, Journal, Blog,</text>
           <text class="ts" x="765" y="316" text-anchor="middle">Timeline, Insights</text>
         </svg>
-        <figcaption>The sidebar, top bar and calendar make up the <em>shell</em> (chrome). Like the screens, it is one component for every skin.</figcaption>
+        <figcaption>The sidebar, top bar and calendar make up the <em>shell</em> (chrome). Like the screens, it is one component for every theme.</figcaption>
       </figure>
     </section>
 
@@ -90,7 +90,7 @@
     <section id="wiring">
       <span class="layer l2">How it works</span>
       <h2>What powers each screen</h2>
-      <p class="prose">Every screen follows the same pattern: <strong>screen component → one hook → daemon endpoints</strong>. Screens never call the API directly. All logic lives in the hook, so the skins can never behave differently.</p>
+      <p class="prose">Every screen follows the same pattern: <strong>screen component → one hook → daemon endpoints</strong>. Screens never call the API directly. All logic lives in the hook, so the themes can never behave differently.</p>
       <figure class="diagram narrow">
         <svg viewBox="0 0 700 120" role="img" aria-labelledby="pt-t pt-d">
           <title id="pt-t">Screen, hook, API pattern</title>
@@ -125,18 +125,18 @@
       <p class="muted">While the daemon doesn't answer, one banner above every screen says so (<code>DaemonBanner</code>), with a Restart button when the app runs the daemon. When it answers again, every query is refreshed.</p>
     </section>
 
-    <section id="skins">
+    <section id="themes">
       <span class="layer l1">Start here</span>
-      <h2>Two skins</h2>
-      <p class="prose">Pick a look in Settings → Appearance, and light / dark / system from the top bar. <strong>Switching skins changes only the appearance, never what the app can do.</strong> This was audited feature by feature.</p>
+      <h2>Themes</h2>
+      <p class="prose">Pick a look in Settings → Appearance, and light / dark / system from the top bar. <strong>A theme changes only the appearance, never what the app can do.</strong> Two of them:</p>
       <div class="grid two">
         <div class="card" style="border-top:4px solid #4f46e5">
           <h3>Modern <span class="tag">default</span></h3>
-          <ul><li>Indigo accent, rounded cards, shadows</li><li>Coloured category chips, emoji icons</li><li>Recharts charts; timeline shows session lanes</li></ul>
+          <ul><li>Indigo accent, rounded cards, shadows</li><li>Coloured category chips, emoji icons</li><li>Coloured charts and chat bubbles</li></ul>
         </div>
         <div class="card" style="border-top:4px solid #a23c2e">
           <h3>Minimal</h3>
-          <ul><li>Monochrome, text-first, one brick-red accent</li><li>Square corners, lowercase chrome, SVG icons</li><li>Monochrome CSS charts; focus state shown by ink intensity</li></ul>
+          <ul><li>Monochrome, text-first, one brick-red accent</li><li>Square corners, lowercase chrome, SVG icons</li><li>Monochrome charts; focus state shown by ink intensity</li></ul>
         </div>
       </div>
     </section>
@@ -147,12 +147,12 @@
       <figure class="diagram">
         <svg viewBox="0 0 900 230" role="img" aria-labelledby="tm-t tm-d">
           <title id="tm-t">Theming architecture</title>
-          <desc id="tm-d">ThemeContext sets data-skin and data-theme on the html element. tokens.css maps each skin to --k tokens. ui-kit primitives and the ten unified screens read the tokens. The registry maps each route to its screen, and one Shell surrounds them.</desc>
+          <desc id="tm-d">ThemeContext sets data-theme and data-mode on the html element. The theme's own CSS file sets the colours, and tokens.css derives the other --k tokens from them. The ui-kit primitives and the ten screens read the tokens. The registry maps each route to its screen, and one Shell surrounds them.</desc>
           <defs><marker id="tm-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
-          <rect class="n" x="15" y="80" width="170" height="70" rx="10"/><text class="t" x="100" y="106" text-anchor="middle">ThemeContext</text><text class="tm" x="100" y="126" text-anchor="middle">data-skin · data-theme</text><text class="ts" x="100" y="142" text-anchor="middle">saved in localStorage</text>
-          <rect class="n-accent" x="220" y="80" width="170" height="70" rx="10"/><text class="t" x="305" y="106" text-anchor="middle">tokens.css</text><text class="tm" x="305" y="126" text-anchor="middle">--k-* contract</text><text class="ts" x="305" y="142" text-anchor="middle">one set per skin</text>
+          <rect class="n" x="15" y="80" width="170" height="70" rx="10"/><text class="t" x="100" y="106" text-anchor="middle">ThemeContext</text><text class="tm" x="100" y="126" text-anchor="middle">data-theme · data-mode</text><text class="ts" x="100" y="142" text-anchor="middle">saved in localStorage</text>
+          <rect class="n-accent" x="220" y="80" width="170" height="70" rx="10"/><text class="t" x="305" y="106" text-anchor="middle">themes/*.css</text><text class="tm" x="305" y="126" text-anchor="middle">+ tokens.css</text><text class="ts" x="305" y="142" text-anchor="middle">one file per theme</text>
           <rect class="n" x="425" y="30" width="200" height="70" rx="10"/><text class="t" x="525" y="56" text-anchor="middle">ui-kit primitives</text><text class="ts" x="525" y="76" text-anchor="middle">Page, Card, Button, Field,</text><text class="ts" x="525" y="92" text-anchor="middle">Segmented, ChatMessage…</text>
-          <rect class="n-info" x="425" y="130" width="200" height="70" rx="10"/><text class="t" x="525" y="156" text-anchor="middle">10 unified screens</text><text class="tm" x="525" y="176" text-anchor="middle">ui/src/screens/*.tsx</text><text class="ts" x="525" y="192" text-anchor="middle">useKit().skin for leaf branches</text>
+          <rect class="n-info" x="425" y="130" width="200" height="70" rx="10"/><text class="t" x="525" y="156" text-anchor="middle">10 screens</text><text class="tm" x="525" y="176" text-anchor="middle">ui/src/screens/*.tsx</text><text class="ts" x="525" y="192" text-anchor="middle">never ask which theme it is</text>
           <rect class="n-soft" x="660" y="80" width="225" height="70" rx="10"/><text class="t" x="772" y="106" text-anchor="middle">registry.ts</text><text class="ts" x="772" y="126" text-anchor="middle">route → screen;</text><text class="ts" x="772" y="142" text-anchor="middle">one Shell around them</text>
           <path class="edge" d="M185 115 L218 115" marker-end="url(#tm-a)"/>
           <path class="edge" d="M390 105 L423 70" marker-end="url(#tm-a)"/><path class="edge" d="M390 125 L423 160" marker-end="url(#tm-a)"/>
@@ -160,11 +160,11 @@
         </svg>
       </figure>
       <ul class="prose">
-        <li><strong>One component tree.</strong> All ten screens are single components on a ui-kit (<code>ui/src/ui-kit/</code>). Casing, radius, elevation and density come from tokens, so screens carry natural-case copy and the skin decides the rest.</li>
-        <li><strong>Where visuals really diverge</strong> (chat bubbles vs labelled blocks, Recharts vs CSS charts, session lanes vs category bar), a small leaf component branches on <code>useKit().skin</code>. Screens never fork.</li>
+        <li><strong>One component tree.</strong> All ten screens are single components on a ui-kit (<code>ui/src/ui-kit/</code>). Casing, radius, elevation and density come from tokens, so screens carry natural-case copy and the theme decides the rest.</li>
+        <li><strong>Where visuals really diverge</strong> (chat bubbles or labelled blocks, emoji or line icons), the markup carries what both need and the theme's CSS file picks. No component checks the theme, and a test keeps it that way.</li>
         <li><strong>The chrome is shared too</strong>: <code>screens/Shell.tsx</code> (title bar, sidebar, status strip, side panels), styled by <code>ui-kit/shell.css</code>.</li>
         <li>Shared algorithms live in hooks: hour scroll-spy in <code>useHourScroll</code>, hour grouping in <code>utils/timeline.ts</code>.</li>
-        <li>Full write-up: <code>docs/theming.md</code>. Screenshot gallery of every screen × skin × mode: <code>pnpm screenshots</code> (Playwright against a stubbed daemon).</li>
+        <li>Full write-up: <code>docs/theming.md</code>. Screenshot gallery of every screen × theme × mode: <code>pnpm screenshots</code> (Playwright against a stubbed daemon).</li>
       </ul>
     </section>
     <nav class="pager" aria-label="Pages"><a class="prev" href="capture.html"><span>← Previous</span>How capture works</a><a class="next" href="ai.html"><span>Next →</span>Chat, journal, blog &amp; insights</a></nav>

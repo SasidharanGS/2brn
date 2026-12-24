@@ -4,8 +4,6 @@ import DaemonBanner from './components/shared/DaemonBanner'
 import ErrorBoundary from './components/shared/ErrorBoundary'
 import { DateProvider } from './context/DateContext'
 import { ChatSessionProvider } from './context/ChatContext'
-import { useTheme } from './theme/ThemeContext'
-import { KitProvider } from './ui-kit'
 import { SCREENS } from './theme/registry'
 import { ROUTES } from './theme/routes'
 import { useFirstRun } from './hooks/useFirstRun'
@@ -15,7 +13,6 @@ import Shell from './screens/Shell'
 export default function App() {
   const location = useLocation()
   const navigate = useNavigate()
-  const { skin } = useTheme()
   const firstRun = useFirstRun()
 
   useEffect(() => {
@@ -31,40 +28,34 @@ export default function App() {
   }, [firstRun.needed, navigate])
 
   if (location.pathname === '/setup') {
-    return (
-      <KitProvider skin={skin}>
-        <Setup onDone={() => { firstRun.finish(); navigate('/', { replace: true }) }} />
-      </KitProvider>
-    )
+    return <Setup onDone={() => { firstRun.finish(); navigate('/', { replace: true }) }} />
   }
 
   const calendarApplies =
     ROUTES.find(r => r.to === location.pathname || (r.end && location.pathname === '/'))?.hasCalendar ?? false
 
   return (
-    <KitProvider skin={skin}>
-      <DateProvider>
-        <ChatSessionProvider>
-          {/* A screen that crashes keeps the sidebar; this outer one is for the sidebar and panels */}
-          <ErrorBoundary>
-            <Shell calendarApplies={calendarApplies}>
-              <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-                <DaemonBanner />
-                <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-                  <ErrorBoundary>
-                    <Routes>
-                      {ROUTES.map(({ to, screen }) => {
-                        const Screen = SCREENS[screen]
-                        return <Route key={to} path={to} element={<Screen />} />
-                      })}
-                    </Routes>
-                  </ErrorBoundary>
-                </div>
+    <DateProvider>
+      <ChatSessionProvider>
+        {/* A screen that crashes keeps the sidebar; this outer one is for the sidebar and panels */}
+        <ErrorBoundary>
+          <Shell calendarApplies={calendarApplies}>
+            <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+              <DaemonBanner />
+              <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+                <ErrorBoundary>
+                  <Routes>
+                    {ROUTES.map(({ to, screen }) => {
+                      const Screen = SCREENS[screen]
+                      return <Route key={to} path={to} element={<Screen />} />
+                    })}
+                  </Routes>
+                </ErrorBoundary>
               </div>
-            </Shell>
-          </ErrorBoundary>
-        </ChatSessionProvider>
-      </DateProvider>
-    </KitProvider>
+            </div>
+          </Shell>
+        </ErrorBoundary>
+      </ChatSessionProvider>
+    </DateProvider>
   )
 }

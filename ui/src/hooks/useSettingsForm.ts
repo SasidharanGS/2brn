@@ -244,8 +244,7 @@ export function useSettingsForm() {
     onError: () => flash('Failed to disable (check password)'),
   })
 
-  // Client-side password validation lives here (it was duplicated verbatim in
-  // both skins' screens — finding U-02). The view just calls these.
+  // Client-side password validation. The view just calls these.
   function submitEnableEncryption() {
     if (encPwd.length < 8) { flash('Password must be at least 8 characters'); return }
     if (encPwd !== encPwdConfirm) { flash('Passwords do not match'); return }

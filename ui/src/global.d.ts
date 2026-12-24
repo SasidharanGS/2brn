@@ -6,8 +6,8 @@ declare global {
       getDaemonPort: () => Promise<number>
       getApiToken: () => Promise<string>
       getPlatform: () => Promise<string>
-      getTheme: () => Promise<'dark' | 'light'>
-      onThemeChanged: (callback: (theme: 'dark' | 'light') => void) => () => void
+      /** The colour of the window behind the page, kept for the next launch. */
+      setWindowColor: (color: string) => Promise<void>
       isDaemonOwned: () => Promise<boolean>
       restartDaemon: () => Promise<{ ok: boolean; reason?: string }>
       getAppVersion: () => Promise<string>

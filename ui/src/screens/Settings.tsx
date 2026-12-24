@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom'
-import { useTheme, type Skin } from '../theme/ThemeContext'
+import { useTheme } from '../theme/ThemeContext'
+import { THEMES, type Theme } from '../themes'
 import { useSettingsForm } from '../hooks/useSettingsForm'
 import { Page, PageHeader, Section, Field, SettingRow, Input, Select, Switch, Button, QuietButton } from '../ui-kit'
 import AboutSupport from '../components/shared/AboutSupport'
@@ -8,10 +9,9 @@ import DataSection from '../components/shared/DataSection'
 import ProviderFields from '../components/shared/ProviderFields'
 import NoSecretStoreNotice from '../components/shared/NoSecretStoreNotice'
 
-// Unified Settings — one component for both skins. All form state, mutations
-// and password validation live in useSettingsForm; the view is token-driven.
+// All form state, mutations and password validation live in useSettingsForm.
 export default function Settings() {
-  const { skin, setSkin } = useTheme()
+  const { theme, setTheme } = useTheme()
   const navigate = useNavigate()
   const s = useSettingsForm()
   const { settings, exclusions, form, setField, tuning, setTuningField, saveMessage } = s
@@ -29,11 +29,8 @@ export default function Settings() {
 
         <Section title="Appearance">
           <Field label="Theme" hint="Stored locally, applies instantly.">
-            <Select value={skin} onChange={e => setSkin(e.target.value as Skin)}
-              options={[
-                { value: 'modern', label: 'Modern — the original look' },
-                { value: 'minimal', label: 'Minimal — monochrome, text-first' },
-              ]} />
+            <Select value={theme} onChange={e => setTheme(e.target.value as Theme)}
+              options={THEMES.map(t => ({ value: t.id, label: t.label }))} />
           </Field>
         </Section>
 

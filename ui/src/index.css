@@ -1,116 +1,29 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+/* The page: a small reset, light or dark, and what every element inherits. */
 
-/* ── Dark theme (default) ─────────────────────────────────────────────────── */
-:root {
-  color-scheme: dark;
+*, *::before, *::after { box-sizing: border-box; border: 0 solid; }
+h1, h2, h3, h4, p, figure, ul, ol { margin: 0; padding: 0; }
+h1, h2, h3, h4 { font-size: inherit; font-weight: inherit; }
+b, strong { font-weight: bolder; }
+ul, ol { list-style: none; }
+a { color: inherit; text-decoration: inherit; }
+code { font-family: var(--k-font-mono); font-size: 1em; }
+img, svg { display: block; }
+button, input, select, textarea { margin: 0; padding: 0; font: inherit; letter-spacing: inherit; color: inherit; }
+button { background: none; cursor: pointer; }
+:disabled { cursor: default; }
+textarea { resize: vertical; }
+input::placeholder, textarea::placeholder { color: var(--k-muted); }
 
-  /* Backgrounds */
-  --bg-base:       #0e0e12;
-  --bg-surface:    rgba(255, 255, 255, 0.04);
-  --bg-surface-2:  rgba(255, 255, 255, 0.07);
-  --bg-surface-3:  rgba(255, 255, 255, 0.10);
-  --bg-input:      rgba(255, 255, 255, 0.06);
+/* light-dark() colours follow this; "system" follows the OS */
+:root { color-scheme: light dark; }
+:root[data-mode='light'] { color-scheme: light; }
+:root[data-mode='dark'] { color-scheme: dark; }
 
-  /* Borders */
-  --border:        rgba(255, 255, 255, 0.07);
-  --border-2:      rgba(255, 255, 255, 0.12);
-  --border-focus:  rgba(129, 140, 248, 0.6);
-
-  /* Text */
-  --text:          #f0f0f5;
-  --text-muted:    rgba(240, 240, 245, 0.65);
-  --text-dim:      rgba(240, 240, 245, 0.54);
-
-  /* Accent — indigo */
-  --accent:        #818cf8;
-  --accent-hover:  #a5b4fc;
-  --accent-strong: #a5b4fc;
-  --accent-glow:   rgba(129, 140, 248, 0.15);
-  --accent-glow-2: rgba(129, 140, 248, 0.08);
-
-  /* Semantic */
-  --green:      #34d399;
-  --green-bg:   rgba(52, 211, 153, 0.12);
-  --amber:      #fbbf24;
-  --amber-bg:   rgba(251, 191, 36, 0.12);
-  --red:        #f87171;
-  --red-bg:     rgba(248, 113, 113, 0.12);
-
-  /* Chart tooltip */
-  --tooltip-bg:    #1e1e2a;
-  --tooltip-text:  #f0f0f5;
-
-  /* Toggle knob */
-  --toggle-knob:   #ffffff;
-
-  /* Typography */
-  --font-sans: 'Geist Variable', -apple-system, sans-serif;
-  --font-mono: 'Geist Mono Variable', 'JetBrains Mono', monospace;
-}
-
-/* ── Light theme ──────────────────────────────────────────────────────────── */
-/* Resolved light/dark is applied as data-theme="light|dark" on <html> by
-   ThemeProvider (system mode is resolved in JS against the OS theme). */
-:root[data-theme="light"] {
-  color-scheme: light;
-
-  /* Backgrounds — warm off-white layering upward */
-  --bg-base:       #f8f7f4;
-  --bg-surface:    rgba(0, 0, 0, 0.03);
-  --bg-surface-2:  rgba(0, 0, 0, 0.055);
-  --bg-surface-3:  rgba(0, 0, 0, 0.08);
-  --bg-input:      rgba(0, 0, 0, 0.04);
-
-  /* Borders — warm-grey alphas */
-  --border:        rgba(0, 0, 0, 0.08);
-  --border-2:      rgba(0, 0, 0, 0.14);
-  --border-focus:  rgba(79, 70, 229, 0.7);
-
-  /* Text — deep warm charcoal (not pure black) */
-  --text:          #1a1a24;
-  --text-muted:    rgba(26, 26, 36, 0.74);
-  --text-dim:      rgba(26, 26, 36, 0.64);
-
-  --accent:        #4f46e5;
-  --accent-hover:  #4338ca;
-  --accent-strong: #4338ca;
-  --accent-glow:   rgba(79, 70, 229, 0.12);
-  --accent-glow-2: rgba(79, 70, 229, 0.06);
-
-  /* Semantic — slightly richer for legibility on light backgrounds */
-  --green:      #047054;
-  --green-bg:   rgba(4, 112, 84, 0.10);
-  --amber:      #9a4a06;
-  --amber-bg:   rgba(154, 74, 6, 0.10);
-  --red:        #b91c1c;
-  --red-bg:     rgba(185, 28, 28, 0.10);
-
-  /* Chart tooltip */
-  --tooltip-bg:    #1a1a24;
-  --tooltip-text:  #f0f0f5;
-
-  /* Toggle knob */
-  --toggle-knob:   #f8f7f4;
-
-  /* Typography — unchanged */
-  --font-sans: 'Geist Variable', -apple-system, sans-serif;
-  --font-mono: 'Geist Mono Variable', 'JetBrains Mono', monospace;
-}
-
-*, *::before, *::after { box-sizing: border-box; }
-
-html, body {
-  height: 100%;
-  background: var(--bg-base);
-  color: var(--text);
-  font-family: var(--font-sans);
-  font-size: 15px;
-  line-height: 1.5;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  margin: 0;
+html { height: 100%; font-size: 15px; line-height: 1.5; }
+body {
+  height: 100%; margin: 0; background: var(--k-bg); color: var(--k-fg);
+  font-family: var(--k-font); font-weight: var(--k-body-weight);
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
 }
 
 /* Subtle noise texture for depth */
@@ -127,12 +40,12 @@ body::after {
 /* Scrollbar */
 ::-webkit-scrollbar       { width: 4px; height: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--border-2); border-radius: 2px; }
-::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.2); }
+::-webkit-scrollbar-thumb { background: var(--k-rule-strong); border-radius: 2px; }
+::-webkit-scrollbar-thumb:hover { background: var(--k-dim); }
 
 /* Focus ring */
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--k-accent);
   outline-offset: 2px;
   border-radius: 4px;
 }

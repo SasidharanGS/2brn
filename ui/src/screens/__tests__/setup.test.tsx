@@ -2,8 +2,6 @@ import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest'
 import { act, render, renderHook, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { KitProvider } from '../../ui-kit'
-import type { Skin } from '../../theme/ThemeContext'
 import Setup from '../Setup'
 import { useFirstRun } from '../../hooks/useFirstRun'
 
@@ -56,16 +54,16 @@ function mockBridge({ platform, screen: screenAccess, detected, gnomeExtension =
   return bridge
 }
 
-function wrapper(skin: Skin = 'modern') {
+function wrapper() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   return ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={qc}><KitProvider skin={skin}>{children}</KitProvider></QueryClientProvider>
+    <QueryClientProvider client={qc}>{children}</QueryClientProvider>
   )
 }
 
-function renderSetup(skin: Skin = 'modern') {
+function renderSetup() {
   const onDone = vi.fn()
-  render(<Setup onDone={onDone} />, { wrapper: wrapper(skin) })
+  render(<Setup onDone={onDone} />, { wrapper: wrapper() })
   return onDone
 }
 
@@ -94,9 +92,9 @@ beforeEach(() => {
 })
 
 describe('Setup wizard', () => {
-  it.each<Skin>(['modern', 'minimal'])('opens on the welcome step with the responsible-use note in %s skin', async skin => {
+  it('opens on the welcome step with the responsible-use note', async () => {
     mockBridge(mac)
-    renderSetup(skin)
+    renderSetup()
     expect(await screen.findByText('Welcome to 2brn')).toBeInTheDocument()
     expect(screen.getByText(/check your employer’s policy/)).toBeInTheDocument()
     expect(await screen.findByText(/step 1 of 6/)).toBeInTheDocument()
@@ -353,9 +351,9 @@ describe('Setup wizard', () => {
 })
 
 describe('Setup wizard: screenshot password', () => {
-  it.each<Skin>(['modern', 'minimal'])('says plainly what it protects and that a lost password is lost, in %s skin', async skin => {
+  it('says plainly what it protects and that a lost password is lost', async () => {
     mockBridge(mac)
-    renderSetup(skin)
+    renderSetup()
     await goToPasswordStep()
     expect(screen.getByText(/This is optional/)).toBeInTheDocument()
     expect(screen.getByText(/can’t be recovered/)).toBeInTheDocument()

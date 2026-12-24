@@ -1,7 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
-import { KitProvider } from '../../../ui-kit'
-import type { Skin } from '../../../theme/ThemeContext'
 import UpdateCheck, { AUTO_CHECK_KEY } from '../UpdateCheck'
 
 type Result = Awaited<ReturnType<Window['electronAPI']['checkForUpdates']>>
@@ -15,8 +13,8 @@ function mockBridge(result: Result) {
   return { checkForUpdates, openRelease }
 }
 
-function renderIt(skin: Skin = 'modern') {
-  return render(<KitProvider skin={skin}><UpdateCheck /></KitProvider>)
+function renderIt() {
+  return render(<UpdateCheck />)
 }
 
 beforeEach(() => {
@@ -25,9 +23,9 @@ beforeEach(() => {
 })
 
 describe('UpdateCheck', () => {
-  it.each<Skin>(['modern', 'minimal'])('makes no request until asked (%s skin)', async skin => {
+  it('makes no request until asked', async () => {
     const { checkForUpdates } = mockBridge({ status: 'up-to-date', current: '0.1.0' })
-    renderIt(skin)
+    renderIt()
     expect(screen.getByRole('button', { name: 'Check for updates' })).toBeInTheDocument()
     expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'false')
     await new Promise(r => setTimeout(r, 0))

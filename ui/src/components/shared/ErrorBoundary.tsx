@@ -1,7 +1,10 @@
-import { Component, type ReactNode } from 'react'
+import { Component, type CSSProperties, type ReactNode } from 'react'
 
 interface Props { children: ReactNode }
 interface State { hasError: boolean; message: string }
+
+// Plain inline styles: whatever crashed may be a part of the ui-kit.
+const BUTTON: CSSProperties = { padding: '8px 16px', borderRadius: 'var(--k-radius-sm)', borderWidth: 1, borderStyle: 'solid', fontSize: 13, fontWeight: 500, cursor: 'pointer' }
 
 export default class ErrorBoundary extends Component<Props, State> {
   constructor(props: Props) {
@@ -22,33 +25,26 @@ export default class ErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.hasError) {
       return (
-        <div
-          className="flex flex-col items-center justify-center h-full gap-4 p-8 text-center"
-          style={{ background: 'var(--bg-base)', color: 'var(--text)' }}
-        >
-          <div className="text-4xl opacity-30">⚠</div>
-          <div className="text-[15px] font-medium">Something went wrong</div>
-          <div
-            className="text-[12px] font-mono px-3 py-2 rounded-[8px] max-w-md break-words"
-            style={{ background: 'var(--bg-surface)', color: 'var(--text-dim)' }}
-          >
+        <div style={{
+          display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16,
+          boxSizing: 'border-box', height: '100%', minHeight: 320, padding: 32, textAlign: 'center',
+          background: 'var(--k-bg)', color: 'var(--k-fg)', fontFamily: 'var(--k-font)', fontSize: 13,
+        }}>
+          <div style={{ fontSize: 36, opacity: 0.3 }}>⚠</div>
+          <div style={{ fontSize: 15, fontWeight: 500 }}>Something went wrong</div>
+          <div style={{
+            maxWidth: 448, padding: '8px 12px', borderRadius: 'var(--k-radius-sm)', overflowWrap: 'break-word',
+            background: 'var(--k-surface)', color: 'var(--k-dim)', fontFamily: 'var(--k-font-mono)', fontSize: 12,
+          }}>
             {this.state.message}
           </div>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => this.setState({ hasError: false, message: '' })}
-              className="px-4 py-2 rounded-[8px] text-[13px] font-medium"
-              style={{ background: 'var(--bg-surface-2)', color: 'var(--text)', border: '1px solid var(--border)' }}
-            >
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" onClick={() => this.setState({ hasError: false, message: '' })}
+              style={{ ...BUTTON, background: 'var(--k-surface-2)', color: 'var(--k-fg)', borderColor: 'var(--k-rule)' }}>
               Try again
             </button>
-            <button
-              type="button"
-              onClick={this.handleReload}
-              className="px-4 py-2 rounded-[8px] text-[13px] font-medium"
-              style={{ background: 'var(--accent)', color: 'var(--k-on-accent)' }}
-            >
+            <button type="button" onClick={this.handleReload}
+              style={{ ...BUTTON, background: 'var(--k-accent)', color: 'var(--k-on-accent)', borderColor: 'var(--k-accent)' }}>
               Reload
             </button>
           </div>

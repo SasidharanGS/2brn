@@ -74,8 +74,8 @@ export default function DebugPanel({ onClose }: Props) {
   const dotColour = daemonStatus === 'capturing'
     ? 'var(--k-health-ok)'
     : daemonStatus === 'paused'
-    ? 'var(--k-health-warn)'
-    : 'var(--k-health-err)'
+    ? 'var(--k-warn)'
+    : 'var(--k-danger)'
 
   return (
     <aside className="k-side-panel k-debug" style={{ width }} aria-label="Debug">

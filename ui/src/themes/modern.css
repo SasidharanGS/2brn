@@ -1,0 +1,27 @@
+/* Modern: indigo, rounded, with emoji icons. The shapes are the defaults in theme/tokens.css. */
+:root[data-theme='modern'] {
+  --k-bg: light-dark(#f8f7f4, #0e0e12);
+  --k-surface: light-dark(rgba(0, 0, 0, 0.03), rgba(255, 255, 255, 0.04));
+  --k-surface-2: light-dark(rgba(0, 0, 0, 0.055), rgba(255, 255, 255, 0.07));
+  --k-input-bg: light-dark(rgba(0, 0, 0, 0.04), rgba(255, 255, 255, 0.06));
+  --k-fg: light-dark(#1a1a24, #f0f0f5);
+  --k-muted: light-dark(rgba(26, 26, 36, 0.74), rgba(240, 240, 245, 0.65));
+  --k-dim: light-dark(rgba(26, 26, 36, 0.64), rgba(240, 240, 245, 0.54));
+  --k-rule: light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.07));
+  --k-rule-strong: light-dark(rgba(0, 0, 0, 0.14), rgba(255, 255, 255, 0.12));
+  --k-accent: light-dark(#4f46e5, #818cf8);
+  --k-accent-hover: light-dark(#4338ca, #a5b4fc);
+  --k-on-accent: light-dark(#ffffff, #0e0e12);
+  --k-ok: light-dark(#047054, #34d399);
+  --k-warn: light-dark(#9a4a06, #fbbf24);
+  --k-danger: light-dark(#b91c1c, #f87171);
+  --k-health-ok: light-dark(var(--k-ok), #22c55e);
+
+  .k-icon[data-emoji]::before { content: attr(data-emoji); }
+  .k-icon[data-emoji] svg { display: none; }
+  .k-nav .k-icon { font-size: 14px; }
+  .k-nav:not(.active) .k-icon { opacity: 0.55; }
+  .k-empty-icon { font-size: 36px; opacity: 0.2; }
+  .k-empty-icon[data-big] { font-size: 48px; opacity: 0.15; }
+  .k-empty-icon[data-big] .k-icon, .k-composer-send .k-icon { line-height: inherit; }
+}

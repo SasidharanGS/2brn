@@ -7,10 +7,6 @@ import { useTimelineFeed, ALL_CATEGORIES, ALL_STATES } from '../hooks/useTimelin
 import { useHourScroll } from '../hooks/useHourScroll'
 import { PageHeader, Button, SectionLabel, EmptyState, Icon } from '../ui-kit'
 
-// Unified Timeline: one tree and one behaviour for both skins. A skin changes
-// only the look, through the --k-* tokens and the .k-tl-* / .k-tag / .k-fchip
-// classes in ui-kit/kit.css. The hour-rail interaction lives in useHourScroll.
-
 const fmtClock = (ts: number | string) =>
   new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
@@ -26,11 +22,9 @@ const TOP_ROW_ITEM: CSSProperties = { flex: '1 1 340px', minWidth: 0, boxSizing:
 // Shift + wheel scroll it.
 const CHIP_SCROLL: CSSProperties = { display: 'flex', flexWrap: 'nowrap', overflowX: 'auto', minWidth: 0, scrollbarWidth: 'none' }
 
-// The scroll arrow fades the chips into the background layers behind the row
-// (--k-fade-1 over --k-fade-2, top first): modern's surface is a translucent tint
-// over its base, so fading into the tint alone wouldn't hide the chips. The arrow
-// is a bare chevron in the strongest text colour, over the solid end of the fade.
-const FADE_LAYERS = ['var(--k-fade-1)', 'var(--k-fade-2)']
+// The scroll arrow fades the chips into what is behind the row, top layer first: a surface
+// can be a translucent tint, which wouldn't hide the chips without the page under it.
+const FADE_LAYERS = ['var(--k-surface)', 'var(--k-bg)']
 
 /** A one-line chip row that scrolls sideways, with an arrow at each end that has
  *  more chips (macOS hides the scrollbar, so nothing else shows the row continues).

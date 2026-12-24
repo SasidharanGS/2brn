@@ -7,9 +7,7 @@ import {
 import { Switch, Button, QuietButton, Badge, Field, Input, EmptyState, SectionLabel, Icon } from '../ui-kit'
 import NoSecretStoreNotice from '../components/shared/NoSecretStoreNotice'
 
-// Unified Plugins — one master-detail component for both skins. All state lives
-// in the usePlugins hooks; the tree is token-driven (status colours come from
-// --k-health-* / Badge tones).
+// A list with the selected plugin beside it. All state lives in the usePlugins hooks.
 const monoArea: CSSProperties = {
   width: '100%', boxSizing: 'border-box', resize: 'vertical', fontFamily: 'var(--k-font-mono)',
   lineHeight: 1.5, fontSize: 'var(--k-text-sm)',
@@ -56,7 +54,7 @@ export default function Plugins() {
 }
 
 function PluginListItem({ plugin, active, onSelect }: { plugin: Plugin; active: boolean; onSelect: () => void }) {
-  const dot = plugin.last_health_ok === null ? 'var(--k-rule)' : plugin.last_health_ok ? 'var(--k-health-ok)' : 'var(--k-health-err)'
+  const dot = plugin.last_health_ok === null ? 'var(--k-rule)' : plugin.last_health_ok ? 'var(--k-health-ok)' : 'var(--k-danger)'
   return (
     <button onClick={onSelect} style={{
       textAlign: 'left', background: active ? 'var(--k-accent-soft)' : 'transparent', border: 'none',
@@ -121,7 +119,7 @@ function PluginDetail({ plugin, onDeleted }: { plugin: Plugin; onDeleted: () => 
           <div style={{ minWidth: 0, display: 'flex', alignItems: 'center', gap: 'var(--k-space-sm)' }}>
             <span style={{ fontSize: 'var(--k-text-xl)', color: 'var(--k-fg)', fontWeight: 'var(--k-heading-weight)' as CSSProperties['fontWeight'], overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{plugin.name}</span>
             {plugin.last_health_ok === true && <Badge tone="ok">healthy</Badge>}
-            {plugin.last_health_ok === false && <span title={plugin.last_health_error ?? 'unknown error'} style={{ fontSize: 'var(--k-text-label)', color: 'var(--k-health-err)', whiteSpace: 'nowrap' }}>error</span>}
+            {plugin.last_health_ok === false && <span title={plugin.last_health_error ?? 'unknown error'} style={{ fontSize: 'var(--k-text-label)', color: 'var(--k-danger)', whiteSpace: 'nowrap' }}>error</span>}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--k-space-sm)', flex: '0 0 auto' }}>
             <Switch label={plugin.name} on={plugin.enabled} onToggle={() => togglePluginMut.mutate()} />
@@ -129,7 +127,7 @@ function PluginDetail({ plugin, onDeleted }: { plugin: Plugin; onDeleted: () => 
           </div>
         </div>
         <p style={{ margin: '6px 0 0', fontSize: 'var(--k-text-meta)', fontFamily: 'var(--k-font-mono)', color: 'var(--k-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{plugin.command} {plugin.args.join(' ')}</p>
-        {plugin.last_health_error && <p style={{ margin: '6px 0 0', fontSize: 'var(--k-text-meta)', fontFamily: 'var(--k-font-mono)', color: 'var(--k-health-err)' }}>{plugin.last_health_error}</p>}
+        {plugin.last_health_error && <p style={{ margin: '6px 0 0', fontSize: 'var(--k-text-meta)', fontFamily: 'var(--k-font-mono)', color: 'var(--k-danger)' }}>{plugin.last_health_error}</p>}
       </div>
 
       {showAdvanced && (
@@ -144,7 +142,7 @@ function PluginDetail({ plugin, onDeleted }: { plugin: Plugin; onDeleted: () => 
           </div>
           {confirmDelete ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--k-space-sm)' }}>
-              <span style={{ fontSize: 'var(--k-text-meta)', color: 'var(--k-health-err)' }}>Delete this plugin and all its rules?</span>
+              <span style={{ fontSize: 'var(--k-text-meta)', color: 'var(--k-danger)' }}>Delete this plugin and all its rules?</span>
               <QuietButton danger onClick={() => deletePluginMut.mutate()}>yes, delete</QuietButton>
               <QuietButton onClick={() => setConfirmDelete(false)}>cancel</QuietButton>
             </div>
@@ -190,12 +188,12 @@ function RuleCard({ rule, onEdit }: { rule: PluginRule; onEdit: () => void }) {
         <Switch label={rule.title} on={rule.enabled} onToggle={() => toggleMut.mutate()} />
         <span style={{ flex: 1, minWidth: 0, fontSize: 'var(--k-text-title)', color: 'var(--k-fg)', fontWeight: 'var(--k-emphasis-weight)' as CSSProperties['fontWeight'], overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{rule.title}</span>
         {rule.parse_status === 'ok' && <Badge tone="ok">{rule.trigger || 'ready'}</Badge>}
-        {rule.parse_status === 'error' && <span title={rule.parse_error ?? undefined} style={{ fontSize: 'var(--k-text-label)', color: 'var(--k-health-err)', whiteSpace: 'nowrap' }}>parse error</span>}
+        {rule.parse_status === 'error' && <span title={rule.parse_error ?? undefined} style={{ fontSize: 'var(--k-text-label)', color: 'var(--k-danger)', whiteSpace: 'nowrap' }}>parse error</span>}
         {rule.parse_status !== 'ok' && rule.parse_status !== 'error' && <span style={{ fontSize: 'var(--k-text-label)', color: 'var(--k-muted)' }}>parsing…</span>}
         {rule.tool_name && <span style={{ fontSize: 'var(--k-text-label)', fontFamily: 'var(--k-font-mono)', color: 'var(--k-muted)', whiteSpace: 'nowrap' }}>→ {rule.tool_name}</span>}
       </div>
       <p style={{ margin: 0, paddingLeft: 46, fontSize: 'var(--k-text-body)', color: 'var(--k-muted)', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{rule.rule_text}</p>
-      {rule.parse_error && <p style={{ margin: 0, paddingLeft: 46, fontSize: 'var(--k-text-meta)', fontFamily: 'var(--k-font-mono)', color: 'var(--k-health-err)' }}>{rule.parse_error}</p>}
+      {rule.parse_error && <p style={{ margin: 0, paddingLeft: 46, fontSize: 'var(--k-text-meta)', fontFamily: 'var(--k-font-mono)', color: 'var(--k-danger)' }}>{rule.parse_error}</p>}
       <div style={{ display: 'flex', gap: 'var(--k-space-sm)', justifyContent: 'flex-end', alignItems: 'center' }}>
         <QuietButton onClick={() => setShowExec(v => !v)}>{showExec ? 'hide history' : 'history'}</QuietButton>
         <QuietButton accent disabled={rule.parse_status !== 'ok' || runMut.isPending} onClick={() => runMut.mutate()}>{runMut.isPending ? 'running…' : 'run now'}</QuietButton>
@@ -246,7 +244,7 @@ function ExecutionHistory({ ruleId }: { ruleId: number }) {
   return (
     <div style={{ paddingLeft: 46, display: 'flex', flexDirection: 'column' }}>
       {execs.map(e => (
-        <div key={e.id} style={{ ...line, color: e.status === 'ok' ? 'var(--k-muted)' : 'var(--k-health-err)', wordBreak: 'break-all' }}>
+        <div key={e.id} style={{ ...line, color: e.status === 'ok' ? 'var(--k-muted)' : 'var(--k-danger)', wordBreak: 'break-all' }}>
           [{e.started_at.replace('T', ' ').slice(0, 19)}] {e.status}{e.error ? ` — ${e.error}` : ''}
         </div>
       ))}

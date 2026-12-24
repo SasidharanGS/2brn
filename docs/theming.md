@@ -1,126 +1,64 @@
-# Theming — how the two skins work
+# Theming
 
-2brn ships two switchable UI themes ("skins"): **modern** (the original indigo
-look) and **minimal** (a monochrome, text-first design language). The user picks
-one in **Settings → Appearance**; the choice persists in `localStorage`
-(`2brn-skin`) and applies instantly. Light/dark/system mode is independent of
-the skin and works in both.
+A theme changes only how 2brn looks, never what it can do. You pick one in
+**Settings → Appearance**. Light, dark and system mode is a separate choice, in the
+status strip, and works in every theme.
 
-## Architecture
+## A theme is one file
 
-Two attributes on `<html>` drive everything (set by `theme/ThemeContext.tsx`):
+To add a theme called `paper`:
 
-- `data-skin="modern" | "minimal"` — which token set renders.
-- `data-theme="light" | "dark"` — the resolved mode (system is resolved in JS
-  against the OS theme reported by the Electron bridge).
+1. Copy `ui/src/themes/modern.css` to `ui/src/themes/paper.css`. Change the selector to
+   `:root[data-theme='paper']`, set the 15 colours, and delete the rest.
+2. In `ui/src/themes/index.ts`, add `import './paper.css'` and a line in `THEMES`:
+   `{ id: 'paper', label: 'Paper: a short description' }`.
 
-**Every screen is a single component that renders correctly in both skins.**
-The look is supplied by a CSS **token contract** (`--k-*`), not by forking the
-screen per skin. The app *chrome* (title bar, sidebar, status strip, panels) is one
-`Shell` too.
+That is all. It shows up in Settings and in the screenshots, and the tests check it.
 
-```
-ui/src/
-├── hooks/                  ← ALL data/logic, shared by both skins (one hook per screen)
-├── ui-kit/                 ← the shared component kit, consumed by every screen
-│   ├── primitives.tsx      ← Page, PageHeader, Card, Button, Field, Segmented,
-│   │                          ChatMessage, EmptyState, Markdown, … (read --k-* tokens)
-│   ├── Icon.tsx            ← BRN_ICON_PATHS (SVG) + ICON_EMOJI (the icon vocabulary)
-│   ├── KitProvider.tsx     ← supplies the active skin to primitives via useKit()
-│   ├── kit.css             ← `.k-*` classes for pseudo-states inline styles can't express
-│   └── index.ts            ← barrel: screens `import { … } from '../ui-kit'`
-├── screens/
-│   ├── *.tsx               ← the 10 UNIFIED screens (Home, Chat, Journal, Blog,
-│   │                          Timeline, Insights, Instructions, Plugins, Devices,
-│   │                          Settings) — one component each, built on the ui-kit
-│   └── Shell.tsx           ← the window around them (styled by ui-kit/shell.css)
-├── components/shared/      ← genuinely shared bits (ErrorBoundary, MarkdownRenderer, …)
-└── theme/
-    ├── ThemeContext.tsx    ← { skin, mode } → data-skin / data-theme on <html>
-    ├── tokens.css          ← the --k-* TOKEN CONTRACT (see below)
-    ├── registry.ts         ← which component each route shows
-    ├── routes.ts           ← shared route table (paths, screen names, calendar rules)
-    └── minimal.css         ← minimal's own --bg/--fg/… vars, scoped under [data-skin='minimal']
-```
+Write each colour once for both modes: `light-dark(#fffaf0, #1f1a14)` is the first in light
+mode and the second in dark mode. The 15 colours and what they are for are listed at the top
+of `ui/src/theme/tokens.css`.
 
-### The `--k-*` token contract
+### Going further
 
-`theme/tokens.css` defines **one semantic vocabulary** (`--k-bg`, `--k-fg`,
-`--k-radius`, `--k-text-transform`, `--k-page-pad`, …) that
-every ui-kit primitive consumes — mostly through inline styles
-(`style={{ padding: 'var(--k-page-pad)' }}`), with `kit.css` covering the
-focus/hover states inline styles can't reach. Each skin *maps the contract onto
-its own palette and scale*:
+- **Other tokens.** Everything else in `tokens.css` has a value that follows from the 15
+  colours (tints, badges, glows) or a shape (corners, sizes, spacing, casing, fonts). Set one
+  in your theme only where you want it to differ.
+- **Rules.** When tokens aren't enough, restyle the `.k-*` classes inside your theme's block.
+  `minimal.css` does this a lot, for example to turn chat bubbles into labelled blocks.
+- **Icons.** Navigation and empty screens carry a line icon and an emoji. You get the line
+  icon; `modern.css` shows how to get the emoji.
 
-- **modern** is the default `:root`, which forwards the contract to the existing
-  `index.css` variables (`--k-bg: var(--bg-base)`, `--k-radius: 12px`, …).
-- **minimal** remaps the same tokens under `:root[data-skin='minimal']` to its
-  own `minimal.css` variables — square corners (`--k-radius: 0`), no elevation
-  (`--k-glow: none`), lowercase (`--k-text-transform:
-  lowercase`), lighter weights, an airier spacing scale, and a monochrome
-  palette.
+## How it works
 
-Structural treatment (radius, casing, density, type scale)
-is therefore expressed **as tokens**, not as forked screens. The kit reads
-**only** `--k-*`; skins keep their existing `--text`/`--fg`/… variables
-untouched.
+`theme/ThemeContext.tsx` puts `data-theme` and `data-mode` on `<html>` before the first
+render. CSS does the rest: `system` follows the OS through `color-scheme`, without
+JavaScript. The window opens in the page colour of the last run (`electron/main.ts`).
 
-### When a difference can't be a token
+| File in `ui/src/` | What it holds |
+|---|---|
+| `themes/` | one CSS file per theme, and the list |
+| `theme/tokens.css` | every token, with the defaults |
+| `ui-kit/kit.css`, `ui-kit/shell.css` | the classes: controls and screens, the window around them |
+| `ui-kit/primitives.tsx` | the shared components |
+| `index.css` | the page reset |
 
-Pure-style differences flow through the token contract. The handful of
-*structural* differences — e.g. emoji glyphs (modern) vs. line-drawn SVG icons
-(minimal) — are branched explicitly inside a primitive via `useKit().skin`
-(`KitProvider` supplies it).
+## Rules for components
 
-## The minimal design language (short version)
+- Use `--k-*` tokens for colour, corners, spacing and casing. Never write a colour in a
+  component.
+- Never check the theme in TypeScript, and never name one outside `themes/`. If themes need
+  to differ in a new way, add a token, or a class that a theme can restyle.
+- Write text in normal case. A theme that wants lowercase sets `--k-text-transform`.
+- Text needs a contrast of at least 4.5:1. Use `--k-dim` for the faintest text, and opacity
+  only for things that are disabled or decorative.
 
-The canonical spec is the design handoff (`design_handoff_2brn_minimal_theme/`).
-The rules the code enforces (via the minimal token mapping):
+`themes/__tests__/themes.test.ts` fails when a theme misses a colour, sets a token that
+doesn't exist, or has text below 4.5:1, and when anything outside `themes/` names a theme.
 
-1. Two colors (`--bg`/`--fg`) + `--muted` + `--rule`; **one accent** (muted
-   red) used only for live/important cues — the capturing dot, the "now" dot,
-   worse-than-baseline deltas, errors, destructive confirms.
-2. State is encoded by the **intensity ramp** `--ink-0…4`
-   (`theme/tokens.css` maps productivity states to levels);
-   categories are neutral pills. Never hue.
-3. Inter, weights **300/400 only**. All UI text lowercase, written in content
-   (never `text-transform`). Document/daemon content is exempt.
-4. No box-shadow, no gradients (except the donut's `conic-gradient`), no
-   border-radius beyond the **3px pill** (and the handoff's own rounded
-   switch/dots).
-5. Hovers transition `color 0.2s ease` (`--muted → --fg`); ghost buttons also
-   move their border. No other motion.
+## Checking a change by eye
 
-## Adding a new screen (checklist)
-
-1. **Logic first** — put all data fetching/mutations/state in a hook under
-   `ui/src/hooks/`. No presentation in the hook.
-2. Add the route to `ui/src/theme/routes.ts` (path, screen name, `hasCalendar`).
-3. Build **one** `ui/src/screens/YourScreen.tsx`, composing ui-kit primitives
-   (`import { Page, PageHeader, Card, … } from '../ui-kit'`). The look comes
-   entirely from the `--k-*` contract — don't hardcode colors, radii, or casing.
-4. Register the screen in `ui/src/theme/registry.ts` (the `SCREENS` map).
-5. If the design needs a difference the contract can't express yet, **add a new
-   `--k-*` token** in `theme/tokens.css` (mapped in both the `:root` and
-   `[data-skin='minimal']` blocks) — prefer that over branching. Only branch on
-   `useKit().skin` for genuinely structural differences.
-6. The sidebar derives its entry from `routes.ts`, but the screen's icon name must
-   exist in `ui-kit/Icon.tsx` (`BRN_ICON_PATHS` / `ICON_EMOJI`).
-7. Add the route to `ui/scripts/capture-screenshots.mjs` `SECTIONS` and
-   regenerate the gallery (`pnpm screenshots` with `pnpm dev` running) — it
-   captures every screen in both skins × both modes.
-
-**What this architecture buys (and costs):** a UI change is now made **once**,
-in the single screen component, and both skins follow from the token contract —
-no more maintaining two parallel screen trees. The cost moves into the contract:
-the `--k-*` vocabulary has to be rich enough to express both designs.
-
-## Verifying you didn't break the other skin
-
-The gallery script doubles as a regression harness: capture before and after
-your change and pixel-diff. Two captures of *identical* code differ by ~30 px
-per image (the live status footer), so anything in the hundreds of pixels is
-real. The daemon is fully stubbed (`stubResponse` in the script) — update the
-stubs when the API surface grows, or screens will render their error state in
-the gallery. The UI also has Vitest unit tests (`pnpm test`) covering the pure
-hooks/helpers and the token contract.
+With `pnpm dev` running, `pnpm screenshots` captures every screen in every theme and mode
+with a stand-in for the daemon, and fails if a page throws an error. Set `OUT_DIR` to keep a
+set from before your change, then compare the two. When you add a screen, add it to `SECTIONS`
+in `ui/scripts/capture-screenshots.mjs`, and its API calls to `stubResponse`.

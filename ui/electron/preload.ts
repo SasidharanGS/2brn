@@ -4,12 +4,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getDaemonPort: () => ipcRenderer.invoke('get-daemon-port'),
   getApiToken: () => ipcRenderer.invoke('get-api-token'),
   getPlatform: () => ipcRenderer.invoke('get-platform'),
-  getTheme: () => ipcRenderer.invoke('get-theme'),
-  onThemeChanged: (callback: (theme: 'dark' | 'light') => void) => {
-    const handler = (_event: Electron.IpcRendererEvent, theme: 'dark' | 'light') => callback(theme)
-    ipcRenderer.on('theme-changed', handler)
-    return () => ipcRenderer.removeListener('theme-changed', handler)
-  },
+  setWindowColor: (color: string) => ipcRenderer.invoke('set-window-color', color),
   isDaemonOwned: () => ipcRenderer.invoke('daemon-owned'),
   restartDaemon: () => ipcRenderer.invoke('restart-daemon'),
   getAppVersion: () => ipcRenderer.invoke('get-app-version'),

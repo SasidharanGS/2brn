@@ -3,10 +3,8 @@ import type { ActivityRecord } from '../api/types'
 import { groupActivitiesByHour } from '../utils/timeline'
 
 /**
- * The Timeline's hour-rail interaction — extracted so both skins share ONE copy
- * (it used to be duplicated byte-for-byte across the two screens: the scroll-spy
- * effect, the nearest-active-hour `goToHour`, and the section refs). Presentation
- * stays per-skin; this owns all the behaviour.
+ * The Timeline's hour-rail interaction: the scroll-spy effect, the nearest-active-hour
+ * `goToHour`, and the section refs.
  */
 export function useHourScroll(filtered: ActivityRecord[]) {
   const [activeHour, setActiveHour] = useState<number | null>(null)

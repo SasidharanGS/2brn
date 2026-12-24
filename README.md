@@ -80,11 +80,11 @@ where you can see that it's recording and pause it at any time.
   same semantic index as your screen activity, so chat can draw on both
 - 🔐 **Screenshot encryption** — optional AES-256-GCM at-rest encryption for
   screenshots, keyed by a password held in the OS keychain
-- 🎨 **Themes** — two switchable skins (Settings → Appearance): **modern**
-  (the original indigo look) and **minimal** (a monochrome, text-first design
-  where state is encoded by intensity instead of color), each in light, dark,
-  and system mode — see [`docs/theming.md`](docs/theming.md); the minimal skin's
-  design handoff (tokens + prototype) is in
+- 🎨 **Themes** — pick a look in Settings → Appearance, from **modern** (the
+  original indigo look) to **minimal** (a monochrome, text-first design where
+  state is encoded by intensity instead of color), each in light, dark, and
+  system mode. A theme is one CSS file: see [`docs/theming.md`](docs/theming.md).
+  Minimal's design handoff (tokens + prototype) is in
   [`docs/design-handoff/minimal-theme-v2/`](docs/design-handoff/minimal-theme-v2/)
 - 🖥️ **macOS (Apple Silicon)** today; the app is Electron + Python, and Windows and
   Linux builds are the next focus (#186)
@@ -96,7 +96,7 @@ where you can see that it's recording and pause it at any time.
 | **Chat** ![chat](docs/screenshots/chat--default--modern-dark.png) | **Timeline** ![timeline](docs/screenshots/timeline--default--modern-dark.png) |
 | **Insights (minimal)** ![insights](docs/screenshots/insights--default--minimal-light.png) | **Journal (minimal)** ![journal](docs/screenshots/journal--default--minimal-dark.png) |
 
-> The full set (every page, both skins, light & dark) lives in
+> The full set (every page and theme, light & dark) lives in
 > [`docs/screenshots/`](docs/screenshots/) — open `index.html` for the gallery.
 > Regenerate it with `pnpm screenshots` from `ui/`.
 
@@ -175,7 +175,7 @@ Open the DMG and drag **2brn** to **Applications**. Or skip the DMG with
 │  Electron UI  (React 19 · React Router · TanStack Query · Recharts)    │
 │  Home · Chat · Journal · Blog · Timeline · Insights · Instructions ·   │
 │  Plugins · Devices · Settings                                          │
-│  one ui-kit + token contract → two skins (modern · minimal)           │
+│  one set of components; a theme is one CSS file                       │
 └───────────────────────────────┬────────────────────────────────────────┘
                                 │  HTTP :7842  (token gated)
 ┌───────────────────────────────▼────────────────────────────────────────┐
@@ -196,10 +196,9 @@ Open the DMG and drag **2brn** to **Applications**. Or skip the DMG with
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-The Electron UI ships **two skins** (modern and minimal): every screen is a
-single component rendered through a shared **ui-kit** whose look is driven by a
-`--k-*` CSS token contract, so the skins stay in lockstep — see
-[`docs/theming.md`](docs/theming.md). See
+Every screen of the Electron UI is a single component built from a shared
+**ui-kit**. Its look comes from `--k-*` CSS tokens, which a theme sets in one
+file — see [`docs/theming.md`](docs/theming.md). See
 [`docs/integrations.md`](docs/integrations.md) for the plugin/event design and
 [`docs/mobile-bridge.md`](docs/mobile-bridge.md) for the phone-pairing contract.
 
@@ -393,7 +392,7 @@ remove 2brn completely (macOS):
 
 | Component | Technology |
 |---|---|
-| UI | Electron 45, React 19, TypeScript, Tailwind CSS, React Router, TanStack Query, Recharts |
+| UI | Electron 45, React 19, TypeScript, React Router, TanStack Query, Recharts |
 | Daemon | Python 3.12, FastAPI, APScheduler, uvicorn |
 | Capture | mss (multi-monitor), imagehash (perceptual-hash dedup) |
 | OCR | RapidOCR (PP-OCR models on ONNX Runtime) |

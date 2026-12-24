@@ -1,7 +1,5 @@
 import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
-import { KitProvider } from '../../../ui-kit'
-import type { Skin } from '../../../theme/ThemeContext'
 import DataSection from '../DataSection'
 
 vi.mock('../../../api/client', () => ({
@@ -22,17 +20,13 @@ beforeEach(() => {
   } as unknown as Window['electronAPI']
 })
 
-function renderSection(skin: Skin = 'modern') {
-  return render(
-    <KitProvider skin={skin}>
-      <DataSection />
-    </KitProvider>,
-  )
+function renderSection() {
+  return render(<DataSection />)
 }
 
 describe('DataSection (Settings → Data)', () => {
-  it.each<Skin>(['modern', 'minimal'])('renders export + delete in %s skin', skin => {
-    renderSection(skin)
+  it('renders export + delete', () => {
+    renderSection()
     expect(screen.getByText('Data')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /export/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /delete all my data/i })).toBeInTheDocument()

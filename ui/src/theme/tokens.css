@@ -1,121 +1,43 @@
-/* ── ui-kit token contract ────────────────────────────────────────────────────
-   ONE semantic vocabulary (`--k-*`) consumed by every ui-kit primitive, so a
-   single component tree renders correctly in both skins. Each skin maps the
-   contract onto its own palette/scale: modern (the default `:root`) reuses the
-   index.css tokens; minimal remaps under [data-skin='minimal'] to its own
-   index/minimal.css tokens. Structural differences (radius, casing, card
-   border/shadow, density) are expressed here as tokens — not as forked screens.
+/* The tokens every component reads. A theme (themes/*.css) sets the 15 colours in the first
+   list; everything after it has a value that follows from them, or a shape, which a theme
+   changes only where it differs. light-dark(a, b) is a in light mode and b in dark mode.
 
-   The kit reads ONLY `--k-*`. Skins keep their existing `--text/--fg/...` vars
-   untouched, so un-migrated screens are unaffected.                            */
+   Every theme must set:
+     --k-bg            the page
+     --k-surface       cards and bars, --k-surface-2 what sits on them, --k-input-bg text boxes
+     --k-fg            text, --k-muted secondary text, --k-dim labels and times
+     --k-rule          lines, --k-rule-strong lines around controls
+     --k-accent        links and main buttons, --k-accent-hover the same when pointed at,
+                       --k-on-accent text on them
+     --k-ok  --k-warn  --k-danger                                                            */
 
 :root {
-  /* fonts */
-  --k-font: var(--font-sans);
-  --k-font-mono: var(--font-mono);
+  /* colour, from the palette */
+  --k-surface-3: light-dark(color-mix(in srgb, var(--k-fg) 8%, transparent), color-mix(in srgb, var(--k-fg) 10%, transparent));
+  --k-accent-soft: light-dark(color-mix(in srgb, var(--k-accent) 12%, transparent), color-mix(in srgb, var(--k-accent) 15%, transparent));
+  --k-ok-bg: light-dark(color-mix(in srgb, var(--k-ok) 10%, transparent), color-mix(in srgb, var(--k-ok) 12%, transparent));
+  --k-ok-border: color-mix(in srgb, var(--k-ok) 20%, transparent);
+  --k-danger-bg: light-dark(color-mix(in srgb, var(--k-danger) 10%, transparent), color-mix(in srgb, var(--k-danger) 12%, transparent));
+  --k-health-ok: var(--k-ok);
+  --k-badge-bg: light-dark(color-mix(in srgb, var(--k-warn) 10%, transparent), color-mix(in srgb, var(--k-warn) 12%, transparent));
+  --k-badge-fg: var(--k-warn);
+  --k-badge-ok-bg: color-mix(in srgb, var(--k-health-ok) 12%, transparent);
+  --k-badge-ok-fg: var(--k-health-ok);
+  --k-notice-bg: var(--k-accent-soft);
+  --k-notice-border: light-dark(color-mix(in srgb, var(--k-accent) 70%, transparent), color-mix(in srgb, var(--k-accent) 60%, transparent));
+  --k-bubble-user: light-dark(color-mix(in srgb, var(--k-accent) 6%, transparent), color-mix(in srgb, var(--k-accent) 8%, transparent));
+  --k-switch-off-bg: var(--k-surface-3);
+  --k-switch-off-border: var(--k-rule-strong);
+  --k-switch-knob-on: light-dark(var(--k-bg), #ffffff);
+  --k-switch-knob-off: var(--k-switch-knob-on);
+  --k-tip-bg: light-dark(var(--k-fg), color-mix(in srgb, var(--k-bg) 93%, var(--k-fg)));
+  --k-tip-fg: light-dark(var(--k-bg), var(--k-fg));
+  --k-glow-sm: 0 0 0 1px color-mix(in srgb, var(--k-accent) 30%, transparent), 0 0 12px color-mix(in srgb, var(--k-accent) 10%, transparent);
+  --k-glow: 0 0 0 1px color-mix(in srgb, var(--k-accent) 40%, transparent), 0 0 24px color-mix(in srgb, var(--k-accent) 15%, transparent);
+  --k-good: var(--k-accent); /* a change for the better; worse is --k-danger */
+  --k-ins-bar: color-mix(in srgb, var(--k-accent) 65%, transparent); /* charts with one series */
 
-  /* color */
-  --k-bg: var(--bg-base);
-  --k-surface: var(--bg-surface);
-  --k-surface-2: var(--bg-surface-2);
-  --k-input-bg: var(--bg-input);
-  --k-fg: var(--text);
-  --k-muted: var(--text-muted);
-  --k-dim: var(--text-dim);
-  --k-rule: var(--border);
-  --k-rule-strong: var(--border-2);
-  --k-accent: var(--accent);
-  --k-accent-hover: var(--accent-hover);
-  --k-accent-soft: var(--accent-glow);
-  --k-on-accent: light-dark(#ffffff, #0e0e12);
-
-  /* shape / treatment */
-  --k-radius: 12px;
-  --k-radius-sm: 9px;
-  --k-radius-pill: 999px;
-  --k-text-transform: none;
-  --k-label-transform: uppercase;
-  --k-heading-weight: 600;
-  --k-emphasis-weight: 500;
-  --k-body-weight: 400;
-  --k-label-weight: 500;
-  --k-label-tracking: 0.1em;
-  --k-tracking-tight: -0.01em;
-
-  /* focus/hover elevation (indigo glow — minimal has none) */
-  --k-glow-sm: 0 0 0 1px rgba(129, 140, 248, 0.3), 0 0 12px rgba(129, 140, 248, 0.1);
-  --k-glow: 0 0 0 1px rgba(129, 140, 248, 0.4), 0 0 24px rgba(129, 140, 248, 0.15);
-
-  /* type scale */
-  --k-text-hero: 23px;
-  --k-text-xl: 18px;
-  --k-text-lg: 16px;
-  --k-text-title: 14px;
-  --k-text-body: 14px;
-  --k-text-sm: 13px;
-  --k-text-meta: 12px;
-  --k-text-label: 11px;
-
-  /* spacing */
-  --k-page-pad: 2rem;
-  --k-page-max: 700px;
-  --k-page-align: auto;
-  --k-space-2xs: 0.25rem;
-  --k-space-xs: 0.375rem;
-  --k-space-sm: 0.625rem;
-  --k-space-md: 1rem;
-  --k-space-lg: 2rem;
-  --k-space-xl: 2.5rem;
-
-  /* component tokens */
-  --k-text-heading: 19px;          /* page-header h1 (smaller than the hero) */
-  --k-badge-bg: var(--amber-bg);
-  --k-badge-fg: var(--amber);
-  --k-btn-ghost-bg: var(--bg-surface-2);
-  --k-btn-pad: 0.5rem 1rem;
-  --k-btn-text: 13px;
-  --k-card-pad: 1.5rem;
-  --k-empty-pad: 2.5rem;
-  --k-control-bg: var(--bg-surface-2);
-  --k-control-pad: 0.25rem 0.5rem;
-  --k-danger: var(--red);
-  --k-danger-bg: var(--red-bg);
-  --k-quiet-bg: var(--bg-surface-2);
-  --k-switch-off-bg: var(--bg-surface-3);
-  --k-switch-off-border: var(--border-2);
-  --k-switch-knob-on: var(--toggle-knob);
-  --k-switch-knob-off: var(--toggle-knob);
-  --k-pill-bg: var(--bg-surface-2);
-  --k-notice-bg: var(--accent-glow);
-  --k-notice-border: var(--border-focus);
-  --k-seg-bg: var(--bg-surface);
-  --k-seg-transform: capitalize;
-  --k-field-label-size: 13px;
-  --k-field-label-weight: 500;
-  --k-field-label-tracking: 0;
-  --k-field-label-transform: none;
-  --k-ok-bg: var(--green-bg);
-  --k-ok-fg: var(--green);
-  --k-ok-border: rgba(52, 211, 153, 0.2);
-  --k-health-ok: light-dark(var(--green), #22c55e);
-  --k-health-warn: var(--amber);
-  --k-cal-w: 216px;               /* calendar side panel */
-  --k-health-err: var(--red);
-  --k-badge-ok-bg: rgba(34, 197, 94, 0.12);
-  --k-badge-ok-fg: light-dark(var(--green), #22c55e);
-
-  /* chat chrome */
-  --k-chat-pad: 0;
-  --k-chat-bar-pad: 10px 20px;
-  --k-chat-bar-bg: var(--bg-surface);
-  --k-chat-scroll-pad: 20px 24px;
-  --k-chat-msg-gap: 1rem;
-  --k-chat-measure: none;
-  --k-chat-msg-align: 0;
-
-  /* Category and productivity-state colour: one token per value. Components set
-     the token as --c (utils/design catVar/stateVar), so a skin only decides the
-     colour itself: hue here, intensity in minimal. */
+  /* one colour per category and per state (utils/design catVar / stateVar) */
   --k-cat-work: #60a5fa;
   --k-cat-research: #c084fc;
   --k-cat-play: #34d399;
@@ -133,151 +55,58 @@
   --k-state-procrastinating: #f87171;
   --k-state-idle: #64748b;
 
-  /* Layers behind a fading scroll edge, top first: modern's surface is a
-     translucent tint over the base, so the fade needs both. */
-  --k-fade-1: var(--bg-surface);
-  --k-fade-2: var(--bg-base);
+  /* fonts and type */
+  --k-font: 'Geist Variable', -apple-system, sans-serif;
+  --k-font-mono: 'Geist Mono Variable', 'JetBrains Mono', monospace;
+  --k-text-hero: 23px;
+  --k-text-heading: 19px;
+  --k-text-xl: 18px;
+  --k-text-lg: 16px;
+  --k-text-title: 14px;
+  --k-text-body: 14px;
+  --k-text-sm: 13px;
+  --k-text-meta: 12px;
+  --k-text-label: 11px;
+  --k-heading-weight: 600;
+  --k-emphasis-weight: 500;
+  --k-body-weight: 400;
+  --k-label-weight: 500;
+  --k-label-tracking: 0.1em;
+  --k-tracking-tight: -0.01em;
+  --k-text-transform: none;
+  --k-label-transform: uppercase;
+  --k-seg-transform: capitalize;
+  --k-field-label-size: 13px;
+  --k-field-label-weight: 500;
+  --k-field-label-tracking: 0;
 
-  /* timeline: gap between the top-row panels and above the list */
+  /* corners */
+  --k-radius: 12px;
+  --k-radius-sm: 9px;
+  --k-radius-pill: 999px;
+
+  /* spacing */
+  --k-page-pad: 2rem;
+  --k-page-max: 700px;
+  --k-page-align: auto;
+  --k-space-2xs: 0.25rem;
+  --k-space-xs: 0.375rem;
+  --k-space-sm: 0.625rem;
+  --k-space-md: 1rem;
+  --k-space-lg: 2rem;
+  --k-space-xl: 2.5rem;
+  --k-btn-pad: 0.5rem 1rem;
+  --k-btn-text: 13px;
+  --k-card-pad: 1.5rem;
+  --k-empty-pad: 2.5rem;
+  --k-control-pad: 0.25rem 0.5rem;
+  --k-cal-w: 216px;
   --k-tl-gap: 16px;
-
-  /* charts: tooltip, good/bad deltas, the single-series bar */
-  --k-tip-bg: var(--tooltip-bg);
-  --k-tip-fg: var(--tooltip-text);
-  --k-good: var(--accent);
-  --k-bad: var(--red);
-  --k-ins-bar: color-mix(in srgb, var(--accent) 65%, transparent);
   --k-ins-gap: 16px;
-}
-
-:root[data-skin='minimal'] {
-  /* color */
-  --k-bg: var(--bg);
-  --k-surface: transparent;
-  --k-surface-2: transparent;
-  --k-input-bg: transparent;
-  --k-fg: var(--fg);
-  --k-muted: var(--muted);
-  --k-dim: var(--muted);
-  --k-rule: var(--rule);
-  --k-rule-strong: var(--rule);
-  --k-accent: var(--accent);
-  --k-accent-hover: var(--accent-strong);
-  --k-accent-soft: transparent;
-  --k-on-accent: var(--bg);
-
-  /* shape / treatment — square, no elevation, lowercase, lighter weights */
-  --k-radius: 0px;
-  --k-radius-sm: 0px;
-  --k-radius-pill: var(--radius-pill);
-  --k-text-transform: lowercase;
-  --k-label-transform: lowercase;
-  --k-heading-weight: 400;
-  --k-emphasis-weight: 400;
-  --k-body-weight: 300;
-  --k-label-weight: 300;
-  --k-label-tracking: var(--tracking-label);
-  --k-tracking-tight: var(--tracking-tight);
-
-  /* no elevation in the minimal language */
-  --k-glow-sm: none;
-  --k-glow: none;
-
-  /* type scale — minimal's fluid rem scale */
-  --k-text-hero: var(--text-hero);
-  --k-text-xl: var(--text-xl);
-  --k-text-lg: var(--text-lg);
-  --k-text-title: var(--text-md);
-  --k-text-body: var(--text-base);
-  --k-text-sm: var(--text-base);
-  --k-text-meta: var(--text-2xs);
-  --k-text-label: var(--text-2xs);
-
-  /* spacing — minimal's airier scale */
-  --k-page-pad: var(--content-pad);
-  --k-page-max: 760px;
-  --k-page-align: 0;
-  --k-space-2xs: 0.135rem;
-  --k-space-xs: var(--space-xs);
-  --k-space-sm: var(--space-sm);
-  --k-space-md: var(--space-md);
-  --k-space-lg: var(--space-lg);
-  --k-space-xl: var(--space-xl);
-
-  /* component tokens — neutral/monochrome, square, lighter weights */
-  --k-text-heading: var(--text-display);
-  --k-badge-bg: var(--pill-bg);
-  --k-badge-fg: var(--fg);
-  --k-btn-ghost-bg: transparent;
-  --k-btn-pad: 6px 12px;
-  --k-btn-text: var(--text-2xs);
-  --k-card-pad: var(--space-lg);
-  --k-empty-pad: var(--space-xl) var(--space-lg);
-  --k-control-bg: transparent;
-  --k-control-pad: 6px 0;
-  --k-danger: var(--accent);
-  --k-danger-bg: transparent;
-  --k-quiet-bg: transparent;
-  --k-switch-off-bg: var(--bg);
-  --k-switch-off-border: var(--rule);
-  --k-switch-knob-on: var(--bg);
-  --k-switch-knob-off: var(--fg);
-  --k-pill-bg: transparent;
-  --k-notice-bg: transparent;
-  --k-notice-border: var(--muted);
-  --k-seg-bg: transparent;
-  --k-seg-transform: lowercase;
-  --k-field-label-size: var(--text-2xs);
-  --k-field-label-weight: 300;
-  --k-field-label-tracking: var(--tracking-label);
-  --k-field-label-transform: lowercase;
-  --k-ok-bg: transparent;
-  --k-ok-fg: var(--fg);
-  --k-ok-border: var(--rule);
-  --k-health-ok: var(--fg);
-  --k-health-warn: var(--muted);
-  --k-cal-w: var(--panel-w);
-  --k-health-err: var(--accent);
-  --k-badge-ok-bg: var(--pill-bg);
-  --k-badge-ok-fg: var(--fg);
-
-  /* chat chrome — airier, centered reading column, divider rules (no bg bars) */
-  --k-chat-pad: var(--space-lg);
-  --k-chat-bar-pad: 0 0 var(--space-md);
-  --k-chat-bar-bg: transparent;
-  --k-chat-scroll-pad: var(--space-lg) 0;
-  --k-chat-msg-gap: var(--space-lg);
-  --k-chat-measure: var(--measure);
-  --k-chat-msg-align: auto;
-
-  /* Categories as distinct greys; states on the productivity ink ramp
-     (darker = more focus). Never hue. */
-  --k-cat-work: color-mix(in oklab, var(--fg) 85%, var(--bg));
-  --k-cat-research: color-mix(in oklab, var(--fg) 74%, var(--bg));
-  --k-cat-learning: color-mix(in oklab, var(--fg) 64%, var(--bg));
-  --k-cat-creative: color-mix(in oklab, var(--fg) 55%, var(--bg));
-  --k-cat-communication: color-mix(in oklab, var(--fg) 47%, var(--bg));
-  --k-cat-play: color-mix(in oklab, var(--fg) 40%, var(--bg));
-  --k-cat-admin: color-mix(in oklab, var(--fg) 33%, var(--bg));
-  --k-cat-other: color-mix(in oklab, var(--fg) 26%, var(--bg));
-  --k-cat-unclassified: var(--rule);
-  --k-state-focused: var(--ink-4);
-  --k-state-productive: var(--ink-3);
-  --k-state-in-meeting: var(--ink-2);
-  --k-state-chilling: var(--ink-1);
-  --k-state-distracted: var(--ink-1);
-  --k-state-procrastinating: var(--ink-1);
-  --k-state-idle: var(--ink-0);
-
-  --k-fade-1: var(--bg);
-  --k-fade-2: var(--bg);
-
-  --k-tl-gap: var(--k-space-lg);
-
-  --k-tip-bg: var(--fg);
-  --k-tip-fg: var(--bg);
-  --k-good: var(--muted);
-  --k-bad: var(--accent);
-  --k-ins-bar: var(--ink-3);
-  --k-ins-gap: var(--space-sm);
+  --k-chat-pad: 0;
+  --k-chat-bar-pad: 10px 20px;
+  --k-chat-scroll-pad: 20px 24px;
+  --k-chat-msg-gap: 1rem;
+  --k-chat-measure: none;
+  --k-chat-msg-align: 0;
 }

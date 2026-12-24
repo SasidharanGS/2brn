@@ -2,9 +2,7 @@ import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { KitProvider } from '../../ui-kit'
 import { DateProvider, useAppDate } from '../../context/DateContext'
-import type { Skin } from '../../theme/ThemeContext'
 import Journal from '../Journal'
 
 // Minimal api stub — the prose screens read these through useJournalEntry.
@@ -27,18 +25,16 @@ function DayButtons() {
   </>
 }
 
-function renderJournal(skin: Skin) {
+function renderJournal() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
-      <KitProvider skin={skin}>
-        <DateProvider>
-          <MemoryRouter>
-            <Journal />
-            <DayButtons />
-          </MemoryRouter>
-        </DateProvider>
-      </KitProvider>
+      <DateProvider>
+        <MemoryRouter>
+          <Journal />
+          <DayButtons />
+        </MemoryRouter>
+      </DateProvider>
     </QueryClientProvider>,
   )
 }
@@ -46,9 +42,9 @@ function renderJournal(skin: Skin) {
 describe('Journal (unified screen)', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it.each<Skin>(['modern', 'minimal'])('shows the empty state + generate action when no entry exists (%s)', async skin => {
+  it('shows the empty state + generate action when no entry exists', async () => {
     ;(api.getJournal as Mock).mockResolvedValue(null)
-    renderJournal(skin)
+    renderJournal()
     expect(await screen.findByText(/No journal entry for/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /generate entry/i })).toBeInTheDocument()
   })
@@ -56,7 +52,7 @@ describe('Journal (unified screen)', () => {
   it('says so when there is nothing to write about', async () => {
     ;(api.getJournal as Mock).mockResolvedValue(null)
     ;(api.generateJournal as Mock).mockResolvedValue({ ok: true, generated: false })
-    renderJournal('modern')
+    renderJournal()
     fireEvent.click(await screen.findByRole('button', { name: /generate entry/i }))
     expect(await screen.findByText(/no activities for this day yet/i)).toBeInTheDocument()
     fireEvent.click(screen.getByText('another day'))
@@ -67,7 +63,7 @@ describe('Journal (unified screen)', () => {
     let finish = (_: unknown) => {}
     ;(api.getJournal as Mock).mockResolvedValue(null)
     ;(api.generateJournal as Mock).mockReturnValue(new Promise(resolve => { finish = resolve }))
-    renderJournal('modern')
+    renderJournal()
     fireEvent.click(await screen.findByRole('button', { name: /generate entry/i }))
     await screen.findByText(/generating/i)
     fireEvent.click(screen.getByText('another day'))
@@ -82,7 +78,7 @@ describe('Journal (unified screen)', () => {
 
   it('renders the entry markdown + edited badge, and hides Regenerate when user-edited', async () => {
     ;(api.getJournal as Mock).mockResolvedValue({ content: '# Hello world', edited_by_user: true })
-    renderJournal('modern')
+    renderJournal()
     expect(await screen.findByText('Hello world')).toBeInTheDocument()
     expect(screen.getByText('edited')).toBeInTheDocument()
     // Two "Edit" actions are expected: the schedule editor and the doc footer.
@@ -92,7 +88,7 @@ describe('Journal (unified screen)', () => {
 
   it('shows Regenerate when the entry is not user-edited', async () => {
     ;(api.getJournal as Mock).mockResolvedValue({ content: 'auto entry', edited_by_user: false })
-    renderJournal('minimal')
+    renderJournal()
     expect(await screen.findByText('auto entry')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /regenerate/i })).toBeInTheDocument()
   })

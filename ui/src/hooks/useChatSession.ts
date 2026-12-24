@@ -7,7 +7,7 @@ export type { ChatMessage } from '../context/ChatContext'
 
 export const CHAT_CATEGORIES = ['work','research','play','learning','communication','creative','admin','other']
 
-/** Empty-state example queries, shared so every skin offers the same prompts. */
+/** Empty-state example queries. */
 export const SUGGESTED_PROMPTS = [
   'what did i work on this morning?',
   'how focused was i today?',

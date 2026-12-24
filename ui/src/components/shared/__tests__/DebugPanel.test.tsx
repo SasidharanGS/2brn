@@ -1,8 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { KitProvider } from '../../../ui-kit'
-import type { Skin } from '../../../theme/ThemeContext'
 import DebugPanel from '../DebugPanel'
 
 const LINES = [
@@ -23,11 +21,11 @@ vi.mock('../../../hooks/useDebugData', () => ({
   }),
 }))
 
-function renderPanel(skin: Skin, onClose = () => {}) {
+function renderPanel(onClose = () => {}) {
   const qc = new QueryClient()
   const panel = () => (
     <QueryClientProvider client={qc}>
-      <KitProvider skin={skin}><DebugPanel onClose={onClose} /></KitProvider>
+      <DebugPanel onClose={onClose} />
     </QueryClientProvider>
   )
   const { container, rerender } = render(panel())
@@ -38,12 +36,11 @@ function renderPanel(skin: Skin, onClose = () => {}) {
   }
 }
 
-// One debug panel for both skins (#365): every behaviour is checked under each.
-describe.each<Skin>(['modern', 'minimal'])('Debug panel (%s)', skin => {
+describe('Debug panel', () => {
   beforeEach(() => { vi.clearAllMocks(); lines = LINES })
 
   it('shows log lines and filters them by level', () => {
-    renderPanel(skin)
+    renderPanel()
     expect(screen.getByText('provider rejected')).toBeInTheDocument()
     const err = screen.getByRole('button', { name: 'err' })
     expect(err).toHaveAttribute('aria-pressed', 'true')
@@ -58,7 +55,7 @@ describe.each<Skin>(['modern', 'minimal'])('Debug panel (%s)', skin => {
   })
 
   it('switches to the status tab', () => {
-    renderPanel(skin)
+    renderPanel()
     fireEvent.click(screen.getByRole('tab', { name: 'status' }))
     expect(screen.getByRole('tab', { name: 'status' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByText('captures today')).toBeInTheDocument()
@@ -66,14 +63,14 @@ describe.each<Skin>(['modern', 'minimal'])('Debug panel (%s)', skin => {
   })
 
   it('still shows the log after switching to status and back', () => {
-    renderPanel(skin)
+    renderPanel()
     fireEvent.click(screen.getByRole('tab', { name: 'status' }))
     fireEvent.click(screen.getByRole('tab', { name: 'logs' }))
     expect(screen.getByText('capture saved')).toBeInTheDocument()
   })
 
   it('keeps cleared lines hidden and shows only newer ones', () => {
-    const { log, poll } = renderPanel(skin)
+    const { log, poll } = renderPanel()
     fireEvent.click(screen.getByRole('button', { name: 'clear' }))
     expect(log()).toBeEmptyDOMElement()
     poll([...LINES, NEXT])
@@ -85,7 +82,7 @@ describe.each<Skin>(['modern', 'minimal'])('Debug panel (%s)', skin => {
 
   it('keeps the rows it has when the log moves on, identical lines included', () => {
     lines = [LINES[0], LINES[1], LINES[1]]
-    const { log, poll } = renderPanel(skin)
+    const { log, poll } = renderPanel()
     const row = screen.getAllByText('slow OCR')[0]
     poll([LINES[1], LINES[1], NEXT])
     expect(log().children).toHaveLength(3)
@@ -93,7 +90,7 @@ describe.each<Skin>(['modern', 'minimal'])('Debug panel (%s)', skin => {
   })
 
   it('stays at the newest line unless the user has scrolled up', () => {
-    const { log, poll } = renderPanel(skin)
+    const { log, poll } = renderPanel()
     // jsdom has no layout: 100px of the log's 500px show.
     Object.defineProperties(log(), { scrollHeight: { value: 500 }, clientHeight: { value: 100 } })
     poll([...LINES, NEXT])
@@ -106,7 +103,7 @@ describe.each<Skin>(['modern', 'minimal'])('Debug panel (%s)', skin => {
 
   it('can be resized and closed', () => {
     const onClose = vi.fn()
-    renderPanel(skin, onClose)
+    renderPanel(onClose)
     const panel = screen.getByRole('complementary', { name: 'Debug' })
     expect(panel).toHaveStyle({ width: '320px' })
     fireEvent.mouseDown(screen.getByTitle('Drag to resize'), { clientX: 500 })

@@ -29,7 +29,7 @@ export function toChatHistory(messages: readonly HistorySource[]): ChatTurn[] {
 /**
  * When a saved conversation was last active, for the history list: the time today,
  * "yesterday", the weekday within the past week, else the date ("6 dec", plus the
- * year once it's a different one). Lowercase; skins that title-case do it in CSS.
+ * year once it's a different one). Lowercase; themes that title-case do it in CSS.
  */
 export function formatConversationTime(iso: string, now: Date = new Date()): string {
   const when = new Date(iso)

@@ -97,7 +97,7 @@ readable text (videos, images) are described from the app name and window title 
   it; it never falls back to unencrypted screenshots.
 - **Export my data**: a zip of your journals, blog posts, chats and activities (Settings → Data).
 - **Delete all my data**: removes your captures, screenshots, everything the AI wrote,
-  any database backup, your settings and 2brn's Keychain entries (Settings → Data). See the README's *Uninstall* section to remove the app too.
+  any database backup, your settings and 2brn's Keychain entries (Settings → Data). To remove the app too, see [Uninstall](docs/install.md#uninstall).
 
 ## Optional features that change what's shared
 

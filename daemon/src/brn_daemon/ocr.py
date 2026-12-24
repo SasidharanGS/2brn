@@ -14,22 +14,37 @@ logger = logging.getLogger(__name__)
 # the same engine on every OS.
 #
 # Calls are serialised: several monitors' frames are OCR'd from executor
-# threads at once, the engine isn't documented as thread-safe, and onnxruntime
-# already uses every core for a single image.
+# threads at once, the engine isn't documented as thread-safe, and one frame at
+# a time keeps OCR in the background.
 _lock = threading.Lock()
 
 
 @cache
 def _engine() -> RapidOCR:
     """Load the models once, on first use (not at import, so start-up stays fast)."""
-    return RapidOCR(params={"Global.log_level": "warning"})
+    # RapidOCR's defaults suit photographed documents; these suit screens.
+    return RapidOCR(
+        params={
+            "Global.log_level": "warning",
+            # Nearly all screen text is upright, and the angle classifier turns some
+            # small lines upside down, so they come out as gibberish. The price: a
+            # label that reads bottom to top (a chart's y axis) does instead.
+            "Global.use_cls": False,
+            # A batch is padded to its widest line and a short line to the width
+            # below, and the model spends as long on padding as on text.
+            "Rec.rec_batch_num": 1,
+            "Rec.rec_img_shape": [3, 48, 96],
+            # The default is every core, with threads that spin while they wait.
+            "EngineConfig.onnxruntime.intra_op_num_threads": 2,
+        }
+    )
 
 
 def extract_text(image: Image.Image) -> str:
     try:
         with _lock:
             result = _engine()(np.asarray(image.convert("RGB")))
-        # The full pipeline (detect → classify → recognise) returns RapidOCROutput;
+        # The full pipeline (detect → recognise) returns RapidOCROutput;
         # the other output types only come from running a single stage.
         if not isinstance(result, RapidOCROutput):
             return ""

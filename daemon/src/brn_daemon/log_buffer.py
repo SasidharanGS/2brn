@@ -47,7 +47,7 @@ class LogBufferHandler(logging.Handler):
         self._buf = buf
 
     # Loggers whose INFO/DEBUG messages are internal chatter we don't want
-    _SUPPRESSED_INFO_LOGGERS = {"httpx", "httpcore", "openai"}
+    _SUPPRESSED_INFO_LOGGERS = {"httpx2", "httpcore2", "openai"}
 
     def emit(self, record: logging.LogRecord) -> None:
         try:

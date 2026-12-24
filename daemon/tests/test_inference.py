@@ -3,7 +3,7 @@ import json
 import logging
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import httpx
+import httpx2
 import openai
 import pytest
 from conftest import Reply
@@ -679,7 +679,7 @@ async def test_a_rejection_survives_a_restart(tmp_home, db, caplog, provider, st
 
 
 def _status_error(kind: type[openai.APIStatusError], status: int) -> openai.APIStatusError:
-    return kind("private", response=httpx.Response(status, request=httpx.Request("POST", "http://x")), body=None)
+    return kind("private", response=httpx2.Response(status, request=httpx2.Request("POST", "http://x")), body=None)
 
 
 async def test_a_capture_deleted_while_it_is_being_rejected(tmp_home, db, caplog):
@@ -700,8 +700,8 @@ async def test_a_capture_deleted_while_it_is_being_rejected(tmp_home, db, caplog
 @pytest.mark.parametrize("error", [
     _status_error(openai.RateLimitError, 429),
     _status_error(openai.InternalServerError, 503),
-    openai.APITimeoutError(httpx.Request("POST", "http://x")),
-    httpx.ReadTimeout("temporary"),
+    openai.APITimeoutError(httpx2.Request("POST", "http://x")),
+    httpx2.ReadTimeout("temporary"),
     TimeoutError(),
 ], ids=lambda e: type(e).__name__)
 async def test_a_temporary_failure_is_tried_again(tmp_home, db, error):

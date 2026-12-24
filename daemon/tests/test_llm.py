@@ -4,7 +4,7 @@ import json
 from contextlib import aclosing
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import httpx
+import httpx2
 import openai
 import pytest
 from conftest import Reply
@@ -68,7 +68,7 @@ async def test_nothing_is_sent_before_the_provider_is_set_up(tmp_home, no_waitin
     to OpenAI because that is the default address."""
     save_config(Config(chat_provider=ProviderConfig(**settings)))
     client = ChatClient()
-    with patch.object(httpx.AsyncClient, "send", AsyncMock()) as send:
+    with patch.object(httpx2.AsyncClient, "send", AsyncMock()) as send:
         with pytest.raises(ProviderNotSetUp):
             await client.complete(HI)
         with pytest.raises(RuntimeError, match="Chat stream failed: "):
@@ -95,7 +95,7 @@ def test_the_systems_proxy(url, proxies, used):
 
 @both_protocols
 async def test_a_local_model_answers_whatever_the_proxy(provider, protocol, monkeypatch):
-    """httpx would not even start with a SOCKS proxy set."""
+    """httpx2 would not even start with a SOCKS proxy set."""
     for name in ("http_proxy", "https_proxy", "all_proxy"):
         monkeypatch.setenv(name, "socks5://127.0.0.1:1")
     monkeypatch.delenv("no_proxy", raising=False)
@@ -160,7 +160,7 @@ async def test_reload_moves_everyone_who_shares_the_client(provider):
 async def test_a_mistyped_address_fails_the_call_not_the_start(tmp_home, no_waiting):
     save_config(Config(chat_provider=ProviderConfig(type="openai", base_url="http://localhost:abc", model="m")))
     client = ChatClient()
-    with pytest.raises(httpx.InvalidURL):
+    with pytest.raises(httpx2.InvalidURL):
         await client.complete(HI)
 
 
@@ -234,7 +234,7 @@ async def test_a_silent_provider_is_given_up_on(provider, protocol, no_waiting):
     provider.configure(protocol)
     provider.replies = [Reply(pieces=(), hangs=True)]
     with patch("brn_daemon.llm.CHAT_TIMEOUT_SECONDS", 0.05), \
-         pytest.raises((openai.APITimeoutError, httpx.ReadTimeout)):
+         pytest.raises((openai.APITimeoutError, httpx2.ReadTimeout)):
         await ChatClient().complete(HI)
     assert len(provider.requests) == 3
 

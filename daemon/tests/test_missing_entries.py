@@ -2,7 +2,7 @@
 from datetime import UTC, date, datetime, time, timedelta
 from unittest.mock import AsyncMock, MagicMock
 
-import httpx
+import httpx2
 import openai
 import pytest
 
@@ -205,7 +205,7 @@ async def test_a_day_the_provider_refuses_does_not_block_older_ones(db, job):
     await add_capture(db, 1)
     await add_capture(db, 2)
     refusal = openai.BadRequestError(
-        "no", response=httpx.Response(400, request=httpx.Request("POST", "http://x")), body=None)
+        "no", response=httpx2.Response(400, request=httpx2.Request("POST", "http://x")), body=None)
     job.chat.side_effect = [refusal, "new"]
     await job.run()
     assert list(await entries(db, "journals")) == [ago(2).isoformat()]

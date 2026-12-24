@@ -3,7 +3,7 @@ import platform
 import sqlite3
 from importlib.metadata import PackageNotFoundError, version
 
-import httpx
+import httpx2
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
@@ -69,7 +69,7 @@ async def get_debug_status(ctx: AppContext = Depends(get_context)):
     # Gateway reachability — try /actuator/health with 3s timeout
     gateway_reachable = False
     try:
-        async with httpx.AsyncClient(timeout=3.0) as client:
+        async with httpx2.AsyncClient(timeout=3.0) as client:
             base = cfg.chat_provider.base_url.rstrip("/")
             if base.endswith("/v1"):
                 base = base[:-3]

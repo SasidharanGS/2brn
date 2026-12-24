@@ -7,7 +7,7 @@ from contextlib import closing
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import httpx
+import httpx2
 import openai
 import pytest
 from conftest import Reply
@@ -21,7 +21,7 @@ SECRET = "Re: divorce lawyer appointment"
 
 
 def _refusal() -> openai.BadRequestError:
-    response = httpx.Response(400, request=httpx.Request("POST", "http://x"))
+    response = httpx2.Response(400, request=httpx2.Request("POST", "http://x"))
     return openai.BadRequestError(f"can't process: {SECRET}", response=response, body=None)
 
 

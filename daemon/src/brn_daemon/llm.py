@@ -8,7 +8,7 @@ from typing import Any
 from urllib.parse import urlsplit
 from urllib.request import getproxies, proxy_bypass
 
-import httpx
+import httpx2
 import openai
 
 from brn_daemon.config import get_chat_api_key, load_config
@@ -75,7 +75,7 @@ def runs_locally(provider_type: str, base_url: str) -> bool:
 
 
 def _proxy(url: str) -> str | None:
-    """The system's proxy for this address. Not left to httpx, which ignores the system's
+    """The system's proxy for this address. Not left to httpx2, which ignores the system's
     list of exceptions and fails if any proxy is a SOCKS one, even one it wouldn't use."""
     parts = urlsplit(url)
     if not parts.hostname or parts.hostname in _THIS_COMPUTER or proxy_bypass(parts.hostname):
@@ -85,11 +85,11 @@ def _proxy(url: str) -> str | None:
     return f"http://{proxy}" if proxy and "://" not in proxy else proxy
 
 
-def _http_client(url: str, timeout: float) -> httpx.AsyncClient:
+def _http_client(url: str, timeout: float) -> httpx2.AsyncClient:
     """Made for each call, so a proxy that is set or removed later counts too."""
-    return openai.DefaultAsyncHttpxClient(
+    return openai.DefaultAsyncHttpx2Client(
         timeout=timeout, proxy=_proxy(url), trust_env=False,
-        verify=httpx.create_ssl_context(),  # still follows SSL_CERT_FILE
+        verify=httpx2.create_ssl_context(),  # still follows SSL_CERT_FILE
     )
 
 
@@ -253,7 +253,7 @@ class ChatClient:
         if not self._url:
             raise ProviderNotSetUp("This provider needs an address. Enter its Base URL in Settings.")
 
-    async def _create(self, http: httpx.AsyncClient, messages: list[dict], *, stream: bool, max_retries: int) -> Any:
+    async def _create(self, http: httpx2.AsyncClient, messages: list[dict], *, stream: bool, max_retries: int) -> Any:
         """One call through the openai SDK. If the provider refuses to be told not to
         reason, ask again without that, and don't tell it again."""
         client = openai.AsyncOpenAI(
@@ -273,7 +273,7 @@ class ChatClient:
             return resp
         return await client.chat.completions.create(**request)
 
-    async def _ollama(self, http: httpx.AsyncClient, messages: list[dict], *, stream: bool) -> AsyncGenerator[str, None]:
+    async def _ollama(self, http: httpx2.AsyncClient, messages: list[dict], *, stream: bool) -> AsyncGenerator[str, None]:
         """One call to Ollama's /api/chat: a line of JSON per piece of the reply, or a
         single one when not streaming."""
         auth = {"Authorization": f"Bearer {self._api_key}"} if self._api_key else {}

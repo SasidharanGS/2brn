@@ -1,0 +1,109 @@
+name: Package
+
+# Builds the app for macOS, Windows and Linux and smoke-tests each build on its own OS.
+# The release workflow calls this. Pull requests that change what goes into the package
+# run it too, so a packaging break shows up there and not on release day (#256). Not a
+# required check: it only runs for the paths below.
+on:
+  workflow_call:
+  pull_request:
+    paths:
+      - ui/electron/**
+      - ui/scripts/**
+      - ui/electron-builder.yml
+      - ui/package.json
+      - ui/pnpm-lock.yaml
+      - daemon/pyproject.toml
+      - daemon/uv.lock
+      - .github/workflows/package.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash # the same shell on every OS, Windows included (Git Bash)
+
+jobs:
+  build:
+    name: Build and smoke-test (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Apple Silicon only: onnxruntime and cryptography publish no Intel macOS
+          # builds for the bundled daemon (#212).
+          - name: macOS
+            os: macos-15
+            target: --mac
+            unpacked: release/mac-arm64/2brn.app
+            installer: release/*.dmg
+          - name: Windows
+            os: windows-latest
+            target: --win
+            unpacked: release/win-unpacked
+            installer: release/*-setup.exe
+          - name: Linux
+            os: ubuntu-latest
+            target: --linux
+            unpacked: release/linux-unpacked
+            installer: release/*.AppImage
+    # Each platform builds on its own OS: the bundled Python and its dependencies
+    # are native code.
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+        working-directory: ui
+
+      # uv builds the self-contained Python that the app ships (scripts/bundle-daemon.mjs).
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v3
+
+      # --publish never: electron-builder would otherwise try to upload on a tag build.
+      # release.yml creates the release instead, as a draft.
+      - name: Build the app
+        run: pnpm build && pnpm bundle:daemon && pnpm exec electron-builder ${{ matrix.target }} --publish never
+        working-directory: ui
+
+      # Run OCR and the search model with the packaged Python, then launch the packaged app
+      # on this clean machine and check it starts its bundled daemon and quits cleanly
+      # (and, on macOS, keeps its signature intact). A broken build stops here, before any
+      # release is drafted. Linux has no display on CI, so it runs under a virtual one.
+      - name: Smoke-test the packaged app
+        working-directory: ui
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            sudo apt-get install -y -qq xvfb >/dev/null
+            xvfb-run -a pnpm smoke-test ${{ matrix.unpacked }}
+          else
+            pnpm smoke-test ${{ matrix.unpacked }}
+          fi
+
+      - name: Keep the installer for the release
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ matrix.name }}
+          path: ui/${{ matrix.installer }}
+          if-no-files-found: error

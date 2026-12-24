@@ -107,7 +107,7 @@ Only needed to develop 2brn. To just use it, [download the app](#download--insta
 ### Prerequisites
 
 - **Python 3.12+** with [uv](https://docs.astral.sh/uv/) installed
-- **Node.js 20+** with [pnpm](https://pnpm.io/) installed
+- **Node.js 22+** with [pnpm](https://pnpm.io/) installed
 - **An AI model**, local or cloud. One is enough: search has its own, built in. For example:
   - [OpenAI](https://platform.openai.com/) — `base_url: https://api.openai.com/v1`
   - [Ollama](https://ollama.com/) (local, no API key needed) — provider **Ollama**, `base_url: http://localhost:11434`
@@ -413,7 +413,9 @@ pnpm screenshots                       # regenerate docs/screenshots/
 
 CI (`.github/workflows/ci.yml`) runs the daemon lint/type-check/tests (coverage
 floor 60%) and the UI lint/type-check/test/build. Optionally install the
-pre-commit hooks: `cd daemon && uv run pre-commit install`.
+pre-commit hooks: `cd daemon && uv run pre-commit install`. Pull requests that change
+the packaging or the dependencies also build the packaged app and smoke-test it on
+macOS, Windows and Linux (`.github/workflows/package.yml`).
 
 Releases are built by `.github/workflows/release.yml` when a `v*` tag is pushed. See
 [`docs/releasing.md`](docs/releasing.md) for how to cut one.

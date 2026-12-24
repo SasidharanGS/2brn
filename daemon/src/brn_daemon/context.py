@@ -45,8 +45,13 @@ class AppContext:
     screenshot_key: bytes | None = None
     # Held by the capture loop while it saves and records screenshots. Turning
     # encryption on waits for it, so a screenshot saved just before the key was
-    # set is on disk (and in the DB) before the encrypt-existing pass runs.
+    # set is on disk (and in the DB) before the encrypt-existing pass runs. Turning
+    # it off holds it while the key is removed, so nothing is saved under a lost key.
     capture_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    # Held while every screenshot is encrypted or decrypted. Turning encryption off
+    # waits for a running encrypt pass, which would otherwise go on using the key
+    # after it's deleted. Always taken before capture_lock.
+    bulk_encryption_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     # Why capture is held back on this system (a capture.CaptureUnavailable reason,
     # e.g. "gnome_extension"), or None. Set by the capture loop on every tick.
     capture_unavailable: str | None = None

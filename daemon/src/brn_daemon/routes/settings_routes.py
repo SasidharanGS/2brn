@@ -424,16 +424,17 @@ async def set_screenshot_password_route(body: ScreenshotPasswordSet, ctx: AppCon
     if body.encrypt_existing:
         async def _bulk_encrypt():
             try:
-                # Let a capture already saving without the key finish first, so its
-                # screenshot is on disk and in the DB when we encrypt what exists.
-                # Every capture after this one saves with the key.
-                async with ctx.capture_lock:
-                    pass
-                logger.info("Encrypting existing screenshots in background…")
-                ok, fail = await asyncio.get_event_loop().run_in_executor(
-                    None, encrypt_existing_screenshots, key
-                )
-                rows = await mark_captures_encrypted()
+                async with ctx.bulk_encryption_lock:
+                    # Let a capture already saving without the key finish first, so its
+                    # screenshot is on disk and in the DB when we encrypt what exists.
+                    # Every capture after this one saves with the key.
+                    async with ctx.capture_lock:
+                        pass
+                    logger.info("Encrypting existing screenshots in background…")
+                    ok, fail = await asyncio.get_event_loop().run_in_executor(
+                        None, encrypt_existing_screenshots, key
+                    )
+                    rows = await mark_captures_encrypted()
                 logger.info("Bulk encrypt complete: %d ok, %d failed, %d DB rows updated", ok, fail, rows)
             except Exception:
                 logger.exception("Bulk encrypt failed")
@@ -475,31 +476,43 @@ async def disable_screenshot_password_route(body: ScreenshotPasswordDisable, ctx
     """Disable screenshot encryption. Verifies the password, decrypts every ``.jpg.enc`` file
     back to plaintext (optionally), removes the verifier and the keychain entry.
     """
-    state = load_encryption_state()
-    if state is None:
-        raise HTTPException(404, "Screenshot encryption is not configured")
+    loop = asyncio.get_running_loop()
+    async with ctx.bulk_encryption_lock:
+        # Checked after the wait: another request may have turned encryption off (and it
+        # may be on again, with a new key) by the time this one runs.
+        state = load_encryption_state()
+        if state is None:
+            raise HTTPException(404, "Screenshot encryption is not configured")
 
-    key = verify_password(body.password, state)
-    if key is None:
-        raise HTTPException(401, "Current password is incorrect")
+        key = verify_password(body.password, state)
+        if key is None:
+            raise HTTPException(401, "Current password is incorrect")
 
-    if body.decrypt_existing:
-        # Block this request until decryption completes — the user is intentionally winding down
-        # encryption and may want to verify their files are readable before they leave the page.
-        ok, fail = await asyncio.get_event_loop().run_in_executor(None, decrypt_all_screenshots, key)
-        await mark_captures_decrypted()
-        logger.info("Bulk decrypt complete: %d ok, %d failed", ok, fail)
-        if fail:
-            # Removing the key now would make those screenshots unreadable for good.
-            raise HTTPException(
-                500,
-                f"{fail} screenshot(s) couldn't be decrypted, so encryption stays on and they "
-                "keep their key. The others are decrypted. Try again, or check the logs.",
-            )
+        ok = 0
+        if body.decrypt_existing:
+            # Block this request until decryption completes — the user is intentionally winding down
+            # encryption and may want to verify their files are readable before they leave the page.
+            # Capture keeps running during this long pass, and still encrypts what it saves.
+            ok, _ = await loop.run_in_executor(None, decrypt_all_screenshots, key)
 
-    delete_encryption_state()
-    delete_screenshot_password()
-    ctx.screenshot_key = None
+        # Hold capture until the key is gone, so nothing more is saved under it.
+        async with ctx.capture_lock:
+            if body.decrypt_existing:
+                # What was saved during the long pass, and a retry of what failed in it.
+                late, fail = await loop.run_in_executor(None, decrypt_all_screenshots, key)
+                await mark_captures_decrypted()
+                logger.info("Bulk decrypt complete: %d ok, %d failed", ok + late, fail)
+                if fail:
+                    # Removing the key now would make those screenshots unreadable for good.
+                    raise HTTPException(
+                        500,
+                        f"{fail} screenshot(s) couldn't be decrypted, so encryption stays on and they "
+                        "keep their key. The others are decrypted. Try again, or check the logs.",
+                    )
+
+            delete_encryption_state()
+            delete_screenshot_password()
+            ctx.screenshot_key = None
 
     return {"ok": True, "message": "Screenshot encryption disabled"}
 

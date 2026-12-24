@@ -18,6 +18,7 @@ export function useTopBarStats() {
     topState:    insights?.productivity_states[0]?.productivity_state ?? null,
     topCategory: insights?.categories[0]?.task_category ?? null,
     observed:    insights?.observed_seconds ?? 0,
-    focusPct:    Math.round(insights?.comparison.productive.current_pct ?? 0),
+    // null until the model has described something: 0% would say none of it was focused.
+    focusPct:    insights && insights.comparison.active.current_pct > 0 ? Math.round(insights.comparison.productive.current_pct) : null,
   }
 }

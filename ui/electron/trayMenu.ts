@@ -31,10 +31,10 @@ const UNAVAILABLE_WHY: Record<string, string> = {
   screencast_stopped: 'screen sharing ended',
   screencast_unavailable: "this desktop doesn't offer screen sharing to apps",
 }
-const unavailableWhy = (reason: string) =>
+export const unavailableWhy = (reason: string) =>
   UNAVAILABLE_WHY[reason] ?? "can't see open windows to skip excluded apps"
 // Wayland: 2brn never asks to share the screen again by itself; Resume does.
-const RESUMABLE = new Set(['screencast_cancelled', 'screencast_stopped', 'screencast_unavailable'])
+export const RESUMABLE = new Set(['screencast_cancelled', 'screencast_stopped', 'screencast_unavailable'])
 
 export function isRecording(state: CaptureState): boolean {
   return state !== null && !state.paused && !state.locked && !state.unavailable

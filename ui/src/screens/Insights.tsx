@@ -1,5 +1,5 @@
-import { useState, type CSSProperties, type ReactNode } from 'react'
-import { catVar, stateVar } from '../utils/design'
+import { useState, type ReactNode } from 'react'
+import { catVar, stateVar, tint } from '../utils/design'
 import { fmtDur } from '../utils/time'
 import { useInsightsData, fmtPct, deltaPct } from '../hooks/useInsightsData'
 import type { InsightsPeriod, InsightsSummary, ComparisonMetric } from '../api/types'
@@ -31,7 +31,6 @@ export default function Insights() {
   )
 }
 
-const tint = (c: string) => ({ '--c': c }) as CSSProperties
 const hh = (h: number) => `${String(h).padStart(2, '0')}:00`
 
 function Card({ title, wide, children }: { title: string; wide?: boolean; children: ReactNode }) {

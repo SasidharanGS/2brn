@@ -36,20 +36,58 @@
 .k-askbox-btn:hover:not(:disabled) { background: var(--k-accent-hover); }
 .k-askbox-btn:disabled { opacity: 0.3; cursor: default; }
 
-.k-navtile {
-  text-align: left;
-  cursor: pointer;
-  background: var(--k-surface);
-  border: 1px solid var(--k-rule);
-  border-radius: var(--k-radius);
-  font-family: var(--k-font);
-  transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+/* ── Home ── */
+.k-home { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--k-ins-gap); margin-top: var(--k-space-md); }
+.k-home-tile {
+  position: relative; min-width: 0; display: flex; flex-direction: column; gap: var(--k-space-sm);
+  padding: var(--k-space-md); background: var(--k-surface); border: 1px solid var(--k-rule); border-radius: var(--k-radius);
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
-.k-navtile:hover {
-  background: var(--k-surface-2);
-  border-color: var(--k-rule-strong);
-  transform: translateY(-2px);
-  box-shadow: var(--k-glow-sm);
+.k-home-tile:hover { background: var(--k-surface-2); border-color: var(--k-rule-strong); }
+.k-home-tile[data-wide] { grid-column: 1 / -1; }
+.k-home-head { display: flex; align-items: center; justify-content: space-between; gap: var(--k-space-sm); }
+/* The link covers its tile, so all of the tile opens the screen */
+.k-home-link { display: inline-flex; align-items: center; gap: 2px; font-size: var(--k-text-meta); color: var(--k-muted); text-transform: capitalize; }
+.k-home-link::after { content: ''; position: absolute; inset: 0; border-radius: var(--k-radius); }
+.k-home-tile .k-home-link:focus-visible { outline: none; }
+.k-home-link:focus-visible::after { outline: 2px solid var(--k-accent); outline-offset: 2px; }
+.k-home-tile:hover .k-home-link { color: var(--k-accent); }
+
+.k-home-problems .k-notice {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--k-space-md); margin-top: var(--k-space-md);
+  padding: var(--k-space-sm) var(--k-space-md); font-size: var(--k-text-sm); color: var(--k-fg);
+}
+.k-home-problems .k-link { flex: 0 0 auto; }
+
+.k-home-stats { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--k-space-lg); }
+.k-home-headline { display: flex; align-items: center; gap: var(--k-space-md); min-height: 3rem; font-size: var(--k-text-body); }
+@media (max-width: 760px) {
+  .k-home { grid-template-columns: minmax(0, 1fr); }
+  .k-home-stats { grid-template-columns: auto 1fr; row-gap: var(--k-space-sm); }
+  .k-home-headline { grid-column: 1 / -1; }
+}
+.k-home-figure { font-size: 1.35rem; font-weight: var(--k-emphasis-weight); letter-spacing: var(--k-tracking-tight); line-height: 1.2; white-space: nowrap; text-transform: var(--k-text-transform); }
+.k-home-figure[data-main] { font-size: 3rem; font-weight: var(--k-heading-weight); line-height: 1; }
+.k-home-note { font-size: var(--k-text-sm); color: var(--k-muted); text-wrap-style: balance; text-transform: var(--k-text-transform); }
+
+.k-home-now { display: flex; align-items: baseline; gap: var(--k-space-sm); font-size: var(--k-text-body); font-weight: var(--k-emphasis-weight); white-space: nowrap; }
+.k-home-now > .k-home-note { font-weight: var(--k-body-weight); }
+.k-home-now > * { flex: 0 0 auto; overflow: hidden; text-overflow: ellipsis; }
+.k-home-now > .k-home-now-app { max-width: 60%; }
+.k-home-now > .k-home-now-what { flex-shrink: 1; }
+.k-home-strip { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--k-space-sm); }
+.k-home-strip > div { display: flex; flex-direction: column; gap: 3px; }
+.k-home-strip .k-tl-lane { height: 14px; }
+/* What the model hasn't described is hatched: unknown, rather than one more colour */
+.k-home { --k-cat-unclassified: repeating-linear-gradient(-45deg, var(--k-dim) 0 1px, transparent 1px 4px); }
+.k-home-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--k-text-meta); color: var(--k-muted); }
+.k-home-legend > li { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+
+.k-home-app { display: grid; grid-template-columns: minmax(0, 1fr) 30% 4rem; align-items: center; gap: var(--k-space-sm); }
+.k-home-app > .k-ins-num { text-align: right; }
+.k-home-journal {
+  font-size: var(--k-text-body); line-height: 1.6; overflow: hidden; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical;
 }
 
 /* ── Buttons ────────────────────────────────────────────────────────────────

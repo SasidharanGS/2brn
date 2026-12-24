@@ -81,6 +81,7 @@ export function AskBox({ value, onChange, onSubmit, placeholder, submitLabel = '
         value={value}
         onChange={e => onChange(e.target.value)}
         placeholder={placeholder}
+        aria-label={placeholder}
         style={{
           padding: 'var(--k-space-sm) var(--k-space-md)',
           fontSize: 'var(--k-text-body)',
@@ -455,40 +456,5 @@ export function TextArea({ value, onChange, rows = 22 }: {
         fontWeight: 'var(--k-body-weight)' as CSSProperties['fontWeight'], lineHeight: 1.7,
       }}
     />
-  )
-}
-
-/** Navigation tile — icon + title + description, used by Home. */
-export function NavTile({ icon, title, desc, onClick }: {
-  icon: IconName; title: string; desc: string; onClick: () => void
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="k-navtile"
-      style={{
-        padding: 'var(--k-space-md)', display: 'flex', flexDirection: 'column',
-        gap: 'var(--k-space-2xs)',
-      }}
-    >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--k-space-sm)', color: 'var(--k-fg)' }}>
-        <span style={{ fontSize: 16 }}><TileIcon name={icon} /></span>
-        <span style={{
-          fontSize: 'var(--k-text-title)', color: 'var(--k-fg)',
-          fontWeight: 'var(--k-emphasis-weight)' as CSSProperties['fontWeight'],
-          textTransform: 'var(--k-text-transform)' as CSSProperties['textTransform'],
-        }}>
-          {title}
-        </span>
-      </div>
-      <span style={{
-        fontSize: 'var(--k-text-meta)', color: 'var(--k-muted)',
-        fontWeight: 'var(--k-body-weight)' as CSSProperties['fontWeight'],
-        textTransform: 'var(--k-text-transform)' as CSSProperties['textTransform'],
-      }}>
-        {desc}
-      </span>
-    </button>
   )
 }

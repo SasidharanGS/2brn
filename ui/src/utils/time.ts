@@ -7,3 +7,7 @@ export function fmtDur(seconds: number): string {
   if (h === 0) return `${m}m`
   return rem === 0 ? `${h}h` : `${h}h ${rem}m`
 }
+
+/** "14:30", or "02:30 PM" where clocks say so. */
+export const fmtClock = (ts: number | string) =>
+  new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })

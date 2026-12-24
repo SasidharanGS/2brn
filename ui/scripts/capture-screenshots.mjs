@@ -8,6 +8,8 @@ const OUT_DIR = process.env.OUT_DIR ?? path.resolve(__dirname, '../../docs/scree
 const BASE_URL = process.env.VITE_URL ?? 'http://localhost:5173'
 
 const TODAY = new Date().toISOString().slice(0, 10)
+const NOW = Date.parse(`${TODAY}T14:30:00`) // the page's clock, so a picture doesn't depend on when it's taken
+const ago = minutes => new Date(NOW - minutes * 60_000).toISOString()
 
 const SECTIONS = [
   { route: '/',             name: 'home',         hasCalendar: false },
@@ -27,15 +29,17 @@ const THEMES = [...(await readFile(path.resolve(__dirname, '../src/themes/index.
 
 const STUB_STATUS = {
   status: 'capturing',
+  unavailable_reason: null,
   capture_count_today: 42,
-  last_captured_at: new Date().toISOString(),
-  daemon_version: '0.1.0',
+  unclassified_count: 0,
+  last_captured_at: ago(0),
+  daemon_version: '0.2.0',
 }
 
 const STUB_ACTIVITIES = [
-  { id: 1, capture_id: 1, started_at: new Date(Date.now() - 3600000).toISOString(), ended_at: new Date().toISOString(), summary: 'Working on the 2brn UI', tags: 'coding,react', task_category: 'work', task_category_confidence: 0.95, productivity_state: 'focused', productivity_confidence: 0.9, category_overridden_by_user: false },
-  { id: 2, capture_id: 2, started_at: new Date(Date.now() - 7200000).toISOString(), ended_at: new Date(Date.now() - 3600000).toISOString(), summary: 'Reading documentation', tags: 'research', task_category: 'research', task_category_confidence: 0.85, productivity_state: 'productive', productivity_confidence: 0.8, category_overridden_by_user: false },
-  { id: 3, capture_id: 3, started_at: new Date(Date.now() - 10800000).toISOString(), ended_at: new Date(Date.now() - 7200000).toISOString(), summary: 'Writing tests for daemon module', tags: 'testing,python', task_category: 'work', task_category_confidence: 0.92, productivity_state: 'focused', productivity_confidence: 0.88, category_overridden_by_user: false },
+  { id: 1, capture_id: 1, started_at: ago(60), summary: 'Working on the 2brn UI', tags: 'coding,react', task_category: 'work', task_category_confidence: 0.95, productivity_state: 'focused', productivity_confidence: 0.9, category_overridden_by_user: false },
+  { id: 2, capture_id: 2, started_at: ago(120), summary: 'Reading documentation', tags: 'research', task_category: 'research', task_category_confidence: 0.85, productivity_state: 'productive', productivity_confidence: 0.8, category_overridden_by_user: false },
+  { id: 3, capture_id: 3, started_at: ago(180), summary: 'Writing tests for daemon module', tags: 'testing,python', task_category: 'work', task_category_confidence: 0.92, productivity_state: 'focused', productivity_confidence: 0.88, category_overridden_by_user: false },
 ]
 
 const STUB_JOURNAL = {
@@ -56,13 +60,12 @@ const STUB_INSIGHTS_SUMMARY = {
   period: 'day',
   date: TODAY,
   range: { start: TODAY, end: TODAY, span_days: 1 },
-  total_captures: 42,
   observed_seconds: 23400,
   categories: [
-    { task_category: 'work', count: 28, pct: 66.7, avg_confidence: 0.92 },
-    { task_category: 'research', count: 8, pct: 19.0, avg_confidence: 0.85 },
-    { task_category: 'communication', count: 4, pct: 9.5, avg_confidence: 0.78 },
-    { task_category: 'other', count: 2, pct: 4.8, avg_confidence: 0.6 },
+    { task_category: 'work', seconds: 15600, pct: 66.7 },
+    { task_category: 'research', seconds: 4440, pct: 19.0 },
+    { task_category: 'communication', seconds: 2220, pct: 9.5 },
+    { task_category: 'other', seconds: 1140, pct: 4.9 },
   ],
   productivity_states: [
     { productivity_state: 'focused', count: 22, pct: 52.4 },
@@ -126,12 +129,25 @@ const STUB_DEBUG_STATUS = {
 
 const STUB_SESSIONS = {
   capture_count: 42,
+  waiting_count: 0,
+  gap_split_seconds: 180,
+  // The same day as STUB_INSIGHTS_SUMMARY: start and length in minutes
   blocks: [
-    { start: `${TODAY}T07:53:00`, end: `${TODAY}T09:10:00`, monitor_index: 0, app_name: 'Visual Studio Code', task_category: 'work', duration_seconds: 4620, summary: 'Writing tests for daemon module' },
-    { start: `${TODAY}T09:15:00`, end: `${TODAY}T09:50:00`, monitor_index: 0, app_name: 'Safari', task_category: 'research', duration_seconds: 2100, summary: 'Reading documentation' },
-    { start: `${TODAY}T09:55:00`, end: `${TODAY}T11:20:00`, monitor_index: 0, app_name: 'Visual Studio Code', task_category: 'work', duration_seconds: 5100, summary: 'Working on the 2brn UI' },
-  ],
-  totals: { observed_seconds: 11820, by_category: { work: 9720, research: 2100 } },
+    ['07:53', 18, 'Slack', 'communication', 'Catching up with the team'],
+    ['08:11', 80, 'Visual Studio Code', 'work', 'Writing tests for daemon module'],
+    ['09:31', 37, 'Safari', 'research', 'Reading documentation'],
+    ['10:08', 70, 'Visual Studio Code', 'work', 'Building the timeline'],
+    ['11:18', 37, 'Terminal', 'work', 'Running the test suite'],
+    ['11:55', 19, 'Safari', 'communication', 'Answering mail'],
+    ['12:21', 19, 'Terminal', 'other', 'Tidying old files'],
+    ['12:40', 37, 'Terminal', 'research', 'Trying out a query'],
+    ['13:17', 73, 'Visual Studio Code', 'work', 'Working on the 2brn UI'],
+  ].map(([start, minutes, app_name, task_category, summary]) => ({
+    start: new Date(`${TODAY}T${start}:00`).toISOString(),
+    end: new Date(Date.parse(`${TODAY}T${start}:00`) + minutes * 60_000).toISOString(),
+    duration_seconds: minutes * 60, monitor_index: 0, app_name, task_category, summary,
+  })),
+  totals: { observed_seconds: 23400, by_category: { work: 15600, research: 4440, communication: 2220, other: 1140 } },
 }
 
 const STUB_LOGS = {
@@ -167,6 +183,8 @@ function stubResponse(url) {
 }
 
 async function setupMocks(page, theme, mode) {
+  await page.clock.setFixedTime(NOW)
+
   // Stand in for the Electron bridge and choose the theme, before the page loads
   await page.addInitScript(([theme, mode]) => {
     localStorage.setItem('2brn-skin', theme)

@@ -170,7 +170,8 @@
 
   /* ── Controls: outlines and lines, filled with ink rather than colour ── */
   .k-askbox:focus-within, .k-composer:focus-within { border-color: var(--k-accent); }
-  .k-navtile:hover { border-color: var(--k-accent); transform: none; }
+  .k-home-tile:hover { border-color: var(--k-accent); }
+  .k-home-link { text-transform: lowercase; }
   .k-btn--ghost:hover:not(:disabled) { border-color: var(--k-fg); }
   .k-btn--primary, .k-btn--soft { background: none; color: var(--k-muted); border-color: var(--k-rule); }
   .k-btn--primary:hover:not(:disabled), .k-btn--soft:hover:not(:disabled) { background: none; color: var(--k-accent); border-color: var(--k-accent); }

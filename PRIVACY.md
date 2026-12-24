@@ -37,6 +37,11 @@ blog posts are not: they are kept until you use **Delete all my data** (Settings
 Data). You can also delete a single chat: open **Chat → history** and click the × next
 to it.
 
+When a new version of 2brn has to upgrade the database, it first copies it to
+`~/.2brn/2brn.db.bak`, so a bad upgrade can be undone. That copy can still hold
+captures and other entries deleted since. 2brn keeps only the latest copy and deletes
+it in the daily clean-up once it is a week old.
+
 ## What leaves your computer
 
 **Only calls to the AI provider you configure in Settings.** 2brn sends it:
@@ -92,7 +97,7 @@ readable text (videos, images) are described from the app name and window title 
   it; it never falls back to unencrypted screenshots.
 - **Export my data**: a zip of your journals, blog posts, chats and activities (Settings → Data).
 - **Delete all my data**: removes your captures, screenshots, everything the AI wrote,
-  your settings and 2brn's Keychain entries (Settings → Data). See the README's *Uninstall* section to remove the app too.
+  any database backup, your settings and 2brn's Keychain entries (Settings → Data). See the README's *Uninstall* section to remove the app too.
 
 ## Optional features that change what's shared
 

@@ -92,7 +92,7 @@
           <rect class="n-ok" x="650" y="170" width="110" height="56" rx="8"/><text class="t" x="705" y="194" text-anchor="middle">shared_notes</text><text class="ts" x="705" y="211" text-anchor="middle">from phone</text>
           <rect class="n-ok" x="770" y="170" width="110" height="56" rx="8"/><text class="t" x="825" y="194" text-anchor="middle">devices</text><text class="ts" x="825" y="211" text-anchor="middle">token hashes</text>
         </svg>
-        <figcaption>Schema and migrations live in <code>daemon/src/brn_daemon/db.py</code>.</figcaption>
+        <figcaption>Schema and migrations live in <code>daemon/src/brn_daemon/db.py</code>. An upgrade first copies the database to <code>2brn.db.bak</code>, then runs every pending migration in one transaction. A database from a newer 2brn is refused.</figcaption>
       </figure>
       <details class="deep">
         <summary>Engineering detail: every table</summary>
@@ -138,6 +138,7 @@
         <div class="step"><h4>Then files</h4><p>Their screenshot files are removed.</p></div>
         <div class="step"><h4>Then vectors</h4><p>Matching Chroma documents are deleted.</p></div>
         <div class="step"><h4>Orphan sweep</h4><p>Unreferenced screenshot files older than 1 h are cleaned up.</p></div>
+        <div class="step"><h4>Old backup</h4><p>The copy made before a database upgrade is deleted once it is a week old.</p></div>
       </div>
       <p class="muted"><code>purge.py</code>. Journals, blog posts, chats and instructions are not purged. A chat is deleted from its history panel.</p>
     </section>

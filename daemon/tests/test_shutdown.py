@@ -10,8 +10,10 @@ import urllib.request
 from types import SimpleNamespace
 
 import pytest
+import uvicorn
 
-from brn_daemon import shutdown
+from brn_daemon import main, shutdown
+from brn_daemon.db import NewerDatabaseError
 
 
 async def test_request_shutdown_tells_the_server_to_exit_after_the_response(monkeypatch):
@@ -83,3 +85,16 @@ def test_real_server_runs_its_shutdown_code_and_exits_cleanly(tmp_path):
         if proc.poll() is None:
             proc.kill()
     assert marker.read_text() == "shutdown ran"
+
+
+def test_a_newer_database_ends_the_daemon_with_its_own_exit_code(tmp_home, monkeypatch):
+    """The desktop app only sees the exit code, and tells the user to update."""
+    async def refuse():
+        raise NewerDatabaseError("update 2brn")
+
+    monkeypatch.setattr(main, "init_db", refuse)
+    monkeypatch.setattr(shutdown, "_server", None)
+    monkeypatch.setattr(shutdown, "_exit_code", 0)
+    with pytest.raises(SystemExit) as stopped:
+        shutdown.serve(uvicorn.Config(main.create_app(), port=0, log_config=None))
+    assert stopped.value.code == shutdown.NEWER_DATABASE_EXIT_CODE

@@ -5,6 +5,7 @@ Verifies: event fires → matching rule loads → MCP tool called → execution 
 import json
 import sys
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import aiosqlite
 import pytest
@@ -12,6 +13,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from brn_daemon.db import get_db_path
 from brn_daemon.plugins.events import EventBus, EventNames
+from brn_daemon.plugins.mcp_client import MCPError
 from brn_daemon.plugins.orchestrator import PluginOrchestrator
 
 
@@ -261,5 +263,22 @@ async def test_run_rule_now_records_error_when_tool_fails(db):
         execs = await _executions_for(rule_id)
         assert execs[0]["status"] == "error"
         assert "intentional failure" in execs[0]["error"]
+    finally:
+        await orch.stop()
+
+
+@pytest.mark.parametrize("error", [MCPError("bad journal: dear diary"), ValueError("dear diary")],
+                         ids=["failed", "crashed"])
+async def test_a_tools_error_is_kept_in_the_run_history_not_the_log(db, caplog, error):
+    """A tool can repeat what it was sent: a journal, an activity summary."""
+    _, rule_id = await _seed_plugin_with_rule(trigger=EventNames.JOURNAL_GENERATED)
+    bus = EventBus()
+    orch = _orchestrator(bus)
+    orch._client_for_plugin = AsyncMock(side_effect=error)
+    try:
+        await orch.start()
+        await bus.emit(EventNames.JOURNAL_GENERATED, {"date": "2026-04-26"})
+        assert "dear diary" in (await _executions_for(rule_id))[0]["error"]
+        assert f"Plugin rule {rule_id} " in caplog.text and "dear diary" not in caplog.text
     finally:
         await orch.stop()

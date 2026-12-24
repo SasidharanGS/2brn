@@ -91,6 +91,13 @@ def is_rejection(exc: Exception) -> bool:
     return getattr(exc, "status_code", None) in (400, 422)
 
 
+def describe_error(exc: Exception) -> str:
+    """A failed AI call for the log: the kind of error and the HTTP status, if any. Not the
+    message, which can repeat the request, with text from the screen in it."""
+    status = getattr(exc, "status_code", None)
+    return f"{type(exc).__name__}, HTTP {status}" if status else type(exc).__name__
+
+
 async def complete(kwargs: dict) -> Any:
     """One LiteLLM call. If the provider refuses to be told not to reason, ask again
     without that, and don't tell it again."""
@@ -143,7 +150,7 @@ async def chat_complete(
             if is_rejection(exc) or attempt == _MAX_RETRIES - 1:
                 raise
             wait = 2 ** attempt
-            logger.warning("Chat attempt %d failed, retrying in %ds: %s", attempt + 1, wait, str(exc)[:200])
+            logger.warning("Chat attempt %d failed, retrying in %ds: %s", attempt + 1, wait, describe_error(exc))
             await asyncio.sleep(wait)
     raise RuntimeError("Unreachable")
 
@@ -163,7 +170,7 @@ async def chat_stream(
     try:
         resp = await complete(kwargs)
     except Exception as exc:
-        logger.exception("Chat stream failed")
+        logger.warning("Chat stream failed: %s", describe_error(exc))
         raise RuntimeError(f"Chat stream failed: {exc}") from exc
     if resp is None:
         raise RuntimeError("Chat stream failed: provider returned empty response (check base_url and model name)")

@@ -18,6 +18,7 @@ Everything lives on your computer:
 | Screenshots (JPEG; optionally encrypted, see below) | `~/.2brn/screenshots/` |
 | For each screenshot: the app name, window title and the text read from the screen (OCR) | `~/.2brn/2brn.db` (SQLite) |
 | What the AI made of it: activity summaries, categories, journals, blog posts | `~/.2brn/2brn.db` |
+| Your chats: your questions, the replies, and the entries each reply cites | `~/.2brn/2brn.db` |
 | A search index of your activities and notes | `~/.2brn/chroma/` |
 | Settings, excluded apps, your instructions, plugins, paired phones | `~/.2brn/config.json`, `~/.2brn/2brn.db` |
 | The app's own preferences (theme) | `~/Library/Application Support/2brn/` |
@@ -31,8 +32,10 @@ administrators. If you point `BRN_HOME` somewhere else on Windows, that folder k
 whatever access its location gives it.
 
 Captures older than the retention period (12 months by default; shown in Settings →
-Storage) are deleted automatically, along with their screenshots. Chat conversations
-are kept only while the app is open; they aren't saved to disk.
+Storage) are deleted automatically, along with their screenshots. Chats, journals and
+blog posts are not: they are kept until you use **Delete all my data** (Settings →
+Data). You can also delete a single chat: open **Chat → history** and click the × next
+to it.
 
 ## What leaves your computer
 

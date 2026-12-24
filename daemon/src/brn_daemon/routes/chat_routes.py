@@ -17,6 +17,7 @@ from brn_daemon.chat_context import Entry
 from brn_daemon.chat_dates import Period, day_period, parse_period
 from brn_daemon.content_generator import load_active_instruction_bodies
 from brn_daemon.context import AppContext, get_context
+from brn_daemon.llm import describe_error
 
 logger = logging.getLogger(__name__)
 
@@ -161,13 +162,13 @@ async def chat_endpoint(body: ChatRequest, ctx: AppContext = Depends(get_context
                 _save_in_background(save_reply("".join(reply), error=True, sources=sources()))
             return
         except RuntimeError as exc:
-            logger.exception("Chat stream error")
+            logger.error("Chat stream error: %s", describe_error(exc))
             await save_reply(str(exc), error=True)
             yield "data: " + json.dumps({"error": str(exc)}) + "\n\n"
             yield "data: [DONE]\n\n"
             return
         except Exception as exc:
-            logger.exception("Chat stream error")
+            logger.error("Chat stream error: %s", describe_error(exc))
             await save_reply(f"Error: {exc}", error=True)
             yield "data: " + json.dumps({"error": f"Error: {exc}"}) + "\n\n"
             yield "data: [DONE]\n\n"

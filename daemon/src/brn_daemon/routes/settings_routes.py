@@ -36,7 +36,7 @@ from brn_daemon.encryption import (
     save_encryption_state,
     verify_password,
 )
-from brn_daemon.llm import complete, make_chat_kwargs
+from brn_daemon.llm import complete, describe_error, make_chat_kwargs
 from brn_daemon.repository import mark_captures_decrypted, mark_captures_encrypted
 from brn_daemon.services import rebuild_ai_clients
 
@@ -276,7 +276,7 @@ async def _check_chat() -> ProviderCheck:
     try:
         await complete(kwargs | {"messages": [{"role": "user", "content": "Reply with the word OK."}]})
     except Exception as exc:  # litellm's exception types vary by provider
-        logger.warning("Chat provider test failed: %s", exc)
+        logger.warning("Chat provider test failed: %s", describe_error(exc))
         return ProviderCheck(ok=False, error=_plain_error(exc, cp.base_url, cp.model))
     return ProviderCheck(ok=True)
 

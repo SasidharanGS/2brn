@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 from brn_daemon.db import get_conn
-from brn_daemon.llm import is_rejection, parse_json_object
+from brn_daemon.llm import describe_error, is_rejection, parse_json_object
 from brn_daemon.ocr import is_text_sparse
 from brn_daemon.timeutil import DB_TS_FMT, utc_iso_to_local_date, utc_now_iso
 
@@ -108,10 +108,10 @@ def parse_inference_response(raw: str) -> InferenceResult | None:
             productivity_confidence=float(data.get("productivity_confidence", 0.0)),
             app_name_override=data.get("app_name") or None,
         )
-    except Exception:
-        logger.warning("Failed to parse inference response | raw: %s", raw[:200])
-        # Not logger.exception here — parse failures are expected (malformed LLM output)
-        # and the raw snippet is the relevant debug info, not the stack trace.
+    except Exception as exc:
+        # Expected now and then, so no stack trace. The reply itself stays out of the log:
+        # it can describe or quote what was on the screen.
+        logger.warning("Failed to parse inference response: %s, %d characters", type(exc).__name__, len(raw))
         return None
 
 
@@ -461,10 +461,10 @@ class InferenceQueue:
                 except Exception as exc:
                     self._failed_captures.add(capture_id)
                     if is_rejection(exc):
-                        logger.warning("Capture #%d: rejected by the provider: %s", capture_id, str(exc)[:200])
+                        logger.warning("Capture #%d: rejected by the provider: %s", capture_id, describe_error(exc))
                         await self._mark_failed(capture_id)
                     else:
-                        logger.warning("Capture #%d: the provider failed: %s", capture_id, str(exc)[:200])
+                        logger.warning("Capture #%d: the provider failed: %s", capture_id, describe_error(exc))
                         self._provider_failing = True
                     return
                 self._provider_failing = False
@@ -490,6 +490,7 @@ class InferenceQueue:
                 )
                 await conn.commit()
                 activity_id = cur.lastrowid
+            self._failed_captures.discard(capture_id)
 
             # Embed into ChromaDB immediately so chat can find it
             if self._embedding_service and result.summary:

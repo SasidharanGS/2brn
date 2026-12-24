@@ -26,6 +26,7 @@ from brn_daemon.config import (
 )
 from brn_daemon.context import AppContext, get_context
 from brn_daemon.db import get_conn
+from brn_daemon.llm import describe_error
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -428,7 +429,7 @@ async def create_rule(body: RuleCreate, orch=Depends(get_orchestrator)):
             plugin_name=plugin_row["name"],
         )
     except Exception as exc:
-        logger.info("Rule %s saved but parse failed: %s", rule_id, exc)
+        logger.info("Rule %s saved but parse failed: %s", rule_id, describe_error(exc))
 
     async with get_conn() as conn:
         conn.row_factory = aiosqlite.Row
@@ -469,7 +470,7 @@ async def update_rule(rule_id: int, body: RuleUpdate, orch=Depends(get_orchestra
                 plugin_name=plugin["name"],
             )
         except Exception as exc:
-            logger.info("Rule %s re-parse failed: %s", rule_id, exc)
+            logger.info("Rule %s re-parse failed: %s", rule_id, describe_error(exc))
     else:
         await orch.refresh_rules()
 
@@ -507,7 +508,7 @@ async def reparse_rule(rule_id: int, orch=Depends(get_orchestrator)):
         )
     except Exception as exc:
         # Status is already persisted as 'error' inside reparse_rule.
-        logger.info("Re-parse rule %s failed: %s", rule_id, exc)
+        logger.info("Re-parse rule %s failed: %s", rule_id, describe_error(exc))
     async with get_conn() as conn:
         conn.row_factory = aiosqlite.Row
         row = await _fetch_rule(conn, rule_id)

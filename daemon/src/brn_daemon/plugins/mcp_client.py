@@ -248,7 +248,7 @@ class MCPClient:
                 try:
                     msg = json.loads(line.decode("utf-8").strip())
                 except json.JSONDecodeError:
-                    logger.warning("MCP non-JSON line: %r", line[:200])
+                    logger.warning("MCP non-JSON line (%d bytes)", len(line))
                     continue
                 self._dispatch(msg)
         except asyncio.CancelledError:
@@ -280,11 +280,10 @@ class MCPClient:
     async def _drain_stderr(self) -> None:
         assert self._proc and self._proc.stderr
         try:
-            while True:
-                line = await self._proc.stderr.readline()
-                if not line:
-                    break
-                logger.debug("[mcp %s stderr] %s", self.command, line.decode(errors="replace").rstrip())
+            # Read so the plugin never blocks on a full pipe, but not logged: a plugin can
+            # print what it was sent.
+            while await self._proc.stderr.readline():
+                pass
         except asyncio.CancelledError:
             raise
         except Exception:

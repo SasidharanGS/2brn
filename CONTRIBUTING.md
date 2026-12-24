@@ -63,6 +63,32 @@ pnpm test                              # vitest run (unit tests for hooks/helper
 pnpm build                             # tsc + vite build
 ```
 
+### Build the app
+
+```bash
+cd ui
+pnpm electron:build                    # the installer, in ui/release/
+```
+
+- On a Mac, `pnpm build && pnpm bundle:daemon && pnpm exec electron-builder --mac dir` skips the
+  DMG and leaves the app in `ui/release/mac-arm64/`.
+- The app ships its own Python 3.12 with the daemon in it (`ui/scripts/bundle-daemon.mjs`), so
+  it needs no internet on first launch. If a daemon is already running, the app uses that one.
+- There is no Apple Developer ID, so Mac builds get an ad-hoc signature
+  (`ui/scripts/adhoc-sign.cjs`). Without it, macOS reports the app as malware (#152).
+- [docs/releasing.md](docs/releasing.md) covers how to cut a release.
+
+### Screenshots and the demo
+
+Both film the real UI with made-up data. Run them again after a visible change.
+
+```bash
+cd ui
+pnpm screenshots                       # docs/screenshots/
+pnpm demo                              # docs/demo/, needs ffmpeg
+pnpm demo stills                       # one picture per scene, to check a change quickly
+```
+
 ### Pre-commit hooks
 
 We use [pre-commit](https://pre-commit.com/) to run the same checks locally that

@@ -3,7 +3,7 @@ import logging
 from typing import Annotated
 
 import aiosqlite
-import httpx
+import httpx2
 import openai
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
@@ -259,7 +259,7 @@ def _plain_error(exc: Exception, base_url: str, model: str) -> str:
                 "(and, for a local app, that the model is downloaded).")
     if status == 429:
         return "The provider turned the request away: too many requests, or no credit left."
-    if isinstance(exc, openai.APIConnectionError | httpx.TransportError):
+    if isinstance(exc, openai.APIConnectionError | httpx2.TransportError):
         return (f"Couldn't connect to {base_url or 'the provider'}. "
                 "Check the address, and that the app is running.")
     return f"The provider returned an error: {error_text(exc)}"[:300]

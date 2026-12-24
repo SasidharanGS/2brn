@@ -32,7 +32,7 @@ from brn_daemon.capture import (
     windows_on_monitor,
 )
 from brn_daemon.capture_pipeline import CaptureRecorder, save_screenshot_off_loop
-from brn_daemon.capture_policy import CapturePolicy, Frame, shows_private_window
+from brn_daemon.capture_policy import CapturePolicy, Frame, is_own_window, shows_private_window
 from brn_daemon.chat import ChatService
 from brn_daemon.config import (
     BlogScheduleConfig,
@@ -433,14 +433,16 @@ async def _capture_loop(ctx: AppContext, cfg, inference_queue: InferenceQueue):
                 for _, _, monitor_rect in monitors
             ])
             # Drop a monitor's frame if any window on it is excluded or private, not
-            # only the largest one (which is what the frame is labelled with).
+            # only the largest one (which is what the frame is labelled with). Frames
+            # labelled as 2brn itself are dropped too.
             names = monitor_names([monitor_rect for _, _, monitor_rect in monitors])
             frames = [
                 Frame(monitor_index=monitor_idx, image=img, monitor_rect=monitor_rect,
                       app_name=app_name, window_title=window_title, monitor_name=name)
                 for (monitor_idx, img, monitor_rect), (app_name, window_title), name
                 in zip(monitors, app_results, names)
-                if not shows_private_window(
+                if not is_own_window(app_name)
+                and not shows_private_window(
                     [(app_name, window_title), *windows_on_monitor(monitor_rect, windows)],
                     excluded_apps,
                 )

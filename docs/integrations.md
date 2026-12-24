@@ -155,14 +155,15 @@ This is the only Joplin coupling left in the core daemon. It is **off by default
 **File:** `daemon/src/brn_daemon/joplin_watcher.py` (gated on `cfg.joplin_enabled` in `main.py`).
 
 What it does (when enabled):
-- On daemon startup: bulk-embeds every non-empty Joplin note into `note_vectors`.
-- Every 60s: polls Joplin SQLite for notes with a newer `updated_time`, re-embeds them.
+- At startup and every 60 s: reads all notes, splits them into chunks, and compares them with the chunks in `note_vectors`. Only new and changed chunks are embedded.
+- Chunks that are no longer there are removed: the note got shorter, or it was deleted, moved to the trash, encrypted or marked as a conflict.
+- The first run embeds everything, latest notes first. It can be interrupted: the next start continues where it stopped.
 
 Design notes:
 - **Read-only SQLite poll** — safe for concurrent access; never opens a write handle.
 - **Title prepended** to body before chunking so title-only keyword queries hit.
-- **Chunk size:** 400 words at heading boundaries.
-- **Stable doc IDs:** `joplin-{note_id}-{chunk_index}` (idempotent upsert).
+- **Chunk size:** 350 words at heading boundaries.
+- **Stable ids:** `joplin-{note_id}-{chunk_index}`.
 
 Everything else that used to live in 2brn-core — mirroring journals back to Joplin, the `/remember` skill, the Stop hook, session memory markers — is now expressed as plugin rules against a Joplin MCP server (or any other notes service you wire in).
 
@@ -203,9 +204,6 @@ If Joplin is closed when the event fires, the MCP server itself will fail to rea
 ---
 
 ## Operational Notes
-
-### Forcing a full re-embed of Joplin notes
-Restart the daemon — `bulk_embed_all()` runs on every startup when `joplin_enabled=true`.
 
 ### Inspecting a rule's parsed form
 ```bash

@@ -126,7 +126,7 @@ async def test_an_entry_says_what_chat_shows(index):
         await conn.execute("UPDATE activities SET app_name_override = 'My editor', task_category = 'learning'")
         await conn.commit()
     await _shared_note("a page", None, "https://example.com")
-    await index.add_joplin_note("n1", "", "Work", ["a chunk"])
+    await index.set_joplin_chunks({"joplin-n1-0": ("", "Work", "a chunk")})
     await index.fill()
     activity, *notes = await index.search("q")
     assert (activity.title, activity.detail) == ("My editor", "learning, focused")

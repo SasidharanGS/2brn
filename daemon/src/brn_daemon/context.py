@@ -78,7 +78,6 @@ class AppContext:
     plugin_orchestrator: PluginOrchestrator | None = None
     scheduler: AsyncIOScheduler | None = None
     inference_queue: InferenceQueue | None = None
-    vault_watcher: object | None = None
 
 
 def get_context(request: Request) -> AppContext:

@@ -59,7 +59,7 @@ async def client(tmp_home, search_model):
     search_model.vectors = {"Replied to the team": [0.8, 0.6]}  # less close than the other
     index = SearchIndex(search_model)
     await index.fill()
-    await index.add_joplin_note("n", "Plan", "", ["Ship it"])
+    await index.set_joplin_chunks({"joplin-n-0": ("Plan", "", "Ship it")})
     captured: list = []
 
     async def stream(messages):

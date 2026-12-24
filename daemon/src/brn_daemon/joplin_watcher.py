@@ -1,23 +1,14 @@
-"""
-joplin_watcher.py
+"""Keeps the notes of the Joplin app in the search index, reading Joplin's own database.
 
-Polls Joplin's local SQLite database for changed notes and keeps the
-search index in sync.
-
-Design decisions:
-- Read-only access to Joplin SQLite (safe for concurrent access)
-- Polls every POLL_INTERVAL_SECONDS (default 60) — no watchdog needed
-- On daemon startup, bulk-embeds ALL non-empty notes
-- On each poll, only re-embeds notes updated since last poll
-- A note's chunks have stable ids, so re-embedding it replaces them
-- Strips Joplin props block (id:, parent_id:, type_:, etc.) from body
-  before embedding, since those lines were left in by the migration script
+The notes are split into chunks again every minute and compared with the chunks in the
+index, so nothing has to record what was indexed, and an unchanged note costs next to nothing.
 """
 
 import asyncio
 import logging
 import re
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 from brn_daemon.search_index import SearchIndex
@@ -87,153 +78,35 @@ def chunk_markdown(text: str) -> list[str]:
     return chunks or ([text[:2000]] if text.strip() else [])
 
 
-def _get_notes_since(db_path: Path, since_ms: int) -> list[dict]:
-    """
-    Read notes updated since `since_ms` from Joplin SQLite (read-only).
-    Returns list of {id, title, body, updated_time, parent_id}.
-    Excludes conflicts, encrypted notes, and empty notes.
-    """
-    uri = f"file:{db_path}?mode=ro"
-    conn = None
-    try:
-        conn = sqlite3.connect(uri, uri=True, check_same_thread=False)
+def _read_chunks(db_path: Path) -> dict[str, tuple[str, str, str]]:
+    """Every chunk to search, as ``{id: (title, notebook, text)}``, the latest notes first."""
+    chunks = {}
+    with closing(sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)) as conn:
         conn.row_factory = sqlite3.Row
-        cur = conn.execute(
-            """
-            SELECT n.id, n.title, n.body, n.updated_time, n.parent_id,
-                   f.title AS notebook
-            FROM notes n
-            LEFT JOIN folders f ON n.parent_id = f.id
-            WHERE n.updated_time > ?
-              AND n.is_conflict = 0
-              AND n.encryption_applied = 0
-              AND n.body IS NOT NULL
-              AND trim(n.body) != ''
-            ORDER BY n.updated_time
-            """,
-            (since_ms,),
-        )
-        rows = [dict(r) for r in cur.fetchall()]
-        return rows
-    except Exception:
-        logger.exception("Error reading Joplin DB at %s", db_path)
-        return []
-    finally:
-        if conn is not None:
-            conn.close()
+        # Otherwise one damaged note stops all of them, with its text in the error.
+        conn.text_factory = lambda raw: raw.decode(errors="replace")
+        for note in conn.execute(
+            "SELECT n.*, f.title AS notebook FROM notes n LEFT JOIN folders f ON n.parent_id = f.id "
+            "WHERE n.is_conflict = 0 AND n.encryption_applied = 0 AND trim(n.body, char(9, 10, 13, 32)) != '' "
+            "ORDER BY n.updated_time DESC"
+        ):
+            if "deleted_time" in note.keys() and note["deleted_time"]:  # in the trash, since Joplin 3.0
+                continue
+            title, body = note["title"].strip(), _clean_body(note["body"])
+            # The title is searched with the first chunk.
+            for i, text in enumerate(chunk_markdown(f"# {title}\n\n{body}" if title else body)):
+                chunks[f"joplin-{note['id']}-{i}"] = (title, note["notebook"] or "", text)
+    return chunks
 
 
-def _get_all_notes(db_path: Path) -> list[dict]:
-    """Read all non-empty, non-encrypted notes from Joplin SQLite."""
-    return _get_notes_since(db_path, since_ms=0)
-
-
-class JoplinWatcher:
-    """
-    Polls Joplin's SQLite database and keeps the search index in sync.
-
-    Usage (mirrors VaultWatcher API so main.py needs minimal changes):
-        watcher = JoplinWatcher(search_index=index)
-        await watcher.bulk_embed_all()   # call once on startup
-        watcher.start(loop)              # starts background polling task
-        watcher.stop()                   # call on shutdown
-    """
-
-    def __init__(
-        self,
-        search_index: SearchIndex,
-        db_path: Path | None = None,
-    ):
-        self._search_index = search_index
-        self._db_path = db_path or DEFAULT_JOPLIN_DB
-        self._last_poll_ms: int = 0
-        self._poll_task: asyncio.Task | None = None
-
-    async def bulk_embed_all(self) -> None:
-        """Embed all existing Joplin notes on daemon startup."""
-        if not self._db_path.exists():
-            logger.warning(
-                "Joplin DB not found at %s — note embedding disabled", self._db_path
-            )
-            return
-
-        loop = asyncio.get_running_loop()
-        notes = await loop.run_in_executor(None, _get_all_notes, self._db_path)
-        logger.info("Bulk-embedding %d Joplin notes on startup", len(notes))
-        embedded = 0
-        for note in notes:
-            try:
-                await self._embed_note(note)
-                embedded += 1
-            except Exception:
-                logger.exception("Bulk embed failed for note %s", note["id"])
-
-        logger.info("Bulk embed complete: %d/%d notes embedded", embedded, len(notes))
-
-        # Record the latest updated_time so the first poll only picks up new changes
-        if notes:
-            self._last_poll_ms = max(n["updated_time"] for n in notes)
-
-    def start(self, loop: asyncio.AbstractEventLoop) -> None:
-        """Start the background polling task."""
-        if not self._db_path.exists():
-            logger.warning("Joplin DB not found — polling not started")
-            return
-        self._poll_task = loop.create_task(self._poll_loop())
-        logger.info(
-            "Joplin watcher started (polling every %ds)", POLL_INTERVAL_SECONDS
-        )
-
-    def stop(self) -> None:
-        if self._poll_task and not self._poll_task.done():
-            self._poll_task.cancel()
-            logger.info("Joplin watcher stopped")
-
-    async def _poll_loop(self) -> None:
-        """Poll Joplin SQLite for changed notes at regular intervals."""
-        while True:
-            try:
-                await asyncio.sleep(POLL_INTERVAL_SECONDS)
-                await self._poll_once()
-            except asyncio.CancelledError:
-                break
-            except Exception:
-                logger.exception("Joplin poll error")
-
-    async def _poll_once(self) -> None:
-        """Check for notes updated since last poll and re-embed them."""
-        loop = asyncio.get_running_loop()
-        notes = await loop.run_in_executor(None, _get_notes_since, self._db_path, self._last_poll_ms)
-        if not notes:
-            return
-
-        logger.info("Joplin poll: %d changed notes to embed", len(notes))
-        max_embedded_ms = self._last_poll_ms
-        for note in notes:
-            try:
-                await self._embed_note(note)
-                # Only advance cursor past notes that were successfully embedded
-                max_embedded_ms = max(max_embedded_ms, note["updated_time"])
-            except Exception:
-                logger.exception("Failed to embed note %s — will retry next poll", note["id"])
-
-        self._last_poll_ms = max_embedded_ms
-
-    async def _embed_note(self, note: dict) -> None:
-        """Chunk a single Joplin note and add it to the search index."""
-        body = _clean_body(note["body"])
-        if not body:
-            return
-
-        # Prepend title to first chunk for better search relevance
-        title = note.get("title", "").strip()
-        text_to_chunk = f"# {title}\n\n{body}" if title else body
-
-        chunks = chunk_markdown(text_to_chunk)
-        if not chunks:
-            return
-
-        note_id = note["id"]
-        await self._search_index.add_joplin_note(note_id, title, note.get("notebook") or "", chunks)
-
-        logger.debug("Embedded %d chunks from Joplin note %s", len(chunks), note_id)
+async def watch_joplin(search_index: SearchIndex, db_path: Path) -> None:
+    """Index the notes now, then every change to them, until cancelled."""
+    if not db_path.exists():
+        logger.warning("Joplin DB not found at %s — its notes are not indexed", db_path)
+        return
+    while True:
+        try:
+            await search_index.set_joplin_chunks(await asyncio.to_thread(_read_chunks, db_path))
+        except Exception:
+            logger.exception("Joplin notes: indexing failed; trying again in %d s", POLL_INTERVAL_SECONDS)
+        await asyncio.sleep(POLL_INTERVAL_SECONDS)

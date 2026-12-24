@@ -1,7 +1,7 @@
 """Take your data out, or remove it all (Settings → Data).
 
 ``build_export_zip`` writes a zip that needs no app to read: journals and blog
-posts as Markdown, activities as JSON, and — when asked — screenshots as plain
+posts and chats as Markdown, activities as JSON, and — when asked — screenshots as plain
 JPEGs (decrypted with the in-memory key when screenshot encryption is on).
 
 ``wipe_brn_home`` removes the whole data directory. It runs at daemon shutdown,
@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import shutil
 import zipfile
 from datetime import UTC, datetime
@@ -25,6 +26,7 @@ from cryptography.exceptions import InvalidTag
 
 from brn_daemon.db import get_brn_home, get_conn
 from brn_daemon.encryption import ENCRYPTED_EXT, decrypt_bytes
+from brn_daemon.timeutil import utc_to_local
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +35,7 @@ _README = """\
 
 journals/YYYY-MM-DD.md   one Markdown file per daily journal
 blog/YYYY-MM-DD.md       one Markdown file per blog post
+chats/                   one Markdown file per chat conversation
 activities.json          every classified activity (times are UTC)
 screenshots/             the captured screenshots as JPEGs (only if you chose to include them)
 """
@@ -54,6 +57,44 @@ async def _fetch_export_rows() -> tuple[list[dict], list[dict], list[dict]]:
         )
         activities = [dict(r) for r in await cur.fetchall()]
     return journals, blog_posts, activities
+
+
+async def _fetch_chats() -> list[tuple[str, str]]:
+    """``(file name, Markdown)`` for every chat conversation, oldest first."""
+    async with get_conn() as conn:
+        cur = await conn.execute("SELECT id, title, created_at FROM chat_conversations ORDER BY created_at")
+        conversations = list(await cur.fetchall())
+        cur = await conn.execute(
+            "SELECT conversation_id, role, content, error, sources FROM chat_messages ORDER BY id")
+        messages: dict[str, list] = {}
+        for conversation_id, *message in await cur.fetchall():
+            messages.setdefault(conversation_id, []).append(message)
+    return [
+        (_chat_file_name(cid, title, created_at), _chat_markdown(title, created_at, messages.get(cid, [])))
+        for cid, title, created_at in conversations
+    ]
+
+
+def _chat_file_name(conversation_id: str, title: str, created_at: str) -> str:
+    """Readable, valid on every OS, and unique: titles repeat, so part of the id is in it."""
+    slug = re.sub(r"[^\w]+", "-", title.lower()).strip("-_")[:50].strip("-_")
+    return "-".join(p for p in (f"{utc_to_local(created_at):%Y-%m-%d}", slug, conversation_id[:8]) if p) + ".md"
+
+
+def _chat_markdown(title: str, created_at: str, messages: list) -> str:
+    parts = [f"# {title}", f"_{utc_to_local(created_at):%Y-%m-%d %H:%M}_"]
+    for role, content, error, sources in messages:
+        parts.append(f"## {'You' if role == 'user' else '2brn'}")
+        parts.append(content or "_No reply_")
+        if error:
+            parts.append("_(This reply failed or was stopped.)_")
+        if sources:
+            parts.append("Sources:\n\n" + "\n".join(
+                f"{i}. {s['title']}{f', {s["start"][:16].replace("T", " ")}' if s['start'] else ''}: "
+                + " ".join(s["text"].split())
+                for i, s in enumerate(json.loads(sources), start=1)
+            ))
+    return "\n\n".join(parts) + "\n"
 
 
 def _write_screenshots(zf: zipfile.ZipFile, key: bytes | None) -> None:
@@ -80,6 +121,7 @@ def _write_screenshots(zf: zipfile.ZipFile, key: bytes | None) -> None:
 async def build_export_zip(dest: Path, *, include_screenshots: bool, screenshot_key: bytes | None) -> None:
     """Write the export zip to ``dest``. Blocking zip work runs off the event loop."""
     journals, blog_posts, activities = await _fetch_export_rows()
+    chats = await _fetch_chats()
 
     def _write() -> None:
         with zipfile.ZipFile(dest, "w", compression=zipfile.ZIP_DEFLATED) as zf:
@@ -88,6 +130,8 @@ async def build_export_zip(dest: Path, *, include_screenshots: bool, screenshot_
                 zf.writestr(f"journals/{j['date']}.md", j["content"] or "")
             for b in blog_posts:
                 zf.writestr(f"blog/{b['date']}.md", b["content"] or "")
+            for name, text in chats:
+                zf.writestr(f"chats/{name}", text)
             zf.writestr("activities.json", json.dumps(activities, indent=2, ensure_ascii=False))
             if include_screenshots:
                 _write_screenshots(zf, screenshot_key)

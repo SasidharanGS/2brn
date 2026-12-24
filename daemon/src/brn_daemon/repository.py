@@ -13,10 +13,12 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import secrets
 from collections.abc import Callable
 from datetime import UTC, datetime
 
+from brn_daemon.chat_citations import strip_citations
 from brn_daemon.db import get_conn
 
 
@@ -161,6 +163,13 @@ def _chat_title(question: str) -> str:
     return title[:CHAT_TITLE_CHARS].rsplit(" ", 1)[0] + "…"
 
 
+def _chat_preview(content: str) -> str:
+    """The start of a message as plain text: no list or heading marks, emphasis or citations."""
+    text = re.sub(r"^\s*(?:#{1,6}|[-*+]|\d+\.)\s+", "", content, flags=re.MULTILINE)
+    text = strip_citations(text.replace("**", "").replace("`", ""))
+    return " ".join(text.split())[:CHAT_PREVIEW_CHARS]
+
+
 async def add_chat_message(
     conversation_id: str, role: str, content: str, *, error: bool = False,
     period: dict | None = None, sources: list[dict] | None = None,
@@ -234,7 +243,7 @@ async def list_chat_conversations(limit: int = 200) -> list[dict]:
     return [
         {
             "id": r[0], "title": r[1], "created_at": r[2], "updated_at": r[3],
-            "message_count": r[4], "preview": " ".join(r[5].split())[:CHAT_PREVIEW_CHARS],
+            "message_count": r[4], "preview": _chat_preview(r[5]),
         }
         for r in rows
     ]
@@ -267,6 +276,16 @@ async def get_chat_conversation(conversation_id: str) -> dict | None:
             for r in rows
         ],
     }
+
+
+async def rename_chat_conversation(conversation_id: str, title: str) -> bool:
+    """Retitle a conversation, keeping its place in the list. ``True`` if it exists."""
+    async with get_conn() as conn:
+        cur = await conn.execute(
+            "UPDATE chat_conversations SET title = ? WHERE id = ?", (title, conversation_id)
+        )
+        await conn.commit()
+        return (cur.rowcount or 0) > 0
 
 
 async def delete_chat_conversation(conversation_id: str) -> bool:

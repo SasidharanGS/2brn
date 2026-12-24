@@ -8,7 +8,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from brn_daemon import repository
 from brn_daemon.chat import MAX_HISTORY_CHARS
@@ -240,6 +240,25 @@ async def get_conversation(conversation_id: UUID):
     if conv is None:
         raise HTTPException(404, "No such conversation")
     return conv
+
+
+class ChatRename(BaseModel):
+    title: str = Field(max_length=200)
+
+    @field_validator("title")
+    @classmethod
+    def _one_line(cls, value: str) -> str:
+        value = " ".join(value.split())
+        if not value:
+            raise ValueError("The title can't be blank")
+        return value
+
+
+@router.patch("/chat/conversations/{conversation_id}")
+async def rename_conversation(conversation_id: UUID, body: ChatRename):
+    if not await repository.rename_chat_conversation(str(conversation_id), body.title):
+        raise HTTPException(404, "No such conversation")
+    return {"ok": True}
 
 
 @router.delete("/chat/conversations/{conversation_id}")

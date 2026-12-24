@@ -224,6 +224,8 @@ export const api = {
   /** Saved chat conversations, most recently active first (#373). */
   listChatConversations: () => get<ChatConversationSummary[]>('/chat/conversations'),
   getChatConversation: (id: string) => get<ChatConversation>(`/chat/conversations/${encodeURIComponent(id)}`),
+  renameChatConversation: (id: string, title: string) =>
+    patch<{ ok: boolean }>(`/chat/conversations/${encodeURIComponent(id)}`, { title }),
   deleteChatConversation: (id: string) => del<{ ok: boolean }>(`/chat/conversations/${encodeURIComponent(id)}`),
 
   /** A capture's screenshot, decrypted by the daemon. */

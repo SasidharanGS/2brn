@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { api, ChatStreamError } from '../api/client'
 import { queryKeys } from '../api/queryKeys'
+import type { ChatEvidence } from '../api/types'
 import { useAppDate } from './DateContext'
 import { toChatHistory } from '../lib/chatHistory'
 
@@ -13,6 +14,8 @@ export interface ChatMessage {
   streaming?: boolean
   /** A failed or cut-off reply — shown, but never sent back as conversation history. */
   error?: boolean
+  /** What a finished answer was based on. */
+  evidence?: ChatEvidence
 }
 
 /** Shown for a saved reply that was cut off before any text arrived. */
@@ -76,6 +79,7 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
       role: m.role,
       content: m.error && !m.content.trim() ? INTERRUPTED_REPLY : m.content,
       error: m.error,
+      evidence: { sources: m.sources, period: m.period },
     })))
   }, [loading])
 
@@ -117,9 +121,13 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
     }
 
     try {
-      for await (const chunk of api.chatStream(
-        question, dateFilter || undefined, categories.length ? categories : undefined, undefined, history, sentIn,
-      )) {
+      for await (const chunk of api.chatStream(question, {
+        date: dateFilter || undefined,
+        categories: categories.length ? categories : undefined,
+        history,
+        conversationId: sentIn,
+        onEvidence: evidence => setAssistant({ evidence }),
+      })) {
         streamAccRef.current += chunk
         scheduleFlush()
       }

@@ -22,6 +22,8 @@ const BRN_ICON_PATHS = {
   moon: '<path d="M20 14A8 8 0 0 1 10 4a7 7 0 1 0 10 10z"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   chevronL: '<path d="M15 6l-6 6 6 6"/>',
+  chevronD: '<path d="M6 9l6 6 6-6"/>',
+  image: '<rect x="3" y="5" width="18" height="14" rx="1"/><path d="M3 16l5-5 4 4 3-3 6 5"/><circle cx="15.5" cy="9.5" r="1.2"/>',
   chevronR: '<path d="M9 6l6 6-6 6"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   edit: '<path d="M4 20h4L18 10l-4-4L4 16z"/><path d="M13 5l4 4"/>',

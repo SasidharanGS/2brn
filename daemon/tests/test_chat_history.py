@@ -67,7 +67,7 @@ async def test_chat_saves_question_and_reply(make_client):
     cid = str(uuid.uuid4())
     async with make_client() as client:
         resp = await client.post("/chat", json={"question": "how focused was i?", "conversation_id": cid})
-        assert "".join(e["chunk"] for e in _events(resp.text)) == "Mostly focused."
+        assert "".join(e.get("chunk", "") for e in _events(resp.text)) == "Mostly focused."
 
         listed = (await client.get("/chat/conversations")).json()
         assert [(c["id"], c["title"], c["message_count"], c["preview"]) for c in listed] == [

@@ -12,6 +12,8 @@ from pydantic import BaseModel, Field
 
 from brn_daemon import repository
 from brn_daemon.chat import MAX_HISTORY_CHARS
+from brn_daemon.chat_citations import CitationNumbers
+from brn_daemon.chat_context import Entry
 from brn_daemon.chat_dates import Period, day_period, parse_period
 from brn_daemon.content_generator import load_active_instruction_bodies
 from brn_daemon.context import AppContext, get_context
@@ -82,12 +84,12 @@ async def chat_endpoint(body: ChatRequest, ctx: AppContext = Depends(get_context
         "start": period.start.isoformat(), "end": period.end.isoformat(), "named": named,
     } if period else None
 
-    async def save_reply(content: str, error: bool) -> None:
+    async def save_reply(content: str, error: bool, sources: list[dict] | None = None) -> None:
         if conversation_id is None:
             return
         try:
             await repository.add_chat_message(
-                conversation_id, "assistant", content, error=error, period=period_record,
+                conversation_id, "assistant", content, error=error, period=period_record, sources=sources,
             )
         except Exception:
             logger.exception("Could not save the chat reply")
@@ -110,6 +112,12 @@ async def chat_endpoint(body: ChatRequest, ctx: AppContext = Depends(get_context
 
     async def event_stream():
         reply: list[str] = []
+        entries: list[Entry] = []
+        citations = CitationNumbers(0)
+
+        def sources() -> list[dict]:
+            return [entries[n - 1].as_source() for n in citations.cited]
+
         try:
             prepared = await service.prepare(
                 question=body.question,
@@ -117,15 +125,25 @@ async def chat_endpoint(body: ChatRequest, ctx: AppContext = Depends(get_context
                 categories=categories,
                 instructions=instructions,
                 history=history,
+                # A client that saves no conversation (the phone) can't show sources.
+                cite=conversation_id is not None,
             )
+            entries = prepared.entries
+            citations = CitationNumbers(len(entries) if conversation_id is not None else 0)
             async for chunk in service.stream(prepared):
-                reply.append(chunk)
-                yield "data: " + json.dumps({"chunk": chunk}) + "\n\n"
+                text = citations.feed(chunk)
+                if text:
+                    reply.append(text)
+                    yield "data: " + json.dumps({"chunk": text}) + "\n\n"
+            rest = citations.finish()
+            if rest:
+                reply.append(rest)
+                yield "data: " + json.dumps({"chunk": rest}) + "\n\n"
         except asyncio.CancelledError:
             # The client went away mid-answer: keep what arrived, marked as cut off.
             logger.debug("Chat SSE client disconnected")
             if conversation_id is not None:
-                _save_in_background(save_reply("".join(reply), error=True))
+                _save_in_background(save_reply("".join(reply), error=True, sources=sources()))
             return
         except RuntimeError as exc:
             logger.exception("Chat stream error")
@@ -139,7 +157,9 @@ async def chat_endpoint(body: ChatRequest, ctx: AppContext = Depends(get_context
             yield "data: " + json.dumps({"error": f"Error: {exc}"}) + "\n\n"
             yield "data: [DONE]\n\n"
             return
-        await save_reply("".join(reply), error=False)
+        await save_reply("".join(reply), error=False, sources=sources())
+        if conversation_id is not None:
+            yield "data: " + json.dumps({"evidence": {"sources": sources(), "period": period_record}}) + "\n\n"
         yield "data: [DONE]\n\n"
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
@@ -156,12 +176,34 @@ class ChatConversationSummary(BaseModel):
     preview: str
 
 
+class ChatPeriod(BaseModel):
+    """The dates a reply was answered from, in local time; ``end`` is exclusive."""
+
+    start: datetime
+    end: datetime
+    named: bool  # chosen by a question rather than the calendar
+
+
+class ChatSource(BaseModel):
+    """An entry a reply cited; its position in the list is its number in the text."""
+
+    kind: Literal["activity", "note"]
+    title: str
+    text: str
+    detail: str
+    start: datetime | None
+    end: datetime | None
+    capture_id: int | None  # its screenshot: GET /captures/{id}/image (404 once purged)
+
+
 class ChatStoredMessage(BaseModel):
     id: int
     role: Literal["user", "assistant"]
     content: str
     error: bool
     created_at: str
+    period: ChatPeriod | None
+    sources: list[ChatSource]
 
 
 class ChatConversation(BaseModel):

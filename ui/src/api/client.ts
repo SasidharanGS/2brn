@@ -3,7 +3,7 @@ import type {
   InsightsSummary, InsightsPeriod, SessionsResponse,
   AppSettings, SettingsUpdateRequest, ProviderTestResult, AppExclusion, BackfillResponse, UserInstruction, LogLine, DebugStatus,
   Plugin, PluginRule, PluginTool, RuleExecution, PluginCreate, PluginUpdate, RuleCreate, RuleUpdate,
-  DeviceRecord, CreatedDevice, ConnectionInfo, ChatConversationSummary, ChatConversation,
+  DeviceRecord, CreatedDevice, ConnectionInfo, ChatConversationSummary, ChatConversation, ChatEvidence,
 } from './types'
 import type { ChatTurn } from '../lib/chatHistory'
 
@@ -21,6 +21,15 @@ export async function initApiBase(): Promise<void> {
   } catch {
     /* keep the default */
   }
+}
+
+export interface ChatStreamOptions {
+  /** The calendar's day, unless the question names its own. Omit to search every date. */
+  date?: string
+  categories?: string[]
+  history?: ChatTurn[]
+  conversationId?: string
+  onEvidence?: (evidence: ChatEvidence) => void
 }
 
 export class ApiError extends Error {
@@ -213,15 +222,25 @@ export const api = {
   getChatConversation: (id: string) => get<ChatConversation>(`/chat/conversations/${encodeURIComponent(id)}`),
   deleteChatConversation: (id: string) => del<{ ok: boolean }>(`/chat/conversations/${encodeURIComponent(id)}`),
 
-  chatStream: async function* (
-    question: string, date_filter?: string, categories?: string[], signal?: AbortSignal, history?: ChatTurn[],
-    conversation_id?: string,
-  ) {
+  /** A capture's screenshot, decrypted by the daemon. */
+  getCaptureImage: async (id: number): Promise<Blob> => {
+    const res = await authedFetch(`/captures/${id}/image`)
+    if (!res.ok) throw new ApiError(res.status, `GET /captures/${id}/image failed: ${res.status}`)
+    return res.blob()
+  },
+
+  /** Streams the answer's text; `onEvidence` gets what it was based on, at the end. */
+  chatStream: async function* (question: string, { date, categories, history, conversationId, onEvidence }: ChatStreamOptions) {
     const res = await authedFetch('/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question, date_filter, category_filters: categories, history: history?.length ? history : undefined, conversation_id }),
-      signal,
+      body: JSON.stringify({
+        question,
+        date_filter: date,
+        category_filters: categories,
+        history: history?.length ? history : undefined,
+        conversation_id: conversationId,
+      }),
     })
     if (!res.ok) throw new ApiError(res.status, `POST /chat failed: ${res.status}`)
     if (!res.body) return
@@ -238,13 +257,14 @@ export const api = {
         if (line.startsWith('data: ')) {
           const data = line.slice(6)
           if (data === '[DONE]') return
-          let parsed: { chunk?: string; error?: string }
+          let parsed: { chunk?: string; error?: string; evidence?: ChatEvidence }
           try {
             parsed = JSON.parse(data)
           } catch { continue /* skip malformed */ }
           // The daemon reports failures as `error` events; surface them as an exception so
           // the caller shows them as a failed reply (never as answer text).
           if (parsed.error) throw new ChatStreamError(String(parsed.error))
+          if (parsed.evidence) onEvidence?.(parsed.evidence)
           if (parsed.chunk) yield parsed.chunk
         }
       }

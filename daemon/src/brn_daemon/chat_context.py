@@ -35,6 +35,18 @@ class Entry:
     detail: str = ""  # category and state, or the note's notebook
     capture_id: int | None = None  # whose screenshot shows it
 
+    def as_source(self) -> dict:
+        """What the UI needs to list this entry under an answer."""
+        return {
+            "kind": self.kind,
+            "title": self.title,
+            "text": self.text,
+            "detail": self.detail,
+            "start": self.start.isoformat() if self.start else None,
+            "end": self.end.isoformat() if self.end else None,
+            "capture_id": self.capture_id,
+        }
+
     def when(self) -> str:
         if self.start is None:
             return "undated"

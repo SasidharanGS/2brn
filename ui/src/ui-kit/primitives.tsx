@@ -451,8 +451,9 @@ export function CategoryChip({ label, cat, active, onClick }: {
 
 export interface ChatMsg { id: string; role: 'user' | 'assistant'; content: string; streaming?: boolean }
 
-/** One chat message — a bubble (modern) or a labelled block (minimal). */
-export function ChatMessage({ msg }: { msg: ChatMsg }) {
+/** One chat message — a bubble (modern) or a labelled block (minimal). `children` go
+ *  under the text: an answer's sources. */
+export function ChatMessage({ msg, children }: { msg: ChatMsg; children?: ReactNode }) {
   const { skin } = useKit()
   if (skin === 'minimal') {
     return (
@@ -463,6 +464,7 @@ export function ChatMessage({ msg }: { msg: ChatMsg }) {
               ? <p style={{ margin: 0, fontSize: 'var(--k-text-body)', color: 'var(--k-muted)' }}>…</p>
               : <Markdown content={msg.content} variant="chat" />)
           : <p style={{ margin: 0, fontSize: 'var(--k-text-body)', lineHeight: 1.7, color: 'var(--k-fg)', whiteSpace: 'pre-wrap' }}>{msg.content}</p>}
+        {children}
       </div>
     )
   }
@@ -476,6 +478,7 @@ export function ChatMessage({ msg }: { msg: ChatMsg }) {
             verticalAlign: 'middle', background: 'var(--k-accent)',
           }} />
         )}
+        {children}
       </div>
     </div>
   )

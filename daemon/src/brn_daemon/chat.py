@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from brn_daemon.capture_policy import OWN_APP_NAME
+from brn_daemon.chat_citations import strip_citations
 from brn_daemon.chat_context import Entry, describe_period
 from brn_daemon.chat_dates import Period
 from brn_daemon.repository import capture_ids_for_activities
@@ -23,6 +24,12 @@ Entry times are the user's local time (YYYY-MM-DD HH:MM). Use them to determine 
 recency, and quote them as they are.
 When totals for the period are given, use them for any "how much", "how long" or "how focused"
 question: they cover the whole period, while the entries are only a selection from it."""
+
+
+CITATION_RULES = """
+Cite the numbered entries you relied on, right after the statement they support, like [3] or
+[3][7]. Cite only entries that support the statement, never the totals, and don't list the
+citations again at the end."""
 
 
 def build_rag_prompt(
@@ -67,10 +74,12 @@ MAX_HISTORY_MESSAGES = 12
 MAX_HISTORY_CHARS = 2000
 
 
-def build_chat_system_prompt(active_instructions: list[str] | None, has_history: bool = False) -> str:
+def build_chat_system_prompt(
+    active_instructions: list[str] | None, has_history: bool = False, cite: bool = False
+) -> str:
     """The chat system prompt plus the user's enabled Instructions, in the same
     "User-defined rules" form the classification, journal and blog prompts use."""
-    prompt = CHAT_SYSTEM_PROMPT
+    prompt = CHAT_SYSTEM_PROMPT + (CITATION_RULES if cite else "")
     if has_history:
         prompt += (
             "\nEarlier messages in this conversation are also context: use them to "
@@ -97,7 +106,10 @@ def normalize_history(history: list[dict[str, str]] | None) -> list[dict[str, st
     pending_question: dict[str, str] | None = None
     for turn in history:
         role = turn.get("role")
-        content = (turn.get("content") or "").strip()[:MAX_HISTORY_CHARS]
+        content = turn.get("content") or ""
+        if role == "assistant":
+            content = strip_citations(content)
+        content = content.strip()[:MAX_HISTORY_CHARS]
         if not content:
             continue
         if role == "user":
@@ -147,6 +159,7 @@ class ChatService:
         categories: list[str] | None = None,
         instructions: list[str] | None = None,
         history: list[dict[str, str]] | None = None,
+        cite: bool = False,
     ) -> PreparedChat:
         """Gather the evidence for `question` and build the model's messages.
 
@@ -156,6 +169,7 @@ class ChatService:
         `history` is the prior conversation, placed before the grounded question so
         follow-ups keep their context. Retrieval embeds the previous question together
         with the current one, so a bare follow-up ("and Tuesday?") still finds memories.
+        `cite` asks the model to cite entries by number, for clients that can show them.
 
         Raises RuntimeError when the question can't be processed (the route turns that
         into an SSE ``error`` event, so clients never mistake it for an answer).
@@ -184,7 +198,9 @@ class ChatService:
         entries += await self._similar_notes(embedding)
 
         messages = [
-            {"role": "system", "content": build_chat_system_prompt(instructions, has_history=bool(turns))},
+            {"role": "system", "content": build_chat_system_prompt(
+                instructions, has_history=bool(turns), cite=cite,
+            )},
             *turns,
             {"role": "user", "content": build_rag_prompt(
                 question, entries, now=datetime.now(), period=period, totals=totals, has_history=bool(turns),

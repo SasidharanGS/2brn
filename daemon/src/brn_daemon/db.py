@@ -440,5 +440,12 @@ async def _v4_chat_period(conn: aiosqlite.Connection) -> None:
     await conn.execute("ALTER TABLE chat_messages ADD COLUMN period TEXT")
 
 
-MIGRATIONS = [_v1_baseline, _v2_monitor_name, _v3_chat_history, _v4_chat_period]
+async def _v5_chat_sources(conn: aiosqlite.Connection) -> None:
+    """Version 5: the entries a chat reply cited (#383), as a JSON list in the order of
+    the numbers in its text. A copy, not a reference: the text stays readable after the
+    capture behind it is purged."""
+    await conn.execute("ALTER TABLE chat_messages ADD COLUMN sources TEXT")
+
+
+MIGRATIONS = [_v1_baseline, _v2_monitor_name, _v3_chat_history, _v4_chat_period, _v5_chat_sources]
 SCHEMA_VERSION = len(MIGRATIONS)

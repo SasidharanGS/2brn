@@ -162,11 +162,13 @@ def _chat_title(question: str) -> str:
 
 
 async def add_chat_message(
-    conversation_id: str, role: str, content: str, *, error: bool = False, period: dict | None = None
+    conversation_id: str, role: str, content: str, *, error: bool = False,
+    period: dict | None = None, sources: list[dict] | None = None,
 ) -> None:
     """Append a turn to a conversation, creating the conversation on its first question
     (titled after it). Bumps ``updated_at`` so the history lists it first. ``period`` is
-    what a reply was answered from (see db._v4_chat_period)."""
+    what a reply was answered from (see db._v4_chat_period); ``sources`` are the entries it
+    cited."""
     now = datetime.now(UTC).isoformat()
     async with get_conn() as conn:
         await conn.execute(
@@ -175,9 +177,10 @@ async def add_chat_message(
             (conversation_id, _chat_title(content) or "untitled", now, now),
         )
         await conn.execute(
-            "INSERT INTO chat_messages (conversation_id, role, content, error, period, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (conversation_id, role, content, int(error), json.dumps(period) if period else None, now),
+            "INSERT INTO chat_messages (conversation_id, role, content, error, period, sources, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (conversation_id, role, content, int(error), json.dumps(period) if period else None,
+             json.dumps(sources) if sources else None, now),
         )
         await conn.commit()
 
@@ -237,7 +240,7 @@ async def get_chat_conversation(conversation_id: str) -> dict | None:
         if conv is None:
             return None
         cur = await conn.execute(
-            "SELECT id, role, content, error, created_at FROM chat_messages "
+            "SELECT id, role, content, error, created_at, period, sources FROM chat_messages "
             "WHERE conversation_id = ? ORDER BY id",
             (conversation_id,),
         )
@@ -245,7 +248,11 @@ async def get_chat_conversation(conversation_id: str) -> dict | None:
     return {
         "id": conv[0], "title": conv[1], "created_at": conv[2], "updated_at": conv[3],
         "messages": [
-            {"id": r[0], "role": r[1], "content": r[2], "error": bool(r[3]), "created_at": r[4]}
+            {
+                "id": r[0], "role": r[1], "content": r[2], "error": bool(r[3]), "created_at": r[4],
+                "period": json.loads(r[5]) if r[5] else None,
+                "sources": json.loads(r[6]) if r[6] else [],
+            }
             for r in rows
         ],
     }

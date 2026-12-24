@@ -84,6 +84,15 @@ def test_normalize_history_always_alternates_user_then_assistant():
     assert turns == [{"role": "user", "content": "q2"}, {"role": "assistant", "content": "a2"}]
 
 
+def test_old_citations_are_not_sent_back():
+    """[1] in an old reply points at that reply's sources, not at the new evidence."""
+    turns = normalize_history([
+        {"role": "user", "content": "what is a[1]?"},
+        {"role": "assistant", "content": "You coded [1][2], then rested [3, 4]."},
+    ])
+    assert [t["content"] for t in turns] == ["what is a[1]?", "You coded, then rested."]
+
+
 def test_normalize_history_empty():
     assert normalize_history(None) == []
     assert normalize_history([]) == []

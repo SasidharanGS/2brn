@@ -4,8 +4,10 @@ The promise under test: no step leaves a screenshot that nothing can decrypt.
 """
 import asyncio
 import os
+import shutil
 import threading
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import aiosqlite
 import keyring
@@ -14,9 +16,12 @@ from httpx import ASGITransport, AsyncClient
 from keyring.errors import KeyringError
 from PIL import Image
 
+from brn_daemon import capture_pipeline
 from brn_daemon import main as main_mod
 from brn_daemon.capture import save_screenshot
-from brn_daemon.db import get_brn_home, get_db_path, init_db
+from brn_daemon.capture_pipeline import CaptureRecorder
+from brn_daemon.capture_policy import Frame, KeptFrame
+from brn_daemon.db import get_brn_home, get_conn, get_db_path, init_db
 from brn_daemon.encryption import (
     decrypt_bytes,
     delete_encryption_state,
@@ -226,6 +231,67 @@ async def test_turning_on_encrypts_screenshots_saved_before_it(app, kr):
     assert after.name.endswith(".jpg.enc")
     for path in await _capture_paths():
         assert decrypt_bytes(Path(path).read_bytes(), key)[:2] == b"\xff\xd8"  # a JPEG
+
+
+async def _heartbeat(recorder: CaptureRecorder, key: bytes | None, *, unchanged: bool) -> None:
+    """One capture-loop tick: save, OCR and record a frame."""
+    frame = Frame(monitor_index=1, image=Image.new("RGB", (8, 8), "white"), monitor_rect={},
+                  app_name="Code", window_title="main.py")
+    kept = [KeptFrame(frame=frame, trigger="heartbeat", phash="0" * 16, unchanged=unchanged)]
+    loop = asyncio.get_running_loop()
+    [path] = await recorder.save_kept_frames(loop, kept, key=key)
+    [(text, reused)] = await recorder.ocr_kept_frames(loop, kept)
+    async with get_conn() as conn:
+        await recorder.record(conn, AsyncMock(), kept[0], path, text, reused)
+
+
+async def test_heartbeats_keep_sharing_one_file_while_encryption_is_turned_on_changed_and_off(
+    app, kr, monkeypatch,
+):
+    monkeypatch.setattr(capture_pipeline, "extract_text", lambda image: "text on the screen " * 3)
+    ctx, recorder = app.state.context, CaptureRecorder()
+    await _heartbeat(recorder, ctx.screenshot_key, unchanged=False)
+    await _heartbeat(recorder, ctx.screenshot_key, unchanged=True)
+    [plain] = _plaintext_screenshots()
+    assert await _capture_paths() == [str(plain)] * 2
+
+    await _call(app, "POST", {"password": "password-the-first", "encrypt_existing": True})
+    await _background_jobs_done()
+    await _heartbeat(recorder, ctx.screenshot_key, unchanged=True)
+    [encrypted] = _encrypted_screenshots()
+    assert await _capture_paths() == [str(encrypted)] * 3
+
+    await _call(app, "PUT", {"old_password": "password-the-first", "new_password": "password-the-second"})
+    await _heartbeat(recorder, ctx.screenshot_key, unchanged=True)
+    assert await _capture_paths() == [str(encrypted)] * 4
+
+    await _call(app, "DELETE", {"password": "password-the-second"})
+    await _heartbeat(recorder, ctx.screenshot_key, unchanged=True)
+    assert await _capture_paths() == [str(plain)] * 5
+    assert _plaintext_screenshots() == [plain] and _encrypted_screenshots() == []
+
+
+async def test_a_moved_data_folder_opens_and_converts_every_screenshot(app, kr, tmp_path_factory, monkeypatch):
+    before = await _saved_capture(key=None)
+    jpeg = before.read_bytes()
+    moved = tmp_path_factory.mktemp("moved") / "data"
+    shutil.copytree(get_brn_home(), moved)
+    shutil.rmtree(get_brn_home() / "screenshots")
+    monkeypatch.setenv("BRN_HOME", str(moved))
+
+    async def image() -> bytes:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as client:
+            resp = await client.get("/captures/1/image")
+        assert resp.status_code == 200
+        return resp.content
+
+    assert await image() == jpeg
+
+    await _call(app, "POST", {"password": "password-the-first", "encrypt_existing": True})
+    await _background_jobs_done()
+    [encrypted] = _encrypted_screenshots()
+    assert await _capture_paths() == [str(encrypted)]
+    assert await image() == jpeg
 
 
 async def test_a_screenshot_being_saved_while_turning_on_is_encrypted_too(app, kr):

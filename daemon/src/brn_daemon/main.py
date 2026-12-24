@@ -31,7 +31,7 @@ from brn_daemon.capture import (
     stop_wayland_capture,
     windows_on_monitor,
 )
-from brn_daemon.capture_pipeline import CaptureRecorder, save_screenshot_off_loop
+from brn_daemon.capture_pipeline import CaptureRecorder
 from brn_daemon.capture_policy import CapturePolicy, Frame, is_own_window, shows_private_window
 from brn_daemon.chat import ChatService
 from brn_daemon.config import (
@@ -483,15 +483,8 @@ async def _capture_loop(ctx: AppContext, cfg, inference_queue: InferenceQueue):
             # Save + OCR + record under the capture lock: turning encryption on waits
             # for it, so a screenshot saved without the key is never missed.
             async with ctx.capture_lock:
-                # ── Phase 1b: screenshot save — only for frames we keep ───────────
-                file_paths = await asyncio.gather(*[
-                    save_screenshot_off_loop(
-                        loop, item.frame.image,
-                        key=ctx.screenshot_key,
-                        monitor_index=item.frame.monitor_index,
-                    )
-                    for item in kept
-                ])
+                # ── Phase 1b: screenshot save — skipped for unchanged heartbeats ──
+                file_paths = await recorder.save_kept_frames(loop, kept, key=ctx.screenshot_key)
 
                 # ── Phase 2: OCR — reused for unchanged heartbeats, else off-loop ─
                 ocr_results = await recorder.ocr_kept_frames(loop, kept)

@@ -52,8 +52,8 @@ where you can see that it's recording and pause it at any time.
 - 🔍 **OCR + AI inference** — RapidOCR (a local OCR model, nothing to install) extracts text; your AI provider infers an
   activity summary, a task category (`work` / `research` / `play` / `learning` /
   `communication` / `creative` / `admin` / `other`) and a productivity state;
-  heartbeat captures of an unchanged screen reuse the previous OCR text and
-  classification instead of paying OCR + LLM again; screens with no
+  heartbeat captures of an unchanged screen reuse the previous screenshot, OCR
+  text and classification instead of paying for disk, OCR and LLM again; screens with no
   readable text (videos, images, games) are classified from the app name and
   window title instead of being left unclassified
   (`productive` / `focused` / `chilling` / `procrastinating` / `distracted` /

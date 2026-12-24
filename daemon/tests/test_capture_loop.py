@@ -4,9 +4,12 @@ per-capture classification routing.
 The keep/skip policy itself is covered in test_capture_policy.py.
 """
 import asyncio
+import itertools
 import threading
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
 from PIL import Image
 
 from brn_daemon.capture_pipeline import (
@@ -249,6 +252,111 @@ async def test_unchanged_heartbeat_without_landed_activity_falls_back(tmp_home, 
 
     queue.enqueue.assert_awaited_once()
     assert rec.ocr_memos[1].capture_id == pending_id  # root preserved for later clones
+
+
+# ── save_kept_frames: an unchanged heartbeat shares the image (#405) ────────
+
+
+async def _tick(db, rec: CaptureRecorder, item: KeptFrame, key: bytes | None = None) -> Path:
+    """One capture-loop tick for one frame; returns the screenshot its row names."""
+    loop = asyncio.get_running_loop()
+    [path] = await rec.save_kept_frames(loop, [item], key=key)
+    [(text, reused)] = await rec.ocr_kept_frames(loop, [item])
+    await rec.record(db, _queue(), item, path, text, reused)
+    cur = await db.execute("SELECT file_path FROM captures ORDER BY id DESC LIMIT 1")
+    return Path((await cur.fetchone())[0])
+
+
+@pytest.fixture
+def fake_save(tmp_home, monkeypatch):
+    """Numbered files instead of timestamps, which can repeat on Windows' coarse clock."""
+    day = tmp_home / "screenshots" / "2026" / "06" / "01"
+    day.mkdir(parents=True)
+    numbers = itertools.count()
+
+    def save(image, *, key, monitor_index):
+        path = day / f"{next(numbers)}_m{monitor_index}.jpg{'.enc' if key else ''}"
+        path.write_bytes(b"fake")
+        return path
+
+    monkeypatch.setattr("brn_daemon.capture_pipeline.save_screenshot", save)
+    monkeypatch.setattr("brn_daemon.capture_pipeline.extract_text", lambda image: READABLE)
+
+
+def _files(tmp_home) -> list[Path]:
+    return sorted(p for p in (tmp_home / "screenshots").rglob("*") if p.is_file())
+
+
+async def test_unchanged_heartbeats_share_one_screenshot(tmp_home, db, fake_save):
+    rec = CaptureRecorder()
+    first = await _tick(db, rec, _kept())
+    assert await _tick(db, rec, _kept(unchanged=True)) == first
+    assert await _tick(db, rec, _kept(unchanged=True)) == first
+    assert _files(tmp_home) == [first]
+    cur = await db.execute("SELECT COUNT(*) FROM captures")
+    assert (await cur.fetchone())[0] == 3  # every heartbeat keeps its own row
+
+    changed = await _tick(db, rec, _kept())
+    assert changed != first
+    assert await _tick(db, rec, _kept(unchanged=True)) == changed
+
+
+async def test_each_monitor_shares_only_its_own_screenshot(tmp_home, db, fake_save):
+    rec = CaptureRecorder()
+    left, right = await _tick(db, rec, _kept(1)), await _tick(db, rec, _kept(2))
+    loop = asyncio.get_running_loop()
+
+    mixed = await rec.save_kept_frames(loop, [_kept(1), _kept(2, unchanged=True), _kept(3)], key=None)
+
+    assert mixed[1] == right
+    assert set(_files(tmp_home)) == {left, *mixed} and len({left, *mixed}) == 4
+
+
+async def test_an_unchanged_heartbeat_saves_again_when_the_last_file_is_gone(tmp_home, db, fake_save):
+    rec = CaptureRecorder()
+    first = await _tick(db, rec, _kept())
+    first.unlink()
+    assert (await _tick(db, rec, _kept(unchanged=True))).exists()
+
+
+async def test_a_change_that_failed_to_record_does_not_leave_the_older_image_in_use(tmp_home, db, fake_save):
+    rec = CaptureRecorder()
+    first = await _tick(db, rec, _kept())
+    await rec.save_kept_frames(asyncio.get_running_loop(), [_kept()], key=None)  # then the tick fails
+
+    # Unchanged from the screen that failed, not from the first one.
+    assert await _tick(db, rec, _kept(unchanged=True)) != first
+
+
+async def test_an_unchanged_heartbeat_never_shares_a_file_in_the_other_form(tmp_home, db, fake_save):
+    """Encryption switched while leaving existing files as they are."""
+    rec = CaptureRecorder()
+    plain = await _tick(db, rec, _kept())
+    encrypted = await _tick(db, rec, _kept(unchanged=True), key=b"k" * 32)
+    assert plain.name.endswith(".jpg") and encrypted.name.endswith(".jpg.enc")
+
+
+async def test_the_capture_loop_writes_no_image_for_an_unchanged_heartbeat(tmp_home, db, fake_save, monkeypatch):
+    from brn_daemon import main as main_mod
+    from brn_daemon.capture_policy import CapturePolicy
+    from brn_daemon.config import load_config
+    from brn_daemon.context import AppContext
+
+    ticks = iter([[_kept()], [_kept(unchanged=True)]])
+
+    def select(self, frames, phashes, now):
+        try:
+            return next(ticks)
+        except StopIteration:
+            raise asyncio.CancelledError from None
+
+    monkeypatch.setattr(main_mod, "_grab_or_hold", AsyncMock(return_value=([], [])))
+    monkeypatch.setattr(CapturePolicy, "next_tick_seconds", lambda self, now: 0)
+    monkeypatch.setattr(CapturePolicy, "select", select)
+    await asyncio.wait_for(main_mod._capture_loop(AppContext(), load_config(), _queue()), timeout=10)
+
+    cur = await db.execute("SELECT file_path FROM captures")
+    assert [Path(r[0]) for r in await cur.fetchall()] == _files(tmp_home) * 2
 
 
 async def test_record_stores_the_monitor_name(tmp_home, db):

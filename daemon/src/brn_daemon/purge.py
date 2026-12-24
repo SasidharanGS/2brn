@@ -5,7 +5,7 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
-from brn_daemon.db import get_brn_home, get_conn, get_db_backup_path
+from brn_daemon.db import get_brn_home, get_conn, get_db_backup_path, screenshot_path
 
 logger = logging.getLogger(__name__)
 
@@ -22,7 +22,8 @@ def _batches(lst: list, size: int):
 
 
 async def purge_old_captures(months: int = 12, chroma_store=None) -> int:
-    """Delete captures older than `months` months.
+    """Delete captures older than `months` months. Their screenshot files are left to
+    sweep_orphaned_screenshots(), because a newer capture may use the same file.
 
     Returns the number of capture rows deleted.
     `chroma_store` is an optional ChromaStore instance for removing stale embeddings.
@@ -36,19 +37,16 @@ async def purge_old_captures(months: int = 12, chroma_store=None) -> int:
     day = min(now.day, calendar.monthrange(year, month)[1])
     cutoff = now.replace(year=year, month=month, day=day)
     cutoff_str = cutoff.strftime("%Y-%m-%dT%H:%M:%S.%f")
-    files_deleted = 0
 
     async with get_conn() as conn:
         cur = await conn.execute(
-            "SELECT id, file_path FROM captures WHERE captured_at < ?",
+            "SELECT id FROM captures WHERE captured_at < ?",
             (cutoff_str,),
         )
-        old_captures = list(await cur.fetchall())
+        ids = [row[0] for row in await cur.fetchall()]
 
-        if not old_captures:
+        if not ids:
             return 0
-
-        ids = [row[0] for row in old_captures]
 
         # Collect chroma IDs before deleting activities
         chroma_ids: list[str] = []
@@ -74,19 +72,6 @@ async def purge_old_captures(months: int = 12, chroma_store=None) -> int:
             )
         await conn.commit()
 
-    # Delete screenshot files only AFTER the DB deletions commit. A crash in
-    # between leaks a few orphaned files (harmless) rather than leaving DB rows
-    # that point at missing files (which would surface as broken images).
-    for _capture_id, file_path in old_captures:
-        if file_path:
-            try:
-                p = Path(file_path)
-                if p.exists():
-                    p.unlink()
-                    files_deleted += 1
-            except Exception:
-                logger.exception("Could not delete file %s", file_path)
-
     # Remove stale ChromaDB embeddings outside the SQLite transaction
     if chroma_store is not None and chroma_ids:
         try:
@@ -95,15 +80,18 @@ async def purge_old_captures(months: int = 12, chroma_store=None) -> int:
         except Exception:
             logger.exception("Failed to clean ChromaDB during purge")
 
-    logger.info(
-        "Purged %d old captures (%d files deleted, cutoff: %s)",
-        len(old_captures), files_deleted, cutoff_str,
-    )
-    return len(old_captures)
+    logger.info("Purged %d old captures (cutoff: %s)", len(ids), cutoff_str)
+    return len(ids)
 
 
-def _sweep_orphans_sync(base: Path, referenced: set[str], cutoff_mtime: float) -> int:
+def _twin(p: Path) -> Path:
+    """The same screenshot's other form: encrypted for a plain file, plain for an encrypted one."""
+    return p.with_suffix("") if p.suffix == ".enc" else p.with_name(p.name + ".enc")
+
+
+def _sweep_orphans_sync(base: Path, stored_paths: list[str], cutoff_mtime: float) -> int:
     """Walk the screenshots tree and unlink unreferenced files. Blocking; run off-loop."""
+    referenced = {screenshot_path(stored) for stored in stored_paths}
     deleted = 0
     if not base.exists():
         return 0
@@ -113,7 +101,11 @@ def _sweep_orphans_sync(base: Path, referenced: set[str], cutoff_mtime: float) -
                 continue
             if not p.name.endswith(_SCREENSHOT_SUFFIXES):
                 continue
-            if str(p) in referenced:
+            if p in referenced:
+                continue
+            # Encrypting or decrypting everything renames the files first and updates the
+            # rows last, so until then (or if it was cut short) a row names the other form.
+            if _twin(p) in referenced and not _twin(p).exists():
                 continue
             if p.stat().st_mtime >= cutoff_mtime:
                 continue
@@ -127,23 +119,21 @@ def _sweep_orphans_sync(base: Path, referenced: set[str], cutoff_mtime: float) -
 async def sweep_orphaned_screenshots(min_age_seconds: int = 3600) -> int:
     """Delete screenshot files not referenced by any captures row. Best-effort.
 
-    The capture pipeline used to write the screenshot before the dedup filter
-    decided whether to keep the frame, so every skipped tick left a uniquely
-    named file behind that row-driven purge could never reclaim. This sweep
-    cleans that historical debris and any file orphaned by a crash between
-    save and DB insert. Only files older than ``min_age_seconds`` are touched
-    so an in-flight save can never be swept.
+    The only place a screenshot is deleted: captures can share one, so a file goes
+    when its last row has. It also cleans up files orphaned by a crash between save
+    and DB insert. Only files older than ``min_age_seconds`` are touched so an
+    in-flight save can never be swept.
     """
     async with get_conn() as conn:
         cur = await conn.execute(
             "SELECT file_path FROM captures WHERE file_path IS NOT NULL"
         )
-        referenced = {row[0] for row in await cur.fetchall()}
+        stored_paths = [row[0] for row in await cur.fetchall()]
 
     base = get_brn_home() / "screenshots"
     cutoff = time.time() - min_age_seconds
     loop = asyncio.get_running_loop()
-    deleted = await loop.run_in_executor(None, _sweep_orphans_sync, base, referenced, cutoff)
+    deleted = await loop.run_in_executor(None, _sweep_orphans_sync, base, stored_paths, cutoff)
     if deleted:
         logger.info("Swept %d orphaned screenshot files", deleted)
     return deleted

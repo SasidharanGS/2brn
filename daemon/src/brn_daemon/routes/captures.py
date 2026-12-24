@@ -1,5 +1,4 @@
 import asyncio
-from pathlib import Path
 
 import aiosqlite
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -9,6 +8,7 @@ from pydantic import BaseModel
 from brn_daemon.context import AppContext, get_context
 from brn_daemon.db import get_conn
 from brn_daemon.encryption import ENCRYPTED_EXT, decrypt_bytes
+from brn_daemon.repository import capture_screenshot
 from brn_daemon.timeutil import local_day_bounds_utc
 
 router = APIRouter()
@@ -50,15 +50,9 @@ async def get_captures(date: str = Query(..., description="YYYY-MM-DD")):
 @router.get("/captures/{capture_id}/image")
 async def get_capture_image(capture_id: int, ctx: AppContext = Depends(get_context)) -> Response:
     """Stream the JPEG bytes for a capture. Decrypts on the fly when the file is encrypted."""
-    async with get_conn() as conn:
-        cur = await conn.execute(
-            "SELECT file_path FROM captures WHERE id = ?", (capture_id,)
-        )
-        row = await cur.fetchone()
-    if row is None or not row[0]:
+    path = await capture_screenshot(capture_id)
+    if path is None:
         raise HTTPException(404, "Capture not found")
-
-    path = Path(row[0])
     if not path.exists():
         raise HTTPException(404, "Image file missing from disk")
 

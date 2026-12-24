@@ -1,0 +1,36 @@
+/* Sepia: warm paper by day, the same page by lamplight at night. */
+:root[data-theme='sepia'] {
+  --k-bg: light-dark(#f4ecd8, #1f1a14);
+  --k-surface: light-dark(#efe5ce, #28221a);
+  --k-surface-2: light-dark(#e9ddc3, #332b20);
+  --k-input-bg: light-dark(#f9f3e4, #2c251c);
+  --k-fg: light-dark(#433422, #f1e6d3);
+  --k-muted: light-dark(#5f4b30, #c2b195);
+  --k-dim: light-dark(#6b563a, #b3a286);
+  --k-rule: light-dark(#dccfb2, #3a3226);
+  --k-rule-strong: light-dark(#c9b991, #4f4534);
+  --k-accent: light-dark(#8a4510, #d99a5c);
+  --k-accent-hover: light-dark(#6f370c, #e6b27d);
+  --k-on-accent: light-dark(#fffaf0, #1f1a14);
+  --k-ok: light-dark(#475f1d, #a3b86c);
+  --k-warn: light-dark(#7a4f00, #e0b050);
+  --k-danger: light-dark(#a02d1a, #e58c7a);
+
+  /* categories and states in inks, not bright colours */
+  --k-cat-work: #5f8cae;
+  --k-cat-research: #9c79ab;
+  --k-cat-play: #7f9f58;
+  --k-cat-learning: #d3a03c;
+  --k-cat-communication: #559f94;
+  --k-cat-creative: #c67a8c;
+  --k-cat-admin: #a39680;
+  --k-cat-other: #857863;
+  --k-cat-unclassified: #6b604f;
+  --k-state-focused: var(--k-cat-play);
+  --k-state-productive: var(--k-cat-play);
+  --k-state-in-meeting: var(--k-cat-research);
+  --k-state-chilling: var(--k-cat-work);
+  --k-state-distracted: #cf8344;
+  --k-state-procrastinating: #c4604c;
+  --k-state-idle: var(--k-cat-other);
+}

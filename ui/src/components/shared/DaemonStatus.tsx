@@ -8,7 +8,7 @@ export default function DaemonStatus() {
     return (
       <div className="flex items-center gap-1.5">
         <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'var(--red)' }} />
-        <span className="text-[11px] font-mono" style={{ color: 'var(--red)', opacity: 0.7 }}>offline</span>
+        <span className="text-[11px] font-mono" style={{ color: 'var(--red)' }}>offline</span>
       </div>
     )
   }
@@ -22,7 +22,7 @@ export default function DaemonStatus() {
     <>
       <div className="flex items-center gap-1.5">
         <span className="w-1.5 h-1.5 rounded-full" style={{ background: dotColor }} />
-        <span className="text-[11px] font-mono" style={{ color: textColor, opacity: 0.85 }}>
+        <span className="text-[11px] font-mono" style={{ color: textColor }}>
           {status.status} · {status.capture_count_today.toLocaleString()}
         </span>
       </div>

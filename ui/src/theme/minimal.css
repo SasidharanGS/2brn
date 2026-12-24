@@ -23,9 +23,7 @@
 
   --bg: #f5f5f0;     /* warm off-white, not pure white */
   --fg: #181818;     /* near-black, not pure black */
-  --muted: #8c8c85;  /* secondary text, labels, links at rest — darkened from
-                        #aaaaaa, which read washed-out on the warm off-white bg
-                        (~2.3:1); the dark-theme --muted below is unchanged */
+  --muted: #6c6c66;  /* secondary text, labels, links at rest: at least 4.5:1 on --bg */
   --rule: #dddddd;   /* every 1px border & divider; pill bg */
 
   --accent: #a23c2e;        /* muted brick red — live/important only */
@@ -77,7 +75,7 @@
 
   --bg: #181818;
   --fg: #f5f5f0;
-  --muted: #666666;
+  --muted: #85857f;
   --rule: #2e2e2e;
 
   /* lifted + slightly warmer so it reads on the dark ground */

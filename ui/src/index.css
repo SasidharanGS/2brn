@@ -20,8 +20,8 @@
 
   /* Text */
   --text:          #f0f0f5;
-  --text-muted:    rgba(240, 240, 245, 0.5);
-  --text-dim:      rgba(240, 240, 245, 0.28);
+  --text-muted:    rgba(240, 240, 245, 0.65);
+  --text-dim:      rgba(240, 240, 245, 0.54);
 
   /* Accent — indigo */
   --accent:        #818cf8;
@@ -70,8 +70,8 @@
 
   /* Text — deep warm charcoal (not pure black) */
   --text:          #1a1a24;
-  --text-muted:    rgba(26, 26, 36, 0.5);
-  --text-dim:      rgba(26, 26, 36, 0.32);
+  --text-muted:    rgba(26, 26, 36, 0.74);
+  --text-dim:      rgba(26, 26, 36, 0.64);
 
   --accent:        #4f46e5;
   --accent-hover:  #4338ca;
@@ -80,12 +80,12 @@
   --accent-glow-2: rgba(79, 70, 229, 0.06);
 
   /* Semantic — slightly richer for legibility on light backgrounds */
-  --green:      #059669;
-  --green-bg:   rgba(5, 150, 105, 0.10);
-  --amber:      #d97706;
-  --amber-bg:   rgba(217, 119, 6, 0.10);
-  --red:        #dc2626;
-  --red-bg:     rgba(220, 38, 38, 0.10);
+  --green:      #047054;
+  --green-bg:   rgba(4, 112, 84, 0.10);
+  --amber:      #9a4a06;
+  --amber-bg:   rgba(154, 74, 6, 0.10);
+  --red:        #b91c1c;
+  --red-bg:     rgba(185, 28, 28, 0.10);
 
   /* Chart tooltip */
   --tooltip-bg:    #1a1a24;

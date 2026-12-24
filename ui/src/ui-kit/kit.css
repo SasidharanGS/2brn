@@ -5,6 +5,8 @@
    [data-skin]. Classes are `k-` prefixed to avoid colliding with Tailwind
    (modern) or the minimal (`m-*`) class namespace.                             */
 
+input::placeholder, textarea::placeholder { color: var(--k-muted); }
+
 .k-askbox {
   display: flex;
   overflow: hidden;
@@ -25,7 +27,7 @@
   color: var(--k-fg);
   font-family: var(--k-font);
 }
-.k-askbox-input::placeholder { color: var(--k-muted); text-transform: var(--k-text-transform); }
+.k-askbox-input::placeholder { text-transform: var(--k-text-transform); }
 
 .k-askbox-btn {
   border: none;
@@ -191,19 +193,18 @@
 :root[data-skin='minimal'] .k-cal-dow { font-size: 0.58rem; font-weight: 300; letter-spacing: var(--tracking-wide); color: var(--k-muted); }
 .k-cal-day {
   display: flex; align-items: center; justify-content: center; height: 26px; padding: 0; border: none; border-radius: 6px;
-  background: none; color: var(--k-muted); font-family: var(--k-font); font-size: 12px; font-weight: 400; cursor: pointer;
+  background: none; color: var(--k-fg); font-family: var(--k-font); font-size: 12px; font-weight: 400; cursor: pointer;
   transition: background 0.1s ease;
 }
 .k-cal-day:disabled { cursor: default; }
 .k-cal-day:hover:not(:disabled):not([aria-pressed='true']) { background: var(--bg-surface-3); }
 .k-cal-day[data-today='true'] { background: var(--k-accent-soft); color: var(--k-accent); font-weight: 600; }
-.k-cal-day[data-empty='true'] { color: var(--k-dim); opacity: 0.55; }
+.k-cal-day[data-empty='true'] { color: var(--k-dim); }
 .k-cal-day[data-future='true'] { color: var(--k-dim); opacity: 0.3; }
 .k-cal-day[aria-pressed='true'] { background: var(--k-accent); color: var(--k-on-accent); font-weight: 600; opacity: 1; }
 :root[data-skin='minimal'] .k-cal-day { height: auto; aspect-ratio: 1 / 1; border-radius: 0; font-size: var(--text-2xs); font-weight: 300; }
 :root[data-skin='minimal'] .k-cal-day:hover:not(:disabled):not([aria-pressed='true']) { background: none; color: var(--k-fg); }
-:root[data-skin='minimal'] .k-cal-day[data-today='true'] { background: none; color: var(--k-fg); font-weight: 400; }
-:root[data-skin='minimal'] .k-cal-day[data-empty='true'] { color: var(--k-muted); opacity: 0.45; }
+:root[data-skin='minimal'] .k-cal-day[data-today='true'] { background: none; color: var(--k-accent); font-weight: 400; }
 :root[data-skin='minimal'] .k-cal-day[data-future='true'] { color: var(--k-rule); opacity: 1; }
 :root[data-skin='minimal'] .k-cal-day[aria-pressed='true'] { background: var(--k-fg); color: var(--k-bg); font-weight: 300; }
 .k-cal-card {
@@ -217,7 +218,7 @@
 .k-cal-hint { flex: 1; margin: 0; text-align: center; font-size: 10px; color: var(--k-dim); text-transform: var(--k-text-transform); }
 .k-cal-action {
   border: 1px solid rgba(129, 140, 248, 0.2); border-radius: 6px; padding: 4px 8px; cursor: pointer; white-space: nowrap;
-  background: var(--k-accent-soft); color: var(--k-accent); font-family: var(--k-font); font-size: 10px;
+  background: var(--k-accent-soft); color: var(--k-accent-hover); font-family: var(--k-font); font-size: 10px;
   text-transform: var(--k-text-transform);
 }
 .k-cal-action:hover { opacity: 0.8; }
@@ -665,6 +666,10 @@ button.k-source-shot:hover { border-color: var(--k-muted); }
 /* ── Category / state marks ───────────────────────────────────────────────────
    Colour comes from --c, set inline to a --k-cat-* / --k-state-* token, so the
    skin only decides hue (modern) or intensity (minimal). */
+.k-tag, .k-fchip {
+  /* --c as text: the same hue, dark enough on a light page and light enough on a dark one */
+  --k-c-text: light-dark(oklch(from var(--c) min(l, 0.45) c h), oklch(from var(--c) max(l, 0.72) c h));
+}
 .k-dot { width: 6px; height: 6px; flex: 0 0 auto; border-radius: 50%; background: var(--c); }
 :root[data-skin='minimal'] .k-dot { border-radius: 0; }
 
@@ -673,7 +678,7 @@ button.k-source-shot:hover { border-color: var(--k-muted); }
   display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; white-space: nowrap;
   padding: 2px 8px; border-radius: var(--k-radius-pill);
   font-size: var(--k-text-label); font-weight: var(--k-emphasis-weight);
-  background: color-mix(in srgb, var(--c) 12%, transparent); color: var(--c);
+  background: color-mix(in srgb, var(--c) 12%, transparent); color: var(--k-c-text);
 }
 :root[data-skin='minimal'] .k-tag { background: var(--k-pill-bg); color: var(--k-muted); font-size: var(--k-text-meta); font-weight: var(--k-body-weight); }
 
@@ -687,7 +692,7 @@ button.k-source-shot:hover { border-color: var(--k-muted); }
 }
 .k-fchip:disabled { opacity: 0.4; cursor: default; color: var(--k-dim); }
 .k-fchip[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--c) 12%, transparent); color: var(--c);
+  background: color-mix(in srgb, var(--c) 12%, transparent); color: var(--k-c-text);
   border-color: color-mix(in srgb, var(--c) 25%, transparent);
 }
 :root[data-skin='minimal'] .k-fchip { background: none; padding: 3px 10px; font-size: var(--k-text-meta); font-weight: var(--k-body-weight); }
@@ -712,7 +717,7 @@ button.k-source-shot:hover { border-color: var(--k-muted); }
   flex: 1; min-width: 0; padding: 0; background: none; border: none; outline: none;
   color: var(--k-fg); font-family: var(--k-font); font-size: 13px; font-weight: var(--k-body-weight);
 }
-.k-tl-search input::placeholder { color: var(--k-muted); text-transform: var(--k-text-transform); }
+.k-tl-search input::placeholder { text-transform: var(--k-text-transform); }
 :root[data-skin='minimal'] .k-tl-search { padding: var(--k-space-sm) var(--k-space-md); border-color: var(--k-rule); border-radius: 0; }
 :root[data-skin='minimal'] .k-tl-search:focus-within, :root[data-skin='minimal'] .k-tl-search[data-active='true'] { border-color: var(--k-muted); }
 :root[data-skin='minimal'] .k-tl-search input { font-size: var(--k-text-body); }

@@ -1,6 +1,6 @@
 """Tests for P2 fixes: API date validation (F-ROUTE-1/2), plugin secret
 redaction (F-SEC-5), generated_at on journal edit (F-ROUTE-9), accurate purge
-months (F-ROUTE-9), batched resync (F-ROUTE-7), JSON-RPC id normalisation
+months (F-ROUTE-9), JSON-RPC id normalisation
 (F-SEC-9), trigger time bounds (F-SEC-10), and args-schema validation
 (F-SEC-7)."""
 import json
@@ -46,27 +46,19 @@ async def test_put_journal_sets_generated_at(tmp_home):
     from brn_daemon.main import create_app
 
     fake_chat_fn = AsyncMock(return_value="{}")
-    fake_embed_client = MagicMock()
-    fake_embed_client.aclose = AsyncMock()
-    fake_chroma = MagicMock()
-    fake_chroma.query = AsyncMock(return_value={"documents": [[]], "metadatas": [[]], "distances": [[]]})
-    fake_chroma.query_notes = AsyncMock(return_value={"documents": [[]], "metadatas": [[]], "distances": [[]]})
 
     app = create_app()
     ctx = app.state.context
     ctx.chat_service = ChatService(
         chat_fn=fake_chat_fn, stream_fn=AsyncMock(),
-        embed_client=fake_embed_client, chroma_store=fake_chroma,
+        search_index=MagicMock(),
     )
-    ctx.embed_client = fake_embed_client
     ctx.inference_queue = MagicMock()
     ctx.inference_queue._chat_fn = fake_chat_fn
-    ctx.inference_queue._embedding_service = MagicMock()
     ctx.journal_generator = JournalGenerator(chat_fn=fake_chat_fn)
     ctx.blog_generator = BlogGenerator(chat_fn=fake_chat_fn)
     ctx.plugin_orchestrator = MagicMock()
     ctx.plugin_orchestrator.chat_fn = fake_chat_fn
-    ctx.chroma_store = fake_chroma
 
     await init_db()
     async with aiosqlite.connect(get_db_path()) as conn:
@@ -106,7 +98,7 @@ async def test_purge_uses_calendar_months_not_days(tmp_home):
         )
         await conn.commit()
 
-    purged = await purge_old_captures(months=1, chroma_store=None)
+    purged = await purge_old_captures(months=1)
     assert purged == 1, "capture just outside the 1-month window must be purged"
 
 

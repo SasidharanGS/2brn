@@ -12,7 +12,7 @@ import numpy as np
 import onnxruntime as ort
 from tokenizers import Tokenizer
 
-MODEL_ID = "arctic-embed-xs"  # part of the index's name: a new model gets a new index
+MODEL_ID = "arctic-embed-xs"  # stored with the index: a new model fills it again
 MODEL_DIR = Path(__file__).parent / "models" / "search"
 MAX_TOKENS = 512  # the model's limit; longer text is cut
 BATCH_SIZE = 32

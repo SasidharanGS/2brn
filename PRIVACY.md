@@ -19,7 +19,7 @@ Everything lives on your computer:
 | For each screenshot: the app name, window title and the text read from the screen (OCR) | `~/.2brn/2brn.db` (SQLite) |
 | What the AI made of it: activity summaries, categories, journals, blog posts | `~/.2brn/2brn.db` |
 | Your chats: your questions, the replies, and the entries each reply cites | `~/.2brn/2brn.db` |
-| A search index of your activities and notes | `~/.2brn/chroma/` |
+| A search index of your activities and notes | `~/.2brn/2brn.db` |
 | Settings, excluded apps, your instructions, plugins, paired phones | `~/.2brn/config.json`, `~/.2brn/2brn.db` |
 | A log of what 2brn did and what went wrong: no screen text, window titles or AI replies; 20 MB at most | `~/.2brn/daemon.log` and up to three older copies |
 | The app's own preferences (theme) | `~/Library/Application Support/2brn/` |
@@ -41,7 +41,8 @@ to it.
 When a new version of 2brn has to upgrade the database, it first copies it to
 `~/.2brn/2brn.db.bak`, so a bad upgrade can be undone. That copy can still hold
 captures and other entries deleted since. 2brn keeps only the latest copy and deletes
-it in the daily clean-up once it is a week old.
+it in the daily clean-up once it is a week old. The separate search index that older
+versions kept in `~/.2brn/chroma/` is deleted with it.
 
 ## What leaves your computer
 
@@ -63,7 +64,6 @@ readable text (videos, images) are described from the app name and window title 
 **Nothing else.** 2brn doesn't contact its authors or any other service:
 
 - no telemetry, usage analytics or crash reporting
-- the libraries 2brn uses are configured not to phone home: ChromaDB's telemetry is off
 - the app checks for updates only when you click **Check for updates** (Settings →
   About & support, or the Help menu), or at launch if you turn that on (off by default).
   That asks GitHub for the latest release, which shares your IP address with GitHub,

@@ -191,7 +191,6 @@ async def test_delete_all_removes_keychain_entries_and_schedules_wipe(tmp_home, 
 async def test_an_interrupted_wipe_is_finished_at_the_next_start(tmp_home):
     await init_db()
     await _seed(tmp_home)
-    (tmp_home / "chroma").mkdir()
     mark_wipe_pending()  # delete-all was confirmed, then the daemon stopped before wiping
 
     assert finish_pending_wipe() is True
@@ -200,7 +199,6 @@ async def test_an_interrupted_wipe_is_finished_at_the_next_start(tmp_home):
 
 async def test_a_wipe_that_fails_part_way_keeps_its_marker(tmp_home, monkeypatch):
     await init_db()
-    (tmp_home / "chroma").mkdir()
     mark_wipe_pending()
 
     def fail(path, *args, **kwargs):
@@ -272,7 +270,6 @@ async def test_wipe_then_restart_is_a_fresh_first_run(tmp_home):
     await _seed(tmp_home)
     (tmp_home / "config.json").write_text("{}")
     (tmp_home / "api_token").write_text("old")
-    (tmp_home / "chroma").mkdir()
     (tmp_home / "2brn.db.bak").write_text("backup from an upgrade")
 
     wipe_brn_home()

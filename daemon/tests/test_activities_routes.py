@@ -22,29 +22,20 @@ async def activities_client(tmp_home):
 
     fake_chat_fn = AsyncMock(return_value='{"summary":"x","tags":[],"task_category":"work","task_category_confidence":0.9,"productivity_state":"productive","productivity_confidence":0.9}')
     fake_stream_fn = AsyncMock()
-    fake_embed_client = MagicMock()
-    fake_embed_client.aclose = AsyncMock()
-    fake_chroma = MagicMock()
-    fake_chroma.query = AsyncMock(return_value={"documents": [[]], "metadatas": [[]], "distances": [[]]})
-    fake_chroma.query_notes = AsyncMock(return_value={"documents": [[]], "metadatas": [[]], "distances": [[]]})
 
     app = create_app()
     ctx = app.state.context
     ctx.chat_service = ChatService(
         chat_fn=fake_chat_fn,
         stream_fn=fake_stream_fn,
-        embed_client=fake_embed_client,
-        chroma_store=fake_chroma,
+        search_index=MagicMock(),
     )
-    ctx.embed_client = fake_embed_client
     ctx.inference_queue = MagicMock()
     ctx.inference_queue._chat_fn = fake_chat_fn
-    ctx.inference_queue._embedding_service = MagicMock()
     ctx.journal_generator = JournalGenerator(chat_fn=fake_chat_fn)
     ctx.blog_generator = BlogGenerator(chat_fn=fake_chat_fn)
     ctx.plugin_orchestrator = MagicMock()
     ctx.plugin_orchestrator.chat_fn = fake_chat_fn
-    ctx.chroma_store = fake_chroma
 
     # Init DB and seed a capture + activity
     await init_db()

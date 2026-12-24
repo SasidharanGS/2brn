@@ -254,7 +254,7 @@ export interface DebugStatus {
     reachable: boolean
     model: string
   }
-  chroma: {
+  search_index: {
     activity_memories: number
     note_memories: number
   }

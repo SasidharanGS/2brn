@@ -10,4 +10,4 @@ Snowflake, licensed under Apache 2.0 (see `LICENSE`). Unmodified files from revi
 | `tokenizer.json` | `tokenizer.json` | `91f1def9b9391fdabe028cd3f3fcc4efd34e5d1f08c3bf2de513ebb5911a1854` |
 
 To use a different model, replace the files and change `MODEL_ID` in `search_model.py` (the
-index is rebuilt by itself), and measure `DISTANCE_CUTOFF` in `chat.py` again.
+index is rebuilt by itself), and measure `DISTANCE_CUTOFF` in `search_index.py` again.

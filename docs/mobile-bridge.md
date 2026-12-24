@@ -96,10 +96,11 @@ whether the daemon is actually bound to them yet.
 
 ### `POST /ingest/note`
 The "Save to 2brn" share target. Persists the shared item to the additive
-`shared_notes` table **and** embeds it into the `note_memories` ChromaDB
-collection (so it surfaces in chat RAG alongside Joplin notes). Persisting is the
-guaranteed step; embedding is best-effort, with the built-in search
-model, so it needs no AI provider (a failure leaves the row at `embedded=0`).
+`shared_notes` table **and** adds it to the search index in `note_vectors` (so it
+surfaces in chat RAG alongside Joplin notes). Persisting is the guaranteed step;
+embedding is best-effort, with the built-in search model, so it needs no AI
+provider. After a failure `embedded` is false, and the next daemon start (or
+Settings → Re-sync search index) tries again.
 
 ```jsonc
 // request
@@ -120,7 +121,7 @@ concurrent identical posts. Posts without `client_id` insert every time, as befo
 Lists recent shared notes (newest first) for the phone's "Saved" screen.
 
 ### `DELETE /ingest/notes/{id}`
-Removes a shared note from SQLite and (best-effort) from ChromaDB.
+Removes a shared note, from search too.
 
 ## Pairing flow (how the phone connects)
 
@@ -149,7 +150,6 @@ CREATE TABLE shared_notes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT, text TEXT NOT NULL, source_url TEXT, tags TEXT,
     source TEXT NOT NULL DEFAULT 'mobile-share',
-    chroma_id TEXT, embedded INTEGER NOT NULL DEFAULT 0,
     created_at DATETIME NOT NULL,
     client_id TEXT  -- idempotency key from the client (added later; NULL for older rows)
 );

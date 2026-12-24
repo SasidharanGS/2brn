@@ -12,7 +12,7 @@ export function useDebugLogs(enabled: boolean) {
   return data
 }
 
-/** Daemon/gateway/chroma health snapshot for the debug panel. */
+/** Daemon/gateway/search health snapshot for the debug panel. */
 export function useDebugStatus(enabled: boolean) {
   const { data } = useQuery({
     queryKey: ['debug-status'],

@@ -5,10 +5,10 @@ them on a path 2brn uses, this fails here instead of in the packaged app."""
 import subprocess
 import sys
 
-EXCLUDED = ("scipy", "sympy", "mpmath", "kubernetes")
+EXCLUDED = ("scipy", "sympy", "mpmath")
 
 CODE = """
-import asyncio, importlib.abc, sys, tempfile
+import asyncio, importlib.abc, sys
 EXCLUDED = tuple(sys.argv[1:])
 class Block(importlib.abc.MetaPathFinder):
     def find_spec(self, name, path, target=None):
@@ -17,16 +17,13 @@ class Block(importlib.abc.MetaPathFinder):
 sys.meta_path.insert(0, Block())
 
 from PIL import Image
-import brn_daemon.main  # builds the app (imports every route, openai, chromadb)
-from brn_daemon import dedup, embeddings, ocr, search_model
+import brn_daemon.main  # builds the app (imports every route, openai)
+from brn_daemon import dedup, ocr, search_model
 
 img = Image.new("RGB", (64, 64), "white")
 assert dedup.is_duplicate(dedup.compute_phash(img), dedup.compute_phash(img))
 ocr._engine()  # loads the onnxruntime OCR models
-store = embeddings.ChromaStore(tempfile.mkdtemp())
-vector = asyncio.run(search_model.SearchModel().embed("hi"))  # the bundled search model
-asyncio.run(store.add("a", "hi", {"k": 1}, vector))
-assert asyncio.run(store.query(vector, 1))["documents"] == [["hi"]]
+asyncio.run(search_model.SearchModel().embed("hi"))  # the bundled search model
 loaded = [m for m in sys.modules if m.split(".")[0] in EXCLUDED]
 assert not loaded, loaded
 """

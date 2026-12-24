@@ -6,7 +6,6 @@ dependencies = [
     "fastapi>=0.141.1",
     "uvicorn[standard]>=0.30",
     "aiosqlite>=0.20",
-    "chromadb>=1.5.9",
     "mss>=10.2.0",
     "imagehash>=4.3",
     "Pillow>=10.0",
@@ -86,6 +85,5 @@ exclude_lines = [
 # packaged app (#348, ~150 MB):
 # - scipy: imagehash imports it only for phash(); dedup uses whash() (pywt).
 # - sympy: onnxruntime uses it only in its tools/transformers scripts, never for inference.
-# - kubernetes: full chromadb's cluster client; PersistentClient never imports it.
 # tests/test_bundle_deps.py imports what the daemon uses with these blocked.
-exclude-dependencies = ["scipy", "sympy", "kubernetes"]
+exclude-dependencies = ["scipy", "sympy"]

@@ -151,19 +151,6 @@ async def plugin_env_keys() -> list[tuple[str, str]]:
     return [(name, key) for name, env_keys in rows for key in json.loads(env_keys or "[]")]
 
 
-async def capture_ids_for_activities(activity_ids: list[int]) -> dict[int, int]:
-    """``{activity_id: capture_id}`` for the activities that still have a capture."""
-    if not activity_ids:
-        return {}
-    async with get_conn() as conn:
-        cur = await conn.execute(
-            f"SELECT id, capture_id FROM activities WHERE capture_id IS NOT NULL "
-            f"AND id IN ({','.join('?' * len(activity_ids))})",
-            activity_ids,
-        )
-        return {row[0]: row[1] for row in await cur.fetchall()}
-
-
 # ── Chat history (#373) ──────────────────────────────────────────────────────
 
 CHAT_TITLE_CHARS = 80

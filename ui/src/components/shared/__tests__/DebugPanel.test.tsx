@@ -16,7 +16,7 @@ vi.mock('../../../hooks/useDebugData', () => ({
   useDebugStatus: () => ({
     daemon: { status: 'capturing', capture_count_today: 42, last_captured_at: '2026-12-06T10:00:03', paused: false },
     gateway: { url: 'http://gw', reachable: true, model: 'm' },
-    chroma: { activity_memories: 7, note_memories: 1 },
+    search_index: { activity_memories: 7, note_memories: 1 },
     last_error: null,
   }),
 }))

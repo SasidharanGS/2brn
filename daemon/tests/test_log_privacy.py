@@ -141,7 +141,6 @@ async def test_what_a_plugin_prints(log):
 async def test_a_joplin_note(log):
     from brn_daemon.joplin_watcher import JoplinWatcher
 
-    watcher = JoplinWatcher(embed_client=MagicMock(embed_batch=AsyncMock(return_value=[[0.1]])),
-                            collection=MagicMock())
+    watcher = JoplinWatcher(search_index=MagicMock(add_joplin_note=AsyncMock()))
     await watcher._embed_note({"id": "n1", "title": SECRET, "body": "text"})
     assert "Joplin note n1" in log.text

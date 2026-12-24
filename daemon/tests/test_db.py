@@ -5,6 +5,7 @@ from datetime import UTC
 import aiosqlite
 import pytest
 
+from brn_daemon import db as db_module
 from brn_daemon.db import ensure_brn_home, get_db_path, init_db
 
 posix_only = pytest.mark.skipif(sys.platform == "win32", reason="Windows has no Unix permission bits")
@@ -47,6 +48,7 @@ async def test_init_db_creates_all_tables(tmp_home):
         "activities", "app_exclusions", "captures", "journals", "blog_posts",
         "user_instructions", "plugins", "plugin_rules", "plugin_rule_executions",
         "shared_notes", "devices", "chat_conversations", "chat_messages",
+        "vectors", "note_vectors", "search_model",
     }
 
 async def test_init_db_idempotent(tmp_home):
@@ -326,21 +328,20 @@ async def test_init_db_idempotent_with_shared_notes(tmp_home):
     await init_db()
 
 
-async def test_init_db_drops_legacy_ended_at_column(tmp_home):
+async def test_init_db_drops_legacy_ended_at_column(tmp_home, monkeypatch):
     """A DB created by an older schema (with activities.ended_at) is migrated."""
     import aiosqlite
 
     from brn_daemon.db import get_db_path
 
-    # Build the schema fresh, then re-add the legacy column, undo the later
-    # migrations and clear the version stamp to simulate an old (pre-versioning) DB.
-    await init_db()
+    # Build the first versioned schema, then re-add the legacy column and clear the
+    # version stamp to simulate an old (pre-versioning) DB.
+    with monkeypatch.context() as patch:
+        patch.setattr(db_module, "MIGRATIONS", db_module.MIGRATIONS[:1])
+        patch.setattr(db_module, "SCHEMA_VERSION", 1)
+        await init_db()
     async with aiosqlite.connect(get_db_path()) as conn:
         await conn.execute("ALTER TABLE activities ADD COLUMN ended_at DATETIME")
-        await conn.execute("ALTER TABLE captures DROP COLUMN classify_failed")  # undo v6
-        await conn.execute("DROP TABLE chat_messages")
-        await conn.execute("DROP TABLE chat_conversations")
-        await conn.execute("ALTER TABLE captures DROP COLUMN monitor_name")
         await conn.execute("PRAGMA user_version = 0")
         await conn.commit()
 

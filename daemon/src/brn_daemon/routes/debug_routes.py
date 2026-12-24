@@ -1,5 +1,6 @@
 import asyncio
 import platform
+import sqlite3
 from importlib.metadata import PackageNotFoundError, version
 
 import httpx
@@ -19,7 +20,7 @@ class LogsResponse(BaseModel):
 class DebugStatusResponse(BaseModel):
     daemon: dict
     gateway: dict
-    chroma: dict
+    search_index: dict
     last_error: dict | None
     failed_capture_ids: list[int]
 
@@ -47,18 +48,13 @@ def _daemon_section(ctx: AppContext) -> dict:
 
 
 async def _memory_counts(ctx: AppContext) -> dict:
-    """Number of activity and note memories in ChromaDB (0 if unavailable)."""
-    chroma = ctx.chroma_store
-    activity_count = 0
-    note_count = 0
-    if chroma is not None:
+    """Number of activity and note memories in the search index (0 if unavailable)."""
+    if ctx.search_index is not None:
         try:
-            loop = asyncio.get_event_loop()
-            activity_count = await loop.run_in_executor(None, chroma.collection.count)
-            note_count = await loop.run_in_executor(None, chroma.note_collection.count)
-        except Exception:
-            pass
-    return {"activity_memories": activity_count, "note_memories": note_count}
+            return await ctx.search_index.counts()
+        except sqlite3.Error:
+            pass  # a damaged database is when "Copy diagnostics" is needed most
+    return {"activity_memories": 0, "note_memories": 0}
 
 
 @router.get("/debug/status", response_model=DebugStatusResponse)
@@ -88,8 +84,6 @@ async def get_debug_status(ctx: AppContext = Depends(get_context)):
         "model": cfg.chat_provider.model,
     }
 
-    chroma_section = await _memory_counts(ctx)
-
     # Last error from log buffer
     from brn_daemon.log_buffer import log_buffer
     errors = log_buffer.get(level="ERROR", limit=500)
@@ -98,7 +92,7 @@ async def get_debug_status(ctx: AppContext = Depends(get_context)):
     return DebugStatusResponse(
         daemon=daemon_section,
         gateway=gateway_section,
-        chroma=chroma_section,
+        search_index=await _memory_counts(ctx),
         last_error=last_error,
         failed_capture_ids=_iq.failed_capture_ids if _iq is not None else [],
     )

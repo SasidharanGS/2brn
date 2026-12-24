@@ -3,19 +3,11 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from datetime import datetime
 
-from brn_daemon.capture_policy import OWN_APP_NAME
 from brn_daemon.chat_citations import strip_citations
 from brn_daemon.chat_context import Entry, describe_period
 from brn_daemon.chat_dates import Period
-from brn_daemon.repository import capture_ids_for_activities
-from brn_daemon.timeutil import utc_to_local
 
 logger = logging.getLogger(__name__)
-
-# Cosine distance beyond which a search result is unrelated. Belongs to the search model:
-# measured on real activity, 95% of answers were within 0.35 and the furthest was at 0.51.
-DISTANCE_CUTOFF = 0.5
-MAX_SEARCH_RESULTS = 10
 
 CHAT_SYSTEM_PROMPT = """You are a personal second brain assistant.
 You help the user recall what they did on their computer and what they've noted in their knowledge vault.
@@ -123,22 +115,6 @@ def normalize_history(history: list[dict[str, str]] | None) -> list[dict[str, st
     return pairs[-MAX_HISTORY_MESSAGES:]
 
 
-def activity_filter(days: list[str] | None, categories: list[str] | None) -> dict:
-    """ChromaDB ``where`` filter for the activity search. 2brn's own window is always
-    left out, or chat answers by quoting its own screens (#381).
-
-    ChromaDB takes exactly one operator at the top level, so several conditions must be
-    combined with ``$and``: as plain keys the query is rejected, and chat would answer
-    that nothing was recorded. It can't compare text by range, so days are listed.
-    """
-    conditions: list[dict] = [{"app_name": {"$ne": OWN_APP_NAME}}]
-    if days:
-        conditions.append({"date": {"$in": days}})
-    if categories:
-        conditions.append({"task_category": {"$in": categories}})
-    return conditions[0] if len(conditions) == 1 else {"$and": conditions}
-
-
 @dataclass(frozen=True)
 class PreparedChat:
     """A question ready to stream: what the model is sent, and the numbered evidence in it."""
@@ -148,11 +124,10 @@ class PreparedChat:
 
 
 class ChatService:
-    def __init__(self, chat_fn, stream_fn, embed_client, chroma_store):
+    def __init__(self, chat_fn, stream_fn, search_index):
         self._chat_fn = chat_fn
         self._stream_fn = stream_fn
-        self._embed_client = embed_client
-        self._store = chroma_store
+        self._search_index = search_index
 
     async def prepare(
         self,
@@ -181,9 +156,9 @@ class ChatService:
         retrieval_text = f"{last_question}\n{question}" if last_question else question
 
         try:
-            embedding = await self._embed_client.embed_query(retrieval_text)
+            similar = await self._search_index.search(retrieval_text, period, categories)
         except Exception as exc:
-            logger.exception("Failed to embed query")
+            logger.exception("Search failed")
             raise RuntimeError("Sorry, I couldn't process your question right now.") from exc
 
         totals, entries = "", []
@@ -193,11 +168,7 @@ class ChatService:
             except Exception:
                 logger.exception("Could not summarise the period for chat")
         shown = {e.capture_id for e in entries if e.capture_id is not None}
-        entries += [
-            e for e in await self._similar_activities(embedding, period, categories)
-            if e.capture_id not in shown
-        ]
-        entries += await self._similar_notes(embedding)
+        entries += [e for e in similar if e.capture_id not in shown]
 
         messages = [
             {"role": "system", "content": build_chat_system_prompt(
@@ -213,69 +184,3 @@ class ChatService:
     def stream(self, prepared: PreparedChat) -> AsyncIterator[str]:
         """The model's answer to a prepared question, in chunks."""
         return self._stream_fn(prepared.messages)
-
-    async def _similar_activities(
-        self, embedding: list[float], period: Period | None, categories: list[str] | None
-    ) -> list[Entry]:
-        # The index filters by whole days, so part of a day is cut out of a larger result.
-        whole_days = period is None or period.start.time() == period.end.time()
-        try:
-            found = await self._store.query(
-                embedding=embedding,
-                n_results=MAX_SEARCH_RESULTS if whole_days else MAX_SEARCH_RESULTS * 5,
-                where=activity_filter(period.days() if period else None, categories),
-            )
-        except Exception:
-            logger.exception("ChromaDB activity query failed")
-            return []
-        hits = []
-        for doc_id, text, meta in _close_hits(found):
-            start = utc_to_local(meta["timestamp"]) if meta.get("timestamp") else None
-            if period and start and not period.start <= start < period.end:
-                continue
-            hits.append((doc_id, text, meta, start))
-        hits = hits[:MAX_SEARCH_RESULTS]
-        capture_ids = await capture_ids_for_activities(
-            [int(doc_id.removeprefix("activity-")) for doc_id, *_ in hits if doc_id]
-        )
-        return [
-            Entry(
-                kind="activity",
-                title=meta.get("app_name") or "unknown app",
-                text=text,
-                start=start,
-                detail=", ".join(v for v in (meta.get("task_category"), meta.get("productivity_state")) if v),
-                capture_id=capture_ids.get(int(doc_id.removeprefix("activity-"))) if doc_id else None,
-            )
-            for doc_id, text, meta, start in hits
-        ]
-
-    async def _similar_notes(self, embedding: list[float]) -> list[Entry]:
-        try:
-            found = await self._store.query_notes(embedding=embedding, n_results=5)
-        except Exception:
-            logger.exception("ChromaDB note query failed")
-            return []
-        return [
-            Entry(
-                kind="note",
-                title=meta.get("title") or "untitled note",
-                text=text,
-                start=utc_to_local(meta["timestamp"]) if meta.get("timestamp") else None,
-                detail=meta.get("notebook") or "",
-            )
-            for _, text, meta in _close_hits(found)
-        ]
-
-
-def _close_hits(found: dict) -> list[tuple[str, str, dict]]:
-    """``(id, text, metadata)`` of each search result similar enough to be useful."""
-    docs = (found.get("documents") or [[]])[0]
-    ids = (found.get("ids") or [[""] * len(docs)])[0]
-    metas = (found.get("metadatas") or [[]])[0]
-    distances = (found.get("distances") or [[]])[0]
-    return [
-        (doc_id, doc, meta)
-        for doc_id, doc, meta, dist in zip(ids, docs, metas, distances)
-        if dist <= DISTANCE_CUTOFF
-    ]

@@ -50,7 +50,7 @@
       <figure class="diagram">
         <svg viewBox="0 0 900 360" role="img" aria-labelledby="pl-t pl-d">
           <title id="pl-t">Capture pipeline</title>
-          <desc id="pl-d">Tick, grab every monitor, drop excluded apps, hash and decide keep or skip, save JPEG, OCR, record a capture row, route to clone, AI classification, metadata-only classification or unclassified, then the activity is embedded into the vector store and a plugin event fires.</desc>
+          <desc id="pl-d">Tick, grab every monitor, drop excluded apps, hash and decide keep or skip, save JPEG, OCR, record a capture row, route to clone, AI classification, metadata-only classification or unclassified, then the activity is added to the search index and a plugin event fires.</desc>
           <defs><marker id="pl-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
           <text class="tz" x="20" y="24">every tick (1–16 s)</text>
           <rect class="n" x="20" y="36" width="120" height="62" rx="9"/><text class="t" x="80" y="62" text-anchor="middle">⏱️ Tick</text><text class="ts" x="80" y="80" text-anchor="middle">skip if paused</text>
@@ -75,7 +75,7 @@
           <rect class="n-soft" x="660" y="250" width="225" height="34" rx="7"/><text class="ts" x="772" y="272" text-anchor="middle">⬜ left unclassified</text>
           <path class="edge" d="M615 175 L658 147" marker-end="url(#pl-a)"/><path class="edge" d="M615 184 L658 187" marker-end="url(#pl-a)"/><path class="edge" d="M615 192 L658 227" marker-end="url(#pl-a)"/><path class="edge" d="M615 200 L658 265" marker-end="url(#pl-a)"/>
 
-          <rect class="n-info" x="320" y="270" width="290" height="70" rx="10"/><text class="t" x="465" y="296" text-anchor="middle">🧠 Activity → vector store</text><text class="ts" x="465" y="316" text-anchor="middle">summary embedded into Chroma for chat</text><text class="ts" x="465" y="332" text-anchor="middle">+ capture_inferred event for plugins</text>
+          <rect class="n-info" x="320" y="270" width="290" height="70" rx="10"/><text class="t" x="465" y="296" text-anchor="middle">🧠 Activity → search index</text><text class="ts" x="465" y="316" text-anchor="middle">summary embedded for chat</text><text class="ts" x="465" y="332" text-anchor="middle">+ capture_inferred event for plugins</text>
           <path class="edge" d="M545 212 L545 268" marker-end="url(#pl-a)"/>
           <text class="ts" x="535" y="245" text-anchor="end">result of clone or AI</text>
         </svg>
@@ -195,7 +195,7 @@
     <section id="embed">
       <span class="layer l3">Engineering</span>
       <h2>Making it searchable</h2>
-      <p class="prose">After classification, the activity's <strong>summary</strong> (not the raw OCR text) is embedded and stored in the ChromaDB collection <code>activity_memories</code> (cosine distance), with id <code>activity-&lt;id&gt;</code> and metadata (timestamp, app, tags, local date, category, state). This is what <a href="ai.html#chat">chat</a> searches.</p>
+      <p class="prose">After classification, the activity's <strong>summary</strong> (not the raw OCR text) is embedded, and the vector is stored in the <code>vectors</code> table of <code>2brn.db</code>. An unchanged screen shares the vector of the activity it was copied from (<code>activities.vector_id</code>). This is what <a href="ai.html#chat">chat</a> searches.</p>
       <div class="callout"><strong>Which search model?</strong><p>One built into 2brn (<code>search_model.py</code>), run on this computer. It doesn't depend on the AI model you choose.</p></div>
     </section>
 
@@ -231,7 +231,7 @@
       <span class="layer l3">Engineering</span>
       <h2>Self-healing</h2>
       <div class="grid two">
-        <div class="card"><h3>Re-embed</h3><p><code>heal_unembedded()</code> runs at startup and re-embeds activities whose <code>chroma_id</code> is missing, in batches of 200.</p></div>
+        <div class="card"><h3>Re-embed</h3><p><code>SearchIndex.fill()</code> runs at startup and embeds every activity and shared note that has no vector yet, newest activities first, in batches of 256.</p></div>
         <div class="card"><h3>Catch up</h3><p><code>catch_up()</code> runs all the time. When the queue is empty it adds up to 20 captures that have text but no activity, newest first. While the provider is failing it tries one every 10 minutes. A capture the provider rejects is not sent again until the provider changes.</p></div>
       </div>
     </section>

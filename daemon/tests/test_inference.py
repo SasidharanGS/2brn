@@ -38,10 +38,10 @@ async def test_clone_activity_copies_classification_to_new_capture(tmp_home, db)
     target_id = await _insert_capture(db, captured_at="2026-06-12T10:01:00")
     await db.execute(
         """INSERT INTO activities
-           (capture_id, started_at, summary, tags, chroma_id, task_category,
+           (capture_id, started_at, summary, tags, vector_id, task_category,
             task_category_confidence, productivity_state, productivity_confidence,
             category_overridden_by_user, app_name_override)
-           VALUES (?, '2026-06-12T10:00:00', 'Writing Python', '["coding"]', 'chroma-1',
+           VALUES (?, '2026-06-12T10:00:00', 'Writing Python', '["coding"]', 7,
                    'work', 0.9, 'focused', 0.8, 1, 'VS Code')""",
         (source_id,),
     )
@@ -53,14 +53,14 @@ async def test_clone_activity_copies_classification_to_new_capture(tmp_home, db)
 
     assert cloned is True
     cur = await db.execute(
-        """SELECT started_at, summary, tags, chroma_id, task_category,
+        """SELECT started_at, summary, tags, vector_id, task_category,
                   productivity_state, category_overridden_by_user, app_name_override
            FROM activities WHERE capture_id = ?""",
         (target_id,),
     )
     row = await cur.fetchone()
     assert row == (
-        "2026-06-12T10:01:00", "Writing Python", '["coding"]', "chroma-1",
+        "2026-06-12T10:01:00", "Writing Python", '["coding"]', 7,
         "work", "focused", 1, "VS Code",
     )
 
@@ -321,29 +321,25 @@ async def test_a_changed_rule_applies_to_the_next_capture(tmp_home, db):
     assert ["do X" in asked[0], "do Y" in asked[1], "do X" in asked[1]] == [True, True, False]
 
 
-async def test_process_one_embed_failure_activity_survives(tmp_home, db):
-    """If embedding fails, the activity row must still exist in SQLite."""
+async def test_a_classified_capture_is_searchable(tmp_home, db, search_model):
+    """At once, or from the next start when its text couldn't be embedded."""
     from brn_daemon.db import get_db_path
+    from brn_daemon.search_index import SearchIndex
 
-    chat_fn = AsyncMock(return_value='{"summary":"test","tags":[],"task_category":"work","task_category_confidence":0.9,"productivity_state":"productive","productivity_confidence":0.8}')
+    index = SearchIndex(search_model)
+    chat_fn = AsyncMock(side_effect=lambda _: '{"summary":"' + f"text {chat_fn.await_count}" + '"}')
+    q = InferenceQueue(chat_fn=chat_fn, db_path_fn=get_db_path, search_index=index)
+    await q._process_one(await _insert_capture(db), "Code", "w", READABLE)
+    assert [e.text for e in await index.search("q")] == ["text 1"]
 
-    mock_embed = MagicMock()
-    mock_embed.embed_activity = AsyncMock(side_effect=RuntimeError("embed failed"))
+    search_model.fail_after = 0
+    await q._process_one(await _insert_capture(db), "Code", "w", READABLE)
+    assert (await (await db.execute("SELECT COUNT(*) FROM activities")).fetchone())[0] == 2
+    assert [e.text for e in await index.search("q")] == ["text 1"]
 
-    q = InferenceQueue(chat_fn=chat_fn, db_path_fn=get_db_path, embedding_service=mock_embed)
-
-    await db.execute("INSERT INTO captures (captured_at, app_name) VALUES ('2024-01-01T10:00:00', 'TestApp')")
-    await db.commit()
-    cur = await db.execute("SELECT last_insert_rowid()")
-    row = await cur.fetchone()
-    capture_id = row[0]
-
-    await q._process_one(capture_id, "TestApp", "Test Window", "some ocr text")
-
-    cur = await db.execute("SELECT id, chroma_id FROM activities WHERE capture_id = ?", (capture_id,))
-    activity = await cur.fetchone()
-    assert activity is not None, "activity should exist even after embed failure"
-    assert activity[1] is None, "chroma_id should be NULL after embed failure"
+    search_model.fail_after = None
+    await index.fill()
+    assert sorted(e.text for e in await index.search("q")) == ["text 1", "text 2"]
 
 
 async def test_process_one_unreadable_reply_stores_no_activity(tmp_home, db):
@@ -387,31 +383,6 @@ async def test_unreadable_reply_is_not_cloned_onto_heartbeat_captures(tmp_home, 
     assert cloned is False
     cur = await db.execute("SELECT COUNT(*) FROM activities")
     assert (await cur.fetchone())[0] == 0
-
-
-async def test_heal_unembedded_re_embeds_null_chroma_id(tmp_home, db):
-    """heal_unembedded must call embed_activity for activities with chroma_id IS NULL."""
-    from brn_daemon.db import get_db_path
-
-    await db.execute("INSERT INTO captures (captured_at, app_name) VALUES ('2024-01-01T10:00:00', 'App')")
-    await db.commit()
-    cur = await db.execute("SELECT last_insert_rowid()")
-    capture_id = (await cur.fetchone())[0]
-
-    await db.execute(
-        "INSERT INTO activities (capture_id, started_at, summary, task_category, productivity_state) VALUES (?, '2024-01-01T10:00:00', 'did stuff', 'work', 'productive')",
-        (capture_id,),
-    )
-    await db.commit()
-
-    mock_embed = MagicMock()
-    mock_embed.embed_activity = AsyncMock()
-
-    q = InferenceQueue(chat_fn=AsyncMock(), db_path_fn=get_db_path, embedding_service=mock_embed)
-    count = await q.heal_unembedded()
-
-    assert count == 1
-    mock_embed.embed_activity.assert_called_once()
 
 
 async def test_process_one_uses_capture_time_for_started_at(tmp_home, db):
@@ -531,27 +502,6 @@ async def test_backfill_default_response_has_no_sparse_keys(tmp_home, db):
     queue = _queue(tmp_home)
     result = await queue.backfill_unclassified()
     assert result == {"queued": 0, "remaining": 0}
-
-
-async def test_heal_pass_stops_when_the_embedding_provider_is_down(tmp_home, db):
-    """embed_activity swallows its own errors and reports False. A backlog bigger than
-    one batch with the provider down must stop after one batch, not reselect the same
-    rows for as long as the daemon runs (review D12)."""
-    from brn_daemon.db import get_db_path
-
-    await db.executemany(
-        "INSERT INTO activities (started_at, summary, task_category, productivity_state) "
-        "VALUES ('2024-01-01T10:00:00', 'did stuff', 'work', 'productive')",
-        [()] * 250,
-    )
-    await db.commit()
-
-    mock_embed = MagicMock()
-    mock_embed.embed_activity = AsyncMock(return_value=False)
-    q = InferenceQueue(chat_fn=AsyncMock(), db_path_fn=get_db_path, embedding_service=mock_embed)
-
-    assert await q.heal_unembedded() == 0
-    assert mock_embed.embed_activity.await_count == 200  # one batch, then stop
 
 
 def test_parse_accepts_small_model_habits():

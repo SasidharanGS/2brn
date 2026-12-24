@@ -198,8 +198,8 @@ export default function Settings() {
           </SettingRow>
           {s.backfillResult && <p className="k-field-hint" style={{ marginTop: 0 }}>{s.backfillResult}</p>}
           <div style={{ borderTop: '1px solid var(--k-rule)', paddingTop: 'var(--k-space-md)' }}>
-            <SettingRow label="Re-sync search index" hint="Adds activities missing from the search index that chat uses. Runs in the background, on your computer.">
-              <Button variant="primary" onClick={() => { if (window.confirm('Add activities missing from the search index? This runs on your computer.')) s.runResync.mutate() }} disabled={s.runResync.isPending}>
+            <SettingRow label="Re-sync search index" hint="Adds activities and phone notes missing from the search index that chat uses. Runs in the background, on your computer.">
+              <Button variant="primary" onClick={() => { if (window.confirm('Add what is missing from the search index? This runs on your computer.')) s.runResync.mutate() }} disabled={s.runResync.isPending}>
                 {s.runResync.isPending ? 'Running…' : 'Run'}
               </Button>
             </SettingRow>

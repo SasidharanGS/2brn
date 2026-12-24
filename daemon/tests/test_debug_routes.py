@@ -69,9 +69,9 @@ async def test_get_debug_status_shape():
     data = resp.json()
     assert "daemon" in data
     assert "gateway" in data
-    assert "chroma" in data
+    assert "search_index" in data
     assert "last_error" in data
     assert "status" in data["daemon"]
     assert "reachable" in data["gateway"]
-    assert "activity_memories" in data["chroma"]
-    assert "note_memories" in data["chroma"]
+    assert "activity_memories" in data["search_index"]
+    assert "note_memories" in data["search_index"]

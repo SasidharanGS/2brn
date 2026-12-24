@@ -342,12 +342,12 @@ async def remove_exclusion(app_name: str, ctx: AppContext = Depends(get_context)
     return {"ok": True}
 
 
-@router.post("/settings/resync-chroma")
-async def resync_chroma(ctx: AppContext = Depends(get_context)):
-    """Add activities with a summary that aren't in the search index yet."""
-    if ctx.inference_queue is None:
-        raise HTTPException(503, "Inference queue is not running")
-    _spawn(ctx.inference_queue.heal_unembedded())
+@router.post("/settings/resync-search")
+async def resync_search(ctx: AppContext = Depends(get_context)):
+    """Add activities and shared notes that aren't in the search index yet."""
+    if ctx.search_index is None:
+        raise HTTPException(503, "The search index is not ready")
+    _spawn(ctx.search_index.fill())
     return {"ok": True, "message": "Search index re-sync started in background"}
 
 

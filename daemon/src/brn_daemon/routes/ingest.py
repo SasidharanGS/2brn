@@ -1,14 +1,11 @@
 """Note ingestion for the mobile Share-sheet ("Save to 2brn").
 
 A shared web page / text selection / note is persisted to the additive
-``shared_notes`` table (so it survives a Chroma rebuild and can be listed on the
-phone) and embedded into the ``note_memories`` collection (so it shows up in chat
-RAG alongside Joplin notes). Persistence is the guaranteed step; embedding is
-best-effort and heals on a future resync if the provider is offline.
+``shared_notes`` table (so it can be listed on the phone) and added to the search
+index (so chat finds it, like a Joplin note). Persistence is the guaranteed step;
+indexing is best-effort, and the next start or re-sync adds what is missing.
 """
-import asyncio
 import logging
-from typing import Any
 
 import aiosqlite
 from fastapi import APIRouter, Depends, HTTPException
@@ -16,10 +13,13 @@ from pydantic import BaseModel, Field
 
 from brn_daemon.context import AppContext, get_context
 from brn_daemon.db import get_conn
-from brn_daemon.timeutil import utc_iso_to_local_date, utc_now_iso
+from brn_daemon.timeutil import utc_now_iso
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+# Whether search can find the note; a column for a query on shared_notes.
+_EMBEDDED = "EXISTS (SELECT 1 FROM note_vectors v WHERE v.id = 'shared-note-' || shared_notes.id) AS embedded"
 
 
 class NoteIngestRequest(BaseModel):
@@ -49,43 +49,22 @@ class SharedNote(BaseModel):
     created_at: str
 
 
-async def _try_embed_note(
-    ctx: AppContext, note_id: int, title: str | None, text: str,
-    source_url: str | None, created_at: str,
-) -> bool:
-    """Embed a shared note into note_memories. Best-effort — a row is always saved;
-    if embedding is unavailable or fails the note stays ``embedded=0``."""
-    embed_client: Any = ctx.embed_client
-    chroma = ctx.chroma_store
-    if embed_client is None or chroma is None:
+async def _try_index_note(ctx: AppContext, note_id: int) -> bool:
+    """Make a shared note searchable. Best-effort: the note is saved either way, and one
+    that failed is tried again at the next start."""
+    if ctx.search_index is None:
         return False
     try:
-        embed_input = "\n".join(p for p in (title, text, source_url) if p)
-        embedding = await embed_client.embed(embed_input)
-        doc_id = f"shared-note-{note_id}"
-        metadata = {
-            "source": "mobile-share",
-            "timestamp": created_at,
-            "date": utc_iso_to_local_date(created_at),
-            "title": title or "Shared note",
-            "notebook": source_url or "",
-        }
-        await chroma.add_note(doc_id=doc_id, text=text, metadata=metadata, embedding=embedding)
-        async with get_conn() as conn:
-            await conn.execute(
-                "UPDATE shared_notes SET chroma_id = ?, embedded = 1 WHERE id = ?",
-                (doc_id, note_id),
-            )
-            await conn.commit()
+        await ctx.search_index.add_shared_note(note_id)
         return True
     except Exception:
-        logger.exception("Failed to embed shared note %d", note_id)
+        logger.exception("Failed to index shared note %d", note_id)
         return False
 
 
 async def _note_for_client_id(conn: aiosqlite.Connection, client_id: str) -> NoteIngestResponse | None:
     cur = await conn.execute(
-        "SELECT id, embedded FROM shared_notes WHERE client_id = ?", (client_id,)
+        f"SELECT id, {_EMBEDDED} FROM shared_notes WHERE client_id = ?", (client_id,)
     )
     row = await cur.fetchone()
     return NoteIngestResponse(ok=True, id=row[0], embedded=bool(row[1])) if row else None
@@ -109,8 +88,8 @@ async def ingest_note(body: NoteIngestRequest, ctx: AppContext = Depends(get_con
         try:
             cur = await conn.execute(
                 "INSERT INTO shared_notes "
-                "(title, text, source_url, tags, source, embedded, created_at, client_id) "
-                "VALUES (?, ?, ?, ?, 'mobile-share', 0, ?, ?)",
+                "(title, text, source_url, tags, source, created_at, client_id) "
+                "VALUES (?, ?, ?, ?, 'mobile-share', ?, ?)",
                 (title, text, source_url, tags, created_at, client_id),
             )
             await conn.commit()
@@ -123,7 +102,7 @@ async def ingest_note(body: NoteIngestRequest, ctx: AppContext = Depends(get_con
             return existing
         note_id: int = cur.lastrowid  # type: ignore[assignment]
 
-    embedded = await _try_embed_note(ctx, note_id, title, text, source_url, created_at)
+    embedded = await _try_index_note(ctx, note_id)
     return NoteIngestResponse(ok=True, id=note_id, embedded=embedded)
 
 
@@ -133,7 +112,7 @@ async def list_notes(limit: int = 50):
     async with get_conn() as conn:
         conn.row_factory = aiosqlite.Row
         cur = await conn.execute(
-            "SELECT id, title, text, source_url, tags, source, embedded, created_at "
+            f"SELECT id, title, text, source_url, tags, source, created_at, {_EMBEDDED} "
             "FROM shared_notes ORDER BY created_at DESC, id DESC LIMIT ?",
             (limit,),
         )
@@ -154,24 +133,11 @@ async def list_notes(limit: int = 50):
 
 
 @router.delete("/ingest/notes/{note_id}")
-async def delete_note(note_id: int, ctx: AppContext = Depends(get_context)):
+async def delete_note(note_id: int):
     async with get_conn() as conn:
-        cur = await conn.execute("SELECT chroma_id FROM shared_notes WHERE id = ?", (note_id,))
-        row = await cur.fetchone()
-        if row is None:
+        cur = await conn.execute("DELETE FROM shared_notes WHERE id = ?", (note_id,))
+        if cur.rowcount == 0:
             raise HTTPException(404, "note not found")
-        chroma_id = row[0]
-        await conn.execute("DELETE FROM shared_notes WHERE id = ?", (note_id,))
+        await conn.execute("DELETE FROM note_vectors WHERE id = ?", (f"shared-note-{note_id}",))
         await conn.commit()
-
-    if chroma_id:
-        chroma = ctx.chroma_store
-        if chroma is not None:
-            try:
-                loop = asyncio.get_running_loop()
-                await loop.run_in_executor(
-                    None, lambda: chroma.delete_notes([chroma_id])
-                )
-            except Exception:
-                logger.exception("Failed to delete shared note %d from chroma", note_id)
     return {"ok": True}

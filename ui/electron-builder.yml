@@ -7,7 +7,7 @@ directories:
 mac:
   icon: build/icon.icns
   target:
-    # Apple Silicon only: onnxruntime (OCR, ChromaDB) and cryptography publish no
+    # Apple Silicon only: onnxruntime (OCR, search) and cryptography publish no
     # Intel macOS builds, so the bundled daemon can't be built for x64.
     - target: dmg
       arch: [arm64]

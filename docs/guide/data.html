@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Where your data lives · 2brn desktop</title>
-  <meta name="description" content="Files, database tables, vector store, retention and encryption.">
+  <meta name="description" content="Files, database tables, search index, retention and encryption.">
   <link rel="stylesheet" href="style.css">
   <script src="theme.js"></script>
 </head>
@@ -35,7 +35,7 @@
       <nav class="toc" aria-label="On this page"><strong>On this page</strong><ol>
         <li><a href="#folder">The ~/.2brn folder</a></li>
         <li><a href="#tables">Database tables</a></li>
-        <li><a href="#vectors">The vector store</a></li>
+        <li><a href="#vectors">The search index</a></li>
         <li><a href="#retention">How long data is kept</a></li>
         <li><a href="#encryption">Encryption</a></li>
         <li><a href="#secrets">Secrets</a></li>
@@ -48,19 +48,19 @@
       <figure class="diagram">
         <svg viewBox="0 0 900 320" role="img" aria-labelledby="fd-t fd-d">
           <title id="fd-t">Contents of ~/.2brn</title>
-          <desc id="fd-d">The folder contains 2brn.db, the chroma vector store, screenshots by date, config.json, api_token, encryption.json and daemon.log.</desc>
+          <desc id="fd-d">The folder contains 2brn.db, its backup, screenshots by date, config.json, api_token, encryption.json and daemon.log.</desc>
           <rect class="n-accent" x="20" y="130" width="160" height="60" rx="10"/><text class="t" x="100" y="156" text-anchor="middle">📁 ~/.2brn/</text><text class="ts" x="100" y="174" text-anchor="middle">or $BRN_HOME</text>
           <path class="edge" d="M180 160 L230 160"/><path class="edge" d="M230 40 L230 290"/>
           <path class="edge" d="M230 40 L260 40"/><path class="edge" d="M230 82 L260 82"/><path class="edge" d="M230 124 L260 124"/><path class="edge" d="M230 166 L260 166"/><path class="edge" d="M230 208 L260 208"/><path class="edge" d="M230 250 L260 250"/><path class="edge" d="M230 290 L260 290"/>
           <rect class="n" x="260" y="22" width="190" height="36" rx="7"/><text class="tm" x="275" y="45">2brn.db</text>
-          <rect class="n" x="260" y="64" width="190" height="36" rx="7"/><text class="tm" x="275" y="87">chroma/</text>
+          <rect class="n" x="260" y="64" width="190" height="36" rx="7"/><text class="tm" x="275" y="87">2brn.db.bak</text>
           <rect class="n" x="260" y="106" width="190" height="36" rx="7"/><text class="tm" x="275" y="129">screenshots/YYYY/MM/DD/</text>
           <rect class="n" x="260" y="148" width="190" height="36" rx="7"/><text class="tm" x="275" y="171">config.json</text>
           <rect class="n" x="260" y="190" width="190" height="36" rx="7"/><text class="tm" x="275" y="213">api_token</text>
           <rect class="n" x="260" y="232" width="190" height="36" rx="7"/><text class="tm" x="275" y="255">encryption.json</text>
           <rect class="n" x="260" y="272" width="190" height="36" rx="7"/><text class="tm" x="275" y="295">daemon.log</text>
-          <text class="ts" x="470" y="45">SQLite (WAL): captures, activities, journals, everything structured</text>
-          <text class="ts" x="470" y="87">ChromaDB vectors for chat search (telemetry off)</text>
+          <text class="ts" x="470" y="45">SQLite (WAL): captures, activities, search index, everything structured</text>
+          <text class="ts" x="470" y="87">copy made before a database upgrade, kept for a week</text>
           <text class="ts" x="470" y="129">JPEGs, or .jpg.enc when encryption is on</text>
           <text class="ts" x="470" y="171">settings (written atomically: temp file + rename)</text>
           <text class="ts" x="470" y="213">master API token, file mode 0600</text>
@@ -79,7 +79,7 @@
           <desc id="er-d">Each capture has zero or one activity; deleting a capture cascades to its activity. Journals and blog posts are one per date. Plugins have rules, rules have executions.</desc>
           <defs><marker id="er-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
           <rect class="n-info" x="20" y="20" width="200" height="110" rx="10"/><text class="t" x="120" y="44" text-anchor="middle">captures</text><text class="ts" x="120" y="66" text-anchor="middle">time · app · window title</text><text class="ts" x="120" y="83" text-anchor="middle">file path · OCR text · hash</text><text class="ts" x="120" y="100" text-anchor="middle">trigger · monitor</text>
-          <rect class="n-accent" x="290" y="20" width="230" height="110" rx="10"/><text class="t" x="405" y="44" text-anchor="middle">activities</text><text class="ts" x="405" y="66" text-anchor="middle">summary · tags · chroma_id</text><text class="ts" x="405" y="83" text-anchor="middle">category</text><text class="ts" x="405" y="100" text-anchor="middle">state · overrides</text>
+          <rect class="n-accent" x="290" y="20" width="230" height="110" rx="10"/><text class="t" x="405" y="44" text-anchor="middle">activities</text><text class="ts" x="405" y="66" text-anchor="middle">summary · tags · vector_id</text><text class="ts" x="405" y="83" text-anchor="middle">category</text><text class="ts" x="405" y="100" text-anchor="middle">state · overrides</text>
           <path class="edge" d="M220 75 L288 75" marker-end="url(#er-a)"/><text class="ts" x="254" y="66" text-anchor="middle">1 → 0..1</text><text class="ts" x="254" y="94" text-anchor="middle">cascade</text>
           <rect class="n" x="590" y="20" width="135" height="50" rx="8"/><text class="t" x="657" y="42" text-anchor="middle">journals</text><text class="ts" x="657" y="59" text-anchor="middle">one per date</text>
           <rect class="n" x="745" y="20" width="135" height="50" rx="8"/><text class="t" x="812" y="42" text-anchor="middle">blog_posts</text><text class="ts" x="812" y="59" text-anchor="middle">one per date</text>
@@ -102,7 +102,7 @@
               <thead><tr><th>Table</th><th>Holds</th></tr></thead>
               <tbody>
                 <tr><td><code>captures</code></td><td>One row per kept frame: time, app, window title, file path (rows of an unchanged screen share one file; if the data folder has moved, the file is still found by its <code>YYYY/MM/DD/name</code>), OCR text, hash, trigger (heartbeat / change), monitor index</td></tr>
-                <tr><td><code>activities</code></td><td>AI classification per capture: summary, tags (JSON), <code>chroma_id</code>, category, state, <code>category_overridden_by_user</code>, <code>app_name_override</code>. <code>ON DELETE CASCADE</code> from captures</td></tr>
+                <tr><td><code>activities</code></td><td>AI classification per capture: summary, tags (JSON), <code>vector_id</code>, category, state, <code>category_overridden_by_user</code>, <code>app_name_override</code>. <code>ON DELETE CASCADE</code> from captures</td></tr>
                 <tr><td><code>journals</code> / <code>blog_posts</code></td><td>One per date: content, <code>generated_at</code>, <code>edited_by_user</code></td></tr>
                 <tr><td><code>chat_conversations</code> / <code>chat_messages</code></td><td>Saved chats: title and times; each question and reply, with the period and the entries (<code>sources</code>) it used</td></tr>
                 <tr><td><code>user_instructions</code></td><td>Title, body, enabled</td></tr>
@@ -110,7 +110,8 @@
                 <tr><td><code>plugins</code></td><td>MCP server name, command, args (JSON), env key <em>names</em> (values live in the keychain), enabled, health</td></tr>
                 <tr><td><code>plugin_rules</code></td><td>Natural-language rule + cached parse: <code>trigger</code>, <code>tool_name</code>, <code>args_template</code>, parse status / error</td></tr>
                 <tr><td><code>plugin_rule_executions</code></td><td>Status, error, payload, result. Trimmed to 500 per rule</td></tr>
-                <tr><td><code>shared_notes</code></td><td>Notes and links sent from the phone, <code>embedded</code> flag, <code>chroma_id</code></td></tr>
+                <tr><td><code>shared_notes</code></td><td>Notes and links sent from the phone</td></tr>
+                <tr><td><code>vectors</code> / <code>note_vectors</code> / <code>search_model</code></td><td>The <a href="#vectors">search index</a></td></tr>
                 <tr><td><code>devices</code></td><td>Paired phones: name, SHA-256 <code>token_hash</code>, created, <code>last_seen_at</code></td></tr>
               </tbody>
             </table>
@@ -121,12 +122,12 @@
 
     <section id="vectors">
       <span class="layer l2">How it works</span>
-      <h2>The vector store</h2>
+      <h2>The search index</h2>
       <div class="grid two">
-        <div class="card"><h3><code>activity_memories-*</code></h3><p>One vector per activity <strong>summary</strong> (<code>activity-&lt;id&gt;</code>), with timestamp, app, tags, local date, category and state as filterable metadata.</p></div>
-        <div class="card"><h3><code>note_memories-*</code></h3><p>Joplin note chunks (<code>joplin-{note}-{chunk}</code>) and notes shared from the phone (<code>shared-note-{id}</code>).</p></div>
+        <div class="card"><h3><code>vectors</code></h3><p>One vector per activity <strong>summary</strong>. Repeated captures of the same screen share one: <code>activities.vector_id</code> points at it.</p></div>
+        <div class="card"><h3><code>note_vectors</code></h3><p>Text and vector of Joplin note chunks (<code>joplin-{note}-{chunk}</code>) and notes shared from the phone (<code>shared-note-{id}</code>).</p></div>
       </div>
-      <p class="muted" style="margin-top:1rem">Both use cosine distance (<code>embeddings.py</code>). If the vector store gets out of sync, Settings → Maintenance → re-sync adds the missing activities in the background.</p>
+      <p class="muted" style="margin-top:1rem">A search (<code>search_index.py</code>) picks the activities by time, category and app in SQL, reads their vectors and compares each with the question by cosine distance, so it is exact. A database from before the vectors moved into <code>2brn.db</code>, or one filled by another search model, is indexed again in the background at start-up. Settings → Maintenance → re-sync adds whatever is missing.</p>
     </section>
 
     <section id="retention">
@@ -134,10 +135,9 @@
       <h2>How long data is kept</h2>
       <div class="flow">
         <div class="step"><h4>Daily at 02:00</h4><p>Captures older than <code>purge_months</code> (default <strong>12</strong>, whole calendar months) are selected.</p></div>
-        <div class="step"><h4>Rows first</h4><p>Activity and capture rows are deleted.</p></div>
-        <div class="step"><h4>Then vectors</h4><p>Matching Chroma documents are deleted.</p></div>
+        <div class="step"><h4>Rows first</h4><p>Activity and capture rows are deleted, and the vectors no activity uses any more.</p></div>
         <div class="step"><h4>Then files</h4><p>Screenshot files older than 1 h that no capture uses any more are deleted. Captures of an unchanged screen share one file, which goes with the last of them.</p></div>
-        <div class="step"><h4>Old backup</h4><p>The copy made before a database upgrade is deleted once it is a week old.</p></div>
+        <div class="step"><h4>Old backup</h4><p>The copy made before a database upgrade is deleted once it is a week old, with the <code>chroma/</code> folder that older versions kept their search index in.</p></div>
       </div>
       <p class="muted"><code>purge.py</code>. Journals, blog posts, chats and instructions are not purged. A chat is deleted from its history panel.</p>
     </section>
@@ -145,7 +145,7 @@
     <section id="encryption">
       <span class="layer l2">How it works</span>
       <h2>Encryption</h2>
-      <div class="callout warn"><strong>Encryption covers screenshots only</strong><p>The SQLite database, including the OCR text of every screenshot, plus the vector store and config are <strong>not</strong> encrypted. Treat <code>~/.2brn/</code> as sensitive and rely on full-disk encryption (FileVault) for the rest.</p></div>
+      <div class="callout warn"><strong>Encryption covers screenshots only</strong><p>The SQLite database, including the OCR text of every screenshot and the search index, and the config are <strong>not</strong> encrypted. Treat <code>~/.2brn/</code> as sensitive and rely on full-disk encryption (FileVault) for the rest.</p></div>
       <figure class="diagram narrow">
         <svg viewBox="0 0 700 200" role="img" aria-labelledby="en-t en-d">
           <title id="en-t">Screenshot encryption</title>

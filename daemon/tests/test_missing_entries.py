@@ -212,10 +212,9 @@ async def test_a_day_the_provider_refuses_does_not_block_older_ones(db, job):
 
 
 async def test_the_daemon_runs_it_soon_after_start_up_and_then_hourly(tmp_home, monkeypatch):
-    for name in ("SearchModel", "ChromaStore", "start_wayland_capture", "stop_wayland_capture"):
+    for name in ("SearchModel", "start_wayland_capture", "stop_wayland_capture"):
         monkeypatch.setattr(main, name, MagicMock())
-    for name in ("_prepare_search_index", "_capture_loop"):
-        monkeypatch.setattr(main, name, AsyncMock())
+    monkeypatch.setattr(main, "_capture_loop", AsyncMock())
     app = main.create_app()
     async with main.lifespan(app):
         scheduler = app.state.context.scheduler

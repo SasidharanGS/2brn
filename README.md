@@ -62,7 +62,7 @@ where you can see that it's recording and pause it at any time.
   activities (and embedded notes) via semantic search, streamed token-by-token.
   Chat remembers the conversation, so follow-up questions work, and it follows
   your Instructions
-- 🧠 **Semantic search** — ChromaDB embeddings over every activity and note
+- 🧠 **Semantic search** — embeddings of every activity and note
 - 📔 **Auto journal** — a daily journal written for you each evening
 - ✍️ **Auto blog** — a longer-form post on a schedule you choose (daily / weekly /
   monthly)
@@ -181,14 +181,14 @@ Open the DMG and drag **2brn** to **Applications**. Or skip the DMG with
 ┌───────────────────────────────▼────────────────────────────────────────┐
 │  Python Daemon  (FastAPI + APScheduler)                                │
 │                                                                        │
-│  capture loop ─► OCR ─► InferenceQueue ─► embed (ChromaDB) + SQLite    │
+│  capture loop ─► OCR ─► InferenceQueue ─► embed ─► SQLite              │
 │  APScheduler  ─► journal / blog / purge jobs ─► EventBus               │
 │  EventBus     ─► PluginOrchestrator ─► MCP servers over stdio          │
 │  ChatService  ─► RAG over activities + notes ─► LLM (SSE stream)       │
 │                                                                        │
 │  LOCAL STORAGE              AI Provider (your choice)                  │
 │  ~/.2brn/  (SQLite,    ←──► /v1/chat/completions                       │
-│  ChromaDB, screenshots)                                                │
+│  screenshots)                                                          │
 └──────────────────────┬─────────────────────────────────────────────────┘
                        │  opt-in LAN bridge (bind 0.0.0.0; per-device tokens)
 ┌──────────────────────▼─────────────────────────────────────────────────┐
@@ -279,7 +279,7 @@ Joplin). Enable it in **Settings → Joplin integration**. Mirroring journals
 Read **[PRIVACY.md](PRIVACY.md)** for a plain-language account of what 2brn stores, where,
 and exactly what it sends to your AI provider. The short version:
 
-- All user data lives under `~/.2brn/` — SQLite database, ChromaDB index, and
+- All user data lives under `~/.2brn/` — a SQLite database and
   screenshots. Nothing leaves your machine except calls to the AI provider you
   configure (which can be fully local, e.g. Ollama / LM Studio).
 - API keys, the screenshot password, and plugin secrets live in the **OS
@@ -399,7 +399,7 @@ remove 2brn completely (macOS):
 | OCR | RapidOCR (PP-OCR models on ONNX Runtime) |
 | LLM chat | openai SDK (any OpenAI-compatible API), Ollama's own API via httpx |
 | Search model | [snowflake-arctic-embed-xs](daemon/src/brn_daemon/models/search/README.md), built in, on ONNX Runtime |
-| Vector store | ChromaDB |
+| Vector search | Exact, with NumPy, over vectors in SQLite |
 | Database | SQLite via aiosqlite |
 | Plugins | Local MCP servers over stdio (stdlib JSON-RPC), APScheduler triggers |
 | Encryption | AES-256-GCM via cryptography |

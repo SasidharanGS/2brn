@@ -14,14 +14,9 @@ from brn_daemon.db import SCHEMA_VERSION, get_db_path, init_db
 
 
 def _service(stream_fn) -> ChatService:
-    embed = MagicMock()
-    embed.embed_query = AsyncMock(return_value=[0.1] * 8)
-    embed.aclose = AsyncMock()
-    store = MagicMock()
-    empty = {"documents": [[]], "metadatas": [[]], "distances": [[]]}
-    store.query = AsyncMock(return_value=empty)
-    store.query_notes = AsyncMock(return_value=empty)
-    return ChatService(chat_fn=AsyncMock(), stream_fn=stream_fn, embed_client=embed, chroma_store=store)
+    index = MagicMock()
+    index.search = AsyncMock(return_value=[])
+    return ChatService(chat_fn=AsyncMock(), stream_fn=stream_fn, search_index=index)
 
 
 async def _answer(messages):

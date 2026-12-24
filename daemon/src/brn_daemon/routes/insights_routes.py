@@ -7,6 +7,7 @@ from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 
 import aiosqlite
+import numpy as np
 from fastapi import APIRouter, HTTPException, Query
 
 from brn_daemon.config import load_config
@@ -115,15 +116,6 @@ def _tokenize(text: str) -> frozenset[str]:
     )
 
 
-def _jaccard(a: frozenset[str], b: frozenset[str]) -> float:
-    if not a or not b:
-        return 0.0
-    inter = len(a & b)
-    if not inter:
-        return 0.0
-    return inter / len(a | b)
-
-
 def _cluster_summaries(
     rows: Iterable[tuple[str, int]],
     *,
@@ -163,15 +155,22 @@ def _cluster_summaries(
         if ri != rj:
             parent[rj] = ri
 
-    n = len(items)
-    for i in range(n):
-        if not tokens[i]:
+    # Shared words are counted through an index of word -> summaries: comparing
+    # the sets pair by pair takes the better part of a minute on a busy month.
+    sizes = np.array([len(t) for t in tokens])
+    containing: dict[str, list[int]] = defaultdict(list)
+    for i, words in enumerate(tokens):
+        for word in words:
+            containing[word].append(i)
+    index = {word: np.array(ids) for word, ids in containing.items()}
+
+    for i, words in enumerate(tokens):
+        if not words:
             continue
-        for j in range(i + 1, n):
-            if not tokens[j]:
-                continue
-            if _jaccard(tokens[i], tokens[j]) >= threshold:
-                union(i, j)
+        shared = np.bincount(np.concatenate([index[w] for w in words]), minlength=len(items))
+        similar = shared / (sizes[i] + sizes - shared) >= threshold
+        for j in np.flatnonzero(similar[i + 1 :]):
+            union(i, i + 1 + int(j))
 
     # Pass 4: assemble clusters.
     clusters: dict[int, dict] = {}
@@ -327,7 +326,8 @@ async def _query_recurring(
         (lo, hi),
     )
     rows = await cur.fetchall()
-    clusters = _cluster_summaries([(r[0], r[1]) for r in rows])
+    # In a thread: on the event loop this would hold up capture and chat.
+    clusters = await asyncio.to_thread(_cluster_summaries, [(r[0], r[1]) for r in rows])
     return [
         {
             "canonical_summary": c["canonical_summary"],

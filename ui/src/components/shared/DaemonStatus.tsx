@@ -1,7 +1,4 @@
-import { useDaemonStatus } from '../../hooks/useDaemonStatus'
-
-// New captures wait a few seconds for the model too, so a handful is no backlog.
-const BACKLOG_FROM = 6
+import { BACKLOG_FROM, useDaemonStatus } from '../../hooks/useDaemonStatus'
 
 /** The sidebar's last lines: what the daemon is doing, and how many captures the model
  *  still has to describe. */

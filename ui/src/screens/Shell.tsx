@@ -1,5 +1,5 @@
-import { useState, type CSSProperties, type ReactNode } from 'react'
-import { NavLink } from 'react-router-dom'
+import { useState, type ReactNode } from 'react'
+import { NavLink, useLocation } from 'react-router-dom'
 import CalendarPanel from '../components/shared/CalendarPanel'
 import DaemonStatus from '../components/shared/DaemonStatus'
 import DebugPanel from '../components/shared/DebugPanel'
@@ -7,7 +7,7 @@ import { useTopBarStats } from '../hooks/useTopBarStats'
 import { ROUTES } from '../theme/routes'
 import { useTheme, type ThemeMode } from '../theme/ThemeContext'
 import { TileIcon, type IconName } from '../ui-kit'
-import { catVar, stateVar } from '../utils/design'
+import { catVar, stateVar, tint } from '../utils/design'
 import { fmtDur } from '../utils/time'
 
 const MODES: { mode: ThemeMode; icon: IconName; label: string }[] = [
@@ -16,17 +16,20 @@ const MODES: { mode: ThemeMode; icon: IconName; label: string }[] = [
   { mode: 'dark',   icon: 'moon',    label: 'dark mode'   },
 ]
 
-const tint = (c: string) => ({ '--c': c }) as CSSProperties
-
 function StatusStrip() {
   const { mode, setMode } = useTheme()
   const { topState, topCategory, observed, focusPct } = useTopBarStats()
+  const onHome = useLocation().pathname === '/' // Home shows the same figures, larger
   return (
     <header className="k-strip">
-      <div className="k-stat">now <b className="k-tag k-stat-now" style={tint(stateVar(topState))}>{topState ?? '—'}</b></div>
-      <div className="k-stat k-stat--extra">top <b className="k-tag" style={tint(catVar(topCategory))}>{topCategory ?? '—'}</b></div>
-      <div className="k-stat k-stat--extra">screen <b>{observed > 0 ? fmtDur(observed) : '—'}</b></div>
-      <div className="k-stat k-stat--extra">focused <b data-tone={focusPct > 50 ? 'ok' : focusPct > 25 ? 'warn' : undefined}>{focusPct}%</b></div>
+      {!onHome && (
+        <>
+          <div className="k-stat">now <b className="k-tag k-stat-now" style={tint(stateVar(topState))}>{topState ?? '—'}</b></div>
+          <div className="k-stat k-stat--extra">top <b className="k-tag" style={tint(catVar(topCategory))}>{topCategory ?? '—'}</b></div>
+          <div className="k-stat k-stat--extra">screen <b>{observed > 0 ? fmtDur(observed) : '—'}</b></div>
+          <div className="k-stat k-stat--extra">focused <b data-tone={focusPct === null ? undefined : focusPct > 50 ? 'ok' : focusPct > 25 ? 'warn' : undefined}>{focusPct === null ? '—' : `${focusPct}%`}</b></div>
+        </>
+      )}
       <div className="k-modes" role="group" aria-label="light or dark">
         {MODES.map(m => (
           <button key={m.mode} type="button" title={m.label} aria-label={m.label} aria-pressed={mode === m.mode} onClick={() => setMode(m.mode)}>

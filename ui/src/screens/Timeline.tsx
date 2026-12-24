@@ -1,17 +1,12 @@
 import { memo, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { catVar, stateInk, stateVar } from '../utils/design'
-import { fmtDur } from '../utils/time'
+import SessionLane from '../components/shared/SessionLane'
+import { catVar, stateInk, stateVar, tint } from '../utils/design'
+import { fmtClock, fmtDur } from '../utils/time'
 import { activityTitle, fmtHour } from '../utils/timeline'
 import type { ActivityRecord, SessionsResponse } from '../api/types'
 import { useTimelineFeed, ALL_CATEGORIES, ALL_STATES } from '../hooks/useTimelineFeed'
 import { useHourScroll } from '../hooks/useHourScroll'
 import { PageHeader, Button, SectionLabel, EmptyState, Icon } from '../ui-kit'
-
-const fmtClock = (ts: number | string) =>
-  new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-
-/** `--c` for the .k-dot / .k-tag / .k-fchip / .k-tl-block colour. */
-const tint = (c: string) => ({ '--c': c }) as CSSProperties
 
 // The session lanes and the filters share one row and stack only when the
 // window is too narrow for both.
@@ -100,7 +95,6 @@ function SessionLanes({ sessions }: { sessions: SessionsResponse }) {
   if (blocks.length === 0) return null
   const t0 = Math.min(...blocks.map(b => Date.parse(b.start)))
   const t1 = Math.max(...blocks.map(b => Date.parse(b.end)))
-  const span = Math.max(t1 - t0, 1)
   const monitors = [...new Set(blocks.map(b => b.monitor_index))].sort((a, b) => a - b)
   const catTotals = Object.entries(totals.by_category).filter(([, s]) => s > 0).sort((a, b) => b[1] - a[1])
   return (
@@ -112,14 +106,7 @@ function SessionLanes({ sessions }: { sessions: SessionsResponse }) {
         {monitors.map(m => (
           <div key={m} role="group" aria-label={laneName(blocks, m)}>
             {monitors.length > 1 && <div className="k-tl-lane-label">{laneName(blocks, m)}</div>}
-            <div className="k-tl-lane">
-              {blocks.filter(b => b.monitor_index === m).map((b, i) => {
-                const left = ((Date.parse(b.start) - t0) / span) * 100
-                const width = Math.max(((Date.parse(b.end) - Date.parse(b.start)) / span) * 100, 0.35)
-                const tip = [`${b.app_name ?? 'unknown'} · ${b.task_category ?? 'other'} · ${fmtDur(b.duration_seconds)}`, `${fmtClock(b.start)}–${fmtClock(b.end)}`, b.summary ?? ''].filter(Boolean).join('\n')
-                return <div key={i} title={tip} className="k-tl-block" style={{ ...tint(catVar(b.task_category)), left: `${left}%`, width: `${width}%` }} />
-              })}
-            </div>
+            <SessionLane blocks={blocks.filter(b => b.monitor_index === m)} from={t0} to={t1} />
           </div>
         ))}
       </div>

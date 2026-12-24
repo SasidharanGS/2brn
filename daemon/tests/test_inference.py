@@ -193,7 +193,6 @@ def test_parse_valid_inference_response():
     assert isinstance(result, InferenceResult)
     assert result.task_category == "work"
     assert result.productivity_state == "focused"
-    assert result.task_category_confidence == 0.92
     assert "coding" in result.tags
 
 def test_parse_handles_json_wrapped_in_markdown():
@@ -797,3 +796,13 @@ async def test_a_queued_capture_is_not_queued_twice(tmp_home, db):
     await queue.enqueue(capture_id, "", "", READABLE)
     await queue.backfill_unclassified()
     assert queue.queue_depth == 1
+
+
+def test_the_prompt_asks_only_for_what_is_used():
+    """Every extra key costs a local model seconds per capture (#403)."""
+    from brn_daemon.inference import _build_inference_system_prompt
+
+    plain = _build_inference_system_prompt([])
+    assert "confidence" not in plain and "app_name" not in plain
+    with_rules = _build_inference_system_prompt(["classify YouTube as YouTube"])
+    assert "app_name" in with_rules and "classify YouTube as YouTube" in with_rules

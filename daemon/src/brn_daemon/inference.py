@@ -34,22 +34,24 @@ CATCH_UP_GRACE_MINUTES = 15
 # Longer screenshots are silently truncated to keep token usage predictable.
 MAX_OCR_CHARS = 2000
 
+# Kept to what 2brn uses: with a local model, most of the time per capture goes on writing
+# the reply (#403).
 INFERENCE_SYSTEM_PROMPT = """You are analyzing screen activity. Given screen content, return ONLY a valid JSON object with these exact keys:
 - summary: string, 1-2 sentences describing what the user was doing
 - tags: array of strings, specific activity keywords (max 5)
 - task_category: one of exactly: work, research, play, learning, communication, creative, admin, other
-- task_category_confidence: float between 0 and 1
 - productivity_state: one of exactly: productive, focused, chilling, procrastinating, distracted, in-meeting, idle
-- productivity_confidence: float between 0 and 1
-- app_name: string or null — ONLY set this when a user-defined rule explicitly says to override the app name (e.g. "classify YouTube as YouTube"). Otherwise always return null.
-Return ONLY the JSON. No explanation. No markdown."""
+Return ONLY the JSON, on one line. No explanation. No markdown."""
+
+# Only a user's rule can rename an app, so the key is asked for only when there are rules.
+APP_NAME_RULE = """- app_name: string, ONLY when a rule below explicitly says to override the app name (e.g. "classify YouTube as YouTube"). Otherwise leave this key out."""
 
 
 def _build_inference_system_prompt(active_instructions: list[str]) -> str:
     if not active_instructions:
         return INFERENCE_SYSTEM_PROMPT
     hints = "\n".join(f"- {inst}" for inst in active_instructions)
-    return INFERENCE_SYSTEM_PROMPT + f"\n\nUser-defined rules (follow these):\n{hints}"
+    return INFERENCE_SYSTEM_PROMPT + f"\n\nOne more key:\n{APP_NAME_RULE}\n\nUser-defined rules (follow these):\n{hints}"
 
 
 @dataclass
@@ -57,9 +59,7 @@ class InferenceResult:
     summary: str = ""
     tags: list[str] = field(default_factory=list)
     task_category: str = "other"
-    task_category_confidence: float = 0.0
     productivity_state: str = "idle"
-    productivity_confidence: float = 0.0
     app_name_override: str | None = None
 
 
@@ -103,9 +103,7 @@ def parse_inference_response(raw: str) -> InferenceResult | None:
             summary=str(data.get("summary", "")),
             tags=list(tags),
             task_category=category,
-            task_category_confidence=float(data.get("task_category_confidence", 0.0)),
             productivity_state=state,
-            productivity_confidence=float(data.get("productivity_confidence", 0.0)),
             app_name_override=data.get("app_name") or None,
         )
     except Exception as exc:
@@ -480,13 +478,10 @@ class InferenceQueue:
                 cur = await conn.execute(
                     """INSERT INTO activities
                        (capture_id, started_at, summary, tags, task_category,
-                        task_category_confidence, productivity_state, productivity_confidence,
-                        app_name_override)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        productivity_state, app_name_override)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
                     (capture_id, started_at, result.summary, json.dumps(result.tags),
-                     result.task_category, result.task_category_confidence,
-                     result.productivity_state, result.productivity_confidence,
-                     result.app_name_override),
+                     result.task_category, result.productivity_state, result.app_name_override),
                 )
                 await conn.commit()
                 activity_id = cur.lastrowid

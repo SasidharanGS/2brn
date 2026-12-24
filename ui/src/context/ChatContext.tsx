@@ -32,6 +32,10 @@ interface ChatSession {
   setCategories: (c: string[]) => void
   toggleCategory: (c: string) => void
   send: (question?: string) => Promise<void>
+  /** Stop the answer being written, keeping what there is of it. */
+  stop: () => void
+  /** Answer the latest question again, replacing its answer. */
+  regenerate: () => void
   /** Start a fresh conversation, optionally asking its first question right away. */
   newChat: (question?: string) => void
   openConversation: (id: string) => Promise<void>
@@ -56,6 +60,7 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(false)
   const [categories, setCategories] = useState<string[]>([])
   const [historyOpen, setHistoryOpen] = useState(false)
+  const abortRef = useRef<AbortController | null>(null)
   const streamAccRef = useRef('')
   const rafRef = useRef<number | null>(null)
   // Stale-closure guard: a stream that finishes after the user opened another
@@ -68,7 +73,6 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
 
   const toggleCategory = useCallback((c: string) =>
     setCategories(prev => (prev.includes(c) ? prev.filter(x => x !== c) : [...prev, c])), [])
-
 
   const openConversation = useCallback(async (id: string) => {
     if (loading) return
@@ -83,11 +87,13 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
     })))
   }, [loading])
 
-  // Ask `question` in conversation `sentIn`, whose turns so far are `prior`.
-  const ask = async (question: string, sentIn: string, prior: ChatMessage[]) => {
+  // Ask `question` in conversation `sentIn`, whose turns so far are `prior`. With
+  // `regenerate` it is the latest question already, and its answer is replaced.
+  const ask = async (question: string, sentIn: string, prior: ChatMessage[], regenerate = false) => {
     if (!question.trim() || loading) return
-    setInput('')
     setLoading(true)
+    const controller = new AbortController()
+    abortRef.current = controller
     streamAccRef.current = ''
     if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
 
@@ -97,8 +103,8 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
     // Target updates by the assistant message's stable id, not by array index
     // (index-based updates can hit the wrong message and are fragile).
     const assistantId = crypto.randomUUID()
-    setMessages(prev => [
-      ...prev,
+    setMessages([
+      ...prior,
       { id: crypto.randomUUID(), role: 'user', content: question },
       { id: assistantId, role: 'assistant', content: '', streaming: true },
     ])
@@ -126,6 +132,8 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
         categories: categories.length ? categories : undefined,
         history,
         conversationId: sentIn,
+        regenerate,
+        signal: controller.signal,
         onEvidence: evidence => setAssistant({ evidence }),
       })) {
         streamAccRef.current += chunk
@@ -135,6 +143,10 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
       setAssistant({ content: streamAccRef.current, streaming: false })
     } catch (e) {
       stopRaf()
+      if (controller.signal.aborted) {
+        setAssistant({ content: streamAccRef.current || INTERRUPTED_REPLY, streaming: false, error: true })
+        return
+      }
       setAssistant({
         content: e instanceof ChatStreamError ? e.message : 'Something went wrong. Please try again.',
         streaming: false,
@@ -146,7 +158,18 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  const send = (question: string = input) => ask(question, conversationId, messages)
+  const send = async (question: string = input) => {
+    if (loading) return
+    setInput('')
+    await ask(question, conversationId, messages)
+  }
+
+  const stop = () => abortRef.current?.abort()
+
+  const regenerate = () => {
+    const last = messages.map(m => m.role).lastIndexOf('user')
+    if (last >= 0) void ask(messages[last].content, conversationId, messages.slice(0, last), true)
+  }
 
   const newChat = (question?: string) => {
     if (loading) return
@@ -160,7 +183,7 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
   return (
     <ChatContext.Provider value={{
       conversationId, messages, input, setInput, loading, categories, setCategories, toggleCategory,
-      send, newChat, openConversation, historyOpen, setHistoryOpen,
+      send, stop, regenerate, newChat, openConversation, historyOpen, setHistoryOpen,
     }}>
       {children}
     </ChatContext.Provider>

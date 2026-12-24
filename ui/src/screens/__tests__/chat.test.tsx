@@ -227,4 +227,95 @@ describe('Chat (unified screen)', () => {
       expect(await screen.findByRole('button', { name: /1 source · searched 5 dec/i })).toBeInTheDocument()
     })
   })
+
+  describe('controls', () => {
+    const box = () => screen.getByPlaceholderText(/Ask your second brain/i)
+
+    /** A stream that yields `text`, then runs until it is aborted. */
+    function endlessStream(text: string) {
+      ;(api.chatStream as Mock).mockImplementation(async function* (_q: string, { signal }: { signal: AbortSignal }) {
+        yield text
+        await new Promise((_, reject) => signal.addEventListener('abort', () => reject(new DOMException('', 'AbortError'))))
+      })
+    }
+
+    it('stop keeps the partial answer, and the next question can be typed meanwhile', async () => {
+      endlessStream('Half an ans')
+      renderApp()
+      fireEvent.click(screen.getByRole('button', { name: /how focused was i today/i }))
+      await screen.findByText('Half an ans')
+      fireEvent.change(box(), { target: { value: 'next' } })
+      fireEvent.keyDown(box(), { key: 'Enter' })
+      expect(api.chatStream).toHaveBeenCalledTimes(1) // not while answering
+
+      fireEvent.click(screen.getByRole('button', { name: 'stop' }))
+      expect(await screen.findByRole('button', { name: 'send' })).toBeEnabled()
+      expect(screen.getByText('Half an ans')).toBeInTheDocument()
+      expect(box()).toHaveValue('next')
+    })
+
+    it('regenerate replaces the latest answer and leaves it out of the history', async () => {
+      const answers = ['first', 'second', 'better']
+      ;(api.chatStream as Mock).mockImplementation(async function* () { yield answers.shift() })
+      renderApp()
+      fireEvent.click(screen.getByRole('button', { name: /how focused was i today/i }))
+      await screen.findByText('first')
+      fireEvent.change(box(), { target: { value: 'and then?' } })
+      fireEvent.keyDown(box(), { key: 'Enter' })
+      await screen.findByText('second')
+
+      expect(screen.getAllByRole('button', { name: 'regenerate' })).toHaveLength(1)
+      fireEvent.click(screen.getByRole('button', { name: 'regenerate' }))
+      await screen.findByText('better')
+      expect(screen.queryByText('second')).not.toBeInTheDocument()
+      expect(screen.getAllByText('and then?')).toHaveLength(1)
+      const [question, opts] = (api.chatStream as Mock).mock.calls[2]
+      expect(question).toBe('and then?')
+      expect(opts.regenerate).toBe(true)
+      expect(opts.history).toEqual([
+        { role: 'user', content: 'how focused was i today?' }, { role: 'assistant', content: 'first' },
+      ])
+    })
+
+    it('Enter sends, but not with Shift or while composing', async () => {
+      heldStream(['ok']).release()
+      renderApp()
+      fireEvent.change(box(), { target: { value: 'hello' } })
+      fireEvent.keyDown(box(), { key: 'Enter', shiftKey: true })
+      fireEvent.keyDown(box(), { key: 'Enter', isComposing: true })
+      expect(api.chatStream).not.toHaveBeenCalled()
+      fireEvent.keyDown(box(), { key: 'Enter' })
+      await screen.findByText('ok')
+      expect(box()).toHaveValue('')
+    })
+
+    it('copies an answer without its source markers', async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined)
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+      ;(api.chatStream as Mock).mockImplementation(async function* (_q: string, opts: { onEvidence: (e: unknown) => void }) {
+        yield 'You coded [1], see list[7].'
+        opts.onEvidence({ sources: [{ kind: 'note', title: 'x', text: '', detail: '', start: null, end: null, capture_id: null }], period: null })
+      })
+      renderApp()
+      fireEvent.click(screen.getByRole('button', { name: /how focused was i today/i }))
+      fireEvent.click(await screen.findByRole('button', { name: 'copy' }))
+      expect(await screen.findByRole('button', { name: 'copied' })).toBeInTheDocument()
+      expect(writeText).toHaveBeenCalledWith('You coded, see list[7].')
+    })
+
+    it('deleting the open conversation starts a new one', async () => {
+      ;(api.deleteChatConversation as Mock).mockResolvedValue({ ok: true })
+      ;(api.getChatConversation as Mock).mockResolvedValue({
+        ...SAVED,
+        messages: [{ id: 1, role: 'user', content: 'q1', error: false, created_at: SAVED.created_at, sources: [], period: null }],
+      })
+      renderApp()
+      fireEvent.click(screen.getByRole('button', { name: 'history' }))
+      fireEvent.click(await screen.findByText(SAVED.title))
+      await screen.findByText('q1')
+      fireEvent.click(screen.getByRole('button', { name: /^delete “/ }))
+      fireEvent.click(screen.getByRole('button', { name: 'delete' }))
+      expect(await screen.findByText(/Ask anything about your past activity/i)).toBeInTheDocument()
+    })
+  })
 })

@@ -185,6 +185,17 @@ async def add_chat_message(
         await conn.commit()
 
 
+async def drop_last_reply(conversation_id: str) -> None:
+    """Delete whatever answered the conversation's latest question, to answer it again."""
+    async with get_conn() as conn:
+        await conn.execute(
+            "DELETE FROM chat_messages WHERE conversation_id = ? AND role = 'assistant' AND id > "
+            "(SELECT MAX(id) FROM chat_messages WHERE conversation_id = ? AND role = 'user')",
+            (conversation_id, conversation_id),
+        )
+        await conn.commit()
+
+
 async def last_reply_period(conversation_id: str) -> dict | None:
     """The period the conversation's latest reply was answered from, if any."""
     async with get_conn() as conn:

@@ -452,7 +452,7 @@ export function CategoryChip({ label, cat, active, onClick }: {
 export interface ChatMsg { id: string; role: 'user' | 'assistant'; content: string; streaming?: boolean }
 
 /** One chat message — a bubble (modern) or a labelled block (minimal). `children` go
- *  under the text: an answer's sources. */
+ *  under the text: an answer's sources and actions. */
 export function ChatMessage({ msg, children }: { msg: ChatMsg; children?: ReactNode }) {
   const { skin } = useKit()
   if (skin === 'minimal') {
@@ -484,47 +484,37 @@ export function ChatMessage({ msg, children }: { msg: ChatMsg; children?: ReactN
   )
 }
 
-/** Chat composer — joined accent button (modern) / bordered icon row (minimal). */
-export function ChatComposer({ value, onChange, onSubmit, loading }: {
-  value: string; onChange: (v: string) => void; onSubmit: () => void; loading: boolean
+/** Chat composer — joined accent button (modern) / bordered icon row (minimal). Enter
+ *  sends and Shift+Enter adds a line. While an answer streams the box stays editable, for
+ *  the next question, and the button stops the answer. */
+export function ChatComposer({ value, onChange, onSubmit, onStop, loading }: {
+  value: string; onChange: (v: string) => void; onSubmit: () => void; onStop: () => void; loading: boolean
 }) {
   const { skin } = useKit()
-  const disabled = loading || !value.trim()
-  if (skin === 'minimal') {
-    return (
-      <form
-        onSubmit={e => { e.preventDefault(); onSubmit() }}
-        style={{ display: 'flex', border: '1px solid var(--k-rule)', flex: '0 0 auto' }}
-      >
-        <input
-          value={value} onChange={e => onChange(e.target.value)} disabled={loading}
-          placeholder="Ask your second brain…" className="k-askbox-input"
-          style={{ padding: 'var(--k-space-sm) var(--k-space-md)', fontSize: 'var(--k-text-body)', fontWeight: 'var(--k-body-weight)' as CSSProperties['fontWeight'] }}
-        />
-        <button
-          type="submit" aria-label="send" disabled={disabled} className="m-fill-btn"
-          style={{
-            border: 'none', borderLeft: '1px solid var(--k-rule)', padding: '0 var(--k-space-md)',
-            cursor: 'pointer', display: 'flex', alignItems: 'center', opacity: disabled ? 0.5 : 1,
-          }}
-        >
-          <Icon name="send" size={16} />
-        </button>
-      </form>
-    )
-  }
+  const minimal = skin === 'minimal'
+  const submit = () => { if (!loading && value.trim()) onSubmit() }
+  const buttonClass = minimal ? 'm-fill-btn k-composer-btn' : 'k-composer-send'
   return (
-    <form
-      onSubmit={e => { e.preventDefault(); onSubmit() }}
-      style={{ display: 'flex', gap: 12, padding: '16px 20px', borderTop: '1px solid var(--k-rule)', background: 'var(--k-chat-bar-bg)', flex: '0 0 auto' }}
-    >
-      <input
-        value={value} onChange={e => onChange(e.target.value)} disabled={loading}
-        placeholder="Ask your second brain…" className="k-composer-input"
+    <form className="k-composer" onSubmit={e => { e.preventDefault(); submit() }}>
+      <textarea
+        value={value} onChange={e => onChange(e.target.value)} rows={1}
+        // Enter while composing (an IME suggestion, say Japanese) only accepts the suggestion.
+        onKeyDown={e => {
+          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() }
+        }}
+        placeholder="Ask your second brain…" className={minimal ? 'k-askbox-input' : 'k-composer-input'}
       />
-      <button type="submit" aria-label="send" disabled={disabled} className="k-composer-send">
-        {loading ? '…' : '↵'}
-      </button>
+      {loading ? (
+        // The keys keep these two apart: as one element, stopping turns it into the submit
+        // button mid-click, and the browser then submits the draft.
+        <button key="stop" type="button" aria-label="stop" title="Stop answering" className={buttonClass} onClick={onStop}>
+          <Icon name="stop" size={minimal ? 16 : 14} />
+        </button>
+      ) : (
+        <button key="send" type="submit" aria-label="send" disabled={!value.trim()} className={buttonClass}>
+          {minimal ? <Icon name="send" size={16} /> : '↵'}
+        </button>
+      )}
     </form>
   )
 }

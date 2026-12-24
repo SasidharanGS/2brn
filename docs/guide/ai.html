@@ -120,7 +120,7 @@
       <figure class="diagram narrow">
         <svg viewBox="0 0 700 170" role="img" aria-labelledby="jb-t jb-d">
           <title id="jb-t">Journal and blog generation</title>
-          <desc id="jb-d">A scheduled job or a Generate click collects the day's summaries and instructions, skips days the user edited, calls the chat model, saves the entry and emits an event for plugins.</desc>
+          <desc id="jb-d">A scheduled job or a Generate click collects the day's summaries and instructions, skips days the user edited or that have no activities, calls the chat model, saves the entry and emits an event for plugins.</desc>
           <defs><marker id="jb-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
           <rect class="n" x="10" y="50" width="110" height="64" rx="9"/><text class="t" x="65" y="76" text-anchor="middle">⏰ schedule</text><text class="ts" x="65" y="94" text-anchor="middle">or Generate</text>
           <rect class="n-soft" x="145" y="50" width="120" height="64" rx="9"/><text class="t" x="205" y="76" text-anchor="middle">edited?</text><text class="ts" x="205" y="94" text-anchor="middle">then skip</text>
@@ -128,15 +128,16 @@
           <rect class="n-warn" x="435" y="50" width="110" height="64" rx="9"/><text class="t" x="490" y="76" text-anchor="middle">🤖 write</text><text class="ts" x="490" y="94" text-anchor="middle">chat model</text>
           <rect class="n-ok" x="570" y="50" width="120" height="64" rx="9"/><text class="t" x="630" y="76" text-anchor="middle">💾 save</text><text class="ts" x="630" y="94" text-anchor="middle">+ event → plugins</text>
           <path class="edge" d="M120 82 L143 82" marker-end="url(#jb-a)"/><path class="edge" d="M265 82 L288 82" marker-end="url(#jb-a)"/><path class="edge" d="M410 82 L433 82" marker-end="url(#jb-a)"/><path class="edge" d="M545 82 L568 82" marker-end="url(#jb-a)"/>
-          <text class="ts" x="350" y="150" text-anchor="middle">Startup backfill: if today's scheduled time has passed and there's no entry yet, it's generated on launch.</text>
+          <text class="ts" x="350" y="150" text-anchor="middle">Missed days (last 30): an hourly check writes one entry at a time, newest first, without an event.</text>
         </svg>
       </figure>
       <ul class="prose">
         <li><strong>Your edits are safe.</strong> Once you edit an entry (<code>edited_by_user = 1</code>), scheduled runs leave it alone.</li>
+        <li><strong>Missed days are caught up.</strong> If the computer was asleep or the model was down, the entry is written once that day's captures are classified. An existing entry is never replaced, and a day without activities gets none.</li>
         <li>Manual generation has a per-date guard: a second click while one is running returns <code>409</code>.</li>
         <li>Schedule changes in Settings take effect immediately (jobs are rescheduled live).</li>
         <li>Journal and blog share the same default time, so on the default schedule the blog may run before that day's journal exists.</li>
-        <li>Events <code>journal_generated</code> / <code>blog_generated</code> can trigger <a href="connect.html#plugins">plugin rules</a>.</li>
+        <li>Events <code>journal_generated</code> / <code>blog_generated</code> can trigger <a href="connect.html#plugins">plugin rules</a>. An entry written later for a missed day doesn't, so old entries aren't sent to other apps.</li>
       </ul>
     </section>
 

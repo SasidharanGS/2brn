@@ -3,6 +3,7 @@ import logging
 import os
 import tempfile
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
 from brn_daemon.db import ensure_brn_home, get_brn_home
@@ -42,7 +43,7 @@ class ScheduleConfig:
             raise ValueError(f"minute must be 0-59, got {self.minute}")
 
 
-VALID_DAYS_OF_WEEK = {"mon", "tue", "wed", "thu", "fri", "sat", "sun"}
+DAYS_OF_WEEK = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
 
 @dataclass
@@ -62,7 +63,7 @@ class BlogScheduleConfig:
             raise ValueError(f"minute must be 0-59, got {self.minute}")
         if not (1 <= self.day <= 28):
             raise ValueError(f"day must be 1-28, got {self.day}")
-        invalid = set(self.days_of_week) - VALID_DAYS_OF_WEEK
+        invalid = set(self.days_of_week) - set(DAYS_OF_WEEK)
         if invalid:
             raise ValueError(f"days_of_week contains invalid values: {invalid}")
 
@@ -113,6 +114,15 @@ def blog_cron_kwargs(s: BlogScheduleConfig) -> dict:
     if s.frequency == "weekly" and s.days_of_week:
         return {"day_of_week": ",".join(s.days_of_week), "hour": s.hour, "minute": s.minute}
     return {"hour": s.hour, "minute": s.minute}
+
+
+def is_blog_day(s: BlogScheduleConfig, day: date) -> bool:
+    """Whether the schedule asks for a post on this day."""
+    if s.frequency == "monthly":
+        return day.day == s.day
+    if s.frequency == "weekly" and s.days_of_week:
+        return DAYS_OF_WEEK[day.weekday()] in s.days_of_week
+    return True
 
 
 def _config_path() -> Path:

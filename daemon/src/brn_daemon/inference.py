@@ -146,6 +146,14 @@ async def clone_activity(conn, *, source_capture_id: int, capture_id: int, start
     return cur.rowcount > 0
 
 
+# Captures still waiting for an activity: readable text, and not refused by the provider.
+# length(trim(...)) >= 20 mirrors is_text_sparse as a coarse pre-filter; callers check the
+# text with is_text_sparse, which stays the authority.
+UNCLASSIFIED_SQL = """FROM captures c LEFT JOIN activities a ON a.capture_id = c.id
+    WHERE a.id IS NULL AND c.classify_failed = 0
+      AND length(trim(COALESCE(c.ocr_text, ''))) >= 20"""
+
+
 def _catch_up_cutoff() -> str:
     """Captures newer than this may still be on their way to the queue."""
     return (datetime.now(UTC) - timedelta(minutes=CATCH_UP_GRACE_MINUTES)).strftime(DB_TS_FMT)
@@ -273,14 +281,10 @@ class InferenceQueue:
         Returns how many were queued, and how many there are."""
         queued = total = 0
         async with get_conn(self._db_path_fn()) as conn:
-            # length(trim(...)) >= 20 mirrors is_text_sparse as a coarse SQL
-            # pre-filter; the Python check below stays the authority.
             cur = await conn.execute(
-                """SELECT c.id, c.app_name, c.window_title, c.ocr_text, c.captured_at
-                   FROM captures c LEFT JOIN activities a ON a.capture_id = c.id
-                   WHERE a.id IS NULL AND c.classify_failed = 0 AND c.captured_at < ?
-                     AND length(trim(COALESCE(c.ocr_text, ''))) >= 20
-                   ORDER BY c.captured_at DESC""",
+                f"""SELECT c.id, c.app_name, c.window_title, c.ocr_text, c.captured_at
+                    {UNCLASSIFIED_SQL} AND c.captured_at < ?
+                    ORDER BY c.captured_at DESC""",
                 (_catch_up_cutoff(),),
             )
             async for capture_id, app_name, window_title, ocr_text, captured_at in cur:

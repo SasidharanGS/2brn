@@ -58,7 +58,7 @@ def test_schedule_config_validates_minute_range(tmp_path, monkeypatch):
 import asyncio
 from datetime import date
 from unittest.mock import AsyncMock, MagicMock
-from brn_daemon.main import _journal_job, _blog_job, _startup_backfill_journal, _startup_backfill_blog
+from brn_daemon.main import _journal_job, _blog_job
 
 
 async def test_journal_job_calls_generate_and_emits_event(tmp_path, monkeypatch):
@@ -104,21 +104,6 @@ async def test_blog_job_does_not_emit_when_no_content(tmp_path, monkeypatch):
     await _blog_job(blog_gen, event_bus)
     blog_gen.generate.assert_called_once()
     event_bus.emit.assert_not_called()
-
-
-async def test_startup_backfill_journal_skips_if_not_past_schedule(tmp_path, monkeypatch):
-    monkeypatch.setenv("BRN_HOME", str(tmp_path))
-    from brn_daemon.db import init_db
-    await init_db()
-
-    journal_gen = MagicMock()
-    journal_gen.generate = AsyncMock(return_value=None)
-    event_bus = MagicMock()
-    event_bus.emit = AsyncMock()
-
-    schedule = ScheduleConfig(hour=23, minute=59)
-    await _startup_backfill_journal(journal_gen, event_bus, schedule)
-    journal_gen.generate.assert_not_called()
 
 
 from httpx import AsyncClient, ASGITransport

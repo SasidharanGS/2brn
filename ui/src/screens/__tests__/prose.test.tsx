@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { KitProvider } from '../../ui-kit'
-import { DateProvider } from '../../context/DateContext'
+import { DateProvider, useAppDate } from '../../context/DateContext'
 import type { Skin } from '../../theme/ThemeContext'
 import Journal from '../Journal'
 
@@ -19,6 +19,14 @@ vi.mock('../../api/client', () => ({
 
 import { api } from '../../api/client'
 
+function DayButtons() {
+  const { setSelectedDate, clearDate } = useAppDate()
+  return <>
+    <button onClick={() => setSelectedDate('2026-01-02')}>another day</button>
+    <button onClick={clearDate}>today</button>
+  </>
+}
+
 function renderJournal(skin: Skin) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
@@ -27,6 +35,7 @@ function renderJournal(skin: Skin) {
         <DateProvider>
           <MemoryRouter>
             <Journal />
+            <DayButtons />
           </MemoryRouter>
         </DateProvider>
       </KitProvider>
@@ -42,6 +51,33 @@ describe('Journal (unified screen)', () => {
     renderJournal(skin)
     expect(await screen.findByText(/No journal entry for/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /generate entry/i })).toBeInTheDocument()
+  })
+
+  it('says so when there is nothing to write about', async () => {
+    ;(api.getJournal as Mock).mockResolvedValue(null)
+    ;(api.generateJournal as Mock).mockResolvedValue({ ok: true, generated: false })
+    renderJournal('modern')
+    fireEvent.click(await screen.findByRole('button', { name: /generate entry/i }))
+    expect(await screen.findByText(/no activities for this day yet/i)).toBeInTheDocument()
+    fireEvent.click(screen.getByText('another day'))
+    expect(screen.queryByText(/no activities for this day yet/i)).not.toBeInTheDocument()
+  })
+
+  it('shows the new entry after a look at another day while it was being written', async () => {
+    let finish = (_: unknown) => {}
+    ;(api.getJournal as Mock).mockResolvedValue(null)
+    ;(api.generateJournal as Mock).mockReturnValue(new Promise(resolve => { finish = resolve }))
+    renderJournal('modern')
+    fireEvent.click(await screen.findByRole('button', { name: /generate entry/i }))
+    await screen.findByText(/generating/i)
+    fireEvent.click(screen.getByText('another day'))
+    expect(await screen.findByRole('button', { name: /generate entry/i })).toBeEnabled()
+    fireEvent.click(screen.getByText('today'))
+    expect(await screen.findByText(/generating/i)).toBeInTheDocument()
+
+    ;(api.getJournal as Mock).mockResolvedValue({ content: 'the new entry', edited_by_user: false })
+    finish({ ok: true, generated: true })
+    expect(await screen.findByText('the new entry')).toBeInTheDocument()
   })
 
   it('renders the entry markdown + edited badge, and hides Regenerate when user-edited', async () => {

@@ -2,7 +2,6 @@
 and a model's reply describes it."""
 import asyncio
 import logging
-from datetime import date
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -88,7 +87,7 @@ async def test_a_failed_journal_or_blog_post(client, log, kind):
     generator = MagicMock(generate=AsyncMock(side_effect=_refusal()))
     setattr(client.ctx, f"{kind}_generator", generator)
     resp = await client.post(f"/{kind}/2026-04-26/generate")
-    await getattr(main, f"_{kind}_job")(generator, None, target_date=date(2026, 4, 26))
+    await getattr(main, f"_{kind}_job")(generator, None)
     assert resp.status_code == 500
     assert log.text.count("BadRequestError, HTTP 400") == 2
 

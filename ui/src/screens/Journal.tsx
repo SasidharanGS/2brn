@@ -47,6 +47,12 @@ export default function Journal() {
         </div>
       )}
 
+      {generate.nothingToWrite && (
+        <div className="k-field-hint" style={{ marginBottom: 'var(--k-space-md)' }}>
+          There are no activities for this day yet, so there's nothing to write about.
+        </div>
+      )}
+
       {entryError ? (
         <EmptyState icon="warn" title="Couldn't load the journal">
           No journal for {selectedDate} — the daemon may be unavailable.
@@ -54,7 +60,7 @@ export default function Journal() {
 
       ) : !entry ? (
         <EmptyState dashed icon="journal" title={`No journal entry for ${selectedDate}`}>
-          <Button variant="primary" onClick={() => generate.mutate()} disabled={generate.isPending}>
+          <Button variant="primary" onClick={generate.run} disabled={generate.isPending}>
             <Icon name="refresh" size={13} />{generate.isPending ? 'Generating…' : 'Generate entry'}
           </Button>
         </EmptyState>
@@ -77,7 +83,7 @@ export default function Journal() {
               <Icon name="edit" size={13} />Edit
             </Button>
             {!entry.edited_by_user && (
-              <Button onClick={() => generate.mutate()} disabled={generate.isPending}>
+              <Button onClick={generate.run} disabled={generate.isPending}>
                 <Icon name="refresh" size={13} />{generate.isPending ? 'Regenerating…' : 'Regenerate'}
               </Button>
             )}

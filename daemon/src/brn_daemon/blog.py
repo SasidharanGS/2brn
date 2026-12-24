@@ -32,10 +32,7 @@ def build_blog_prompt(
     journal_content: str | None,
 ) -> str:
     parts = [f"Date: {target_date}"]
-    if summaries:
-        parts.append("\n## Activities\n" + "\n".join(f"- {s}" for s in summaries))
-    else:
-        parts.append("\n## Activities\nNo recorded activities for this day.")
+    parts.append("\n## Activities\n" + "\n".join(f"- {s}" for s in summaries))
     if journal_content:
         parts.append(f"\n## Journal Entry\n{journal_content}")
     parts.append("\n\nWrite the dev log entry.")
@@ -68,6 +65,9 @@ class BlogGenerator:
             journal_content = journal_row[0] if journal_row else None
 
         summaries = await fetch_day_summaries(date_str)
+        if not summaries:
+            logger.info("No activities on %s — no blog post", date_str)
+            return None
         active_instructions = await load_active_instruction_bodies()
         system_prompt = _build_blog_system_prompt(active_instructions)
         prompt = build_blog_prompt(date_str, summaries, journal_content)

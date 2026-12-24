@@ -129,7 +129,7 @@ export const api = {
     if (e instanceof ApiError && e.status === 404) return null
     throw e
   }),
-  generateJournal: (date: string) => post(`/journal/${date}/generate`),
+  generateJournal: (date: string) => post<{ ok: boolean; generated: boolean }>(`/journal/${date}/generate`),
   updateJournal: (date: string, content: string) => put(`/journal/${date}`, { content }),
   getBlogPost: (date: string) => get<BlogPost>(`/blog/${date}`).catch((e: unknown) => {
     if (e instanceof ApiError && e.status === 404) return null

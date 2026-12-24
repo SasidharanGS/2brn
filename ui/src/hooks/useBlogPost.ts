@@ -85,10 +85,18 @@ export function useBlogPost() {
     retry: false,
   })
 
-  const generate = useMutation({
-    mutationFn: () => api.generateBlogPost(selectedDate),
-    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.blog(selectedDate) }),
+  const generation = useMutation({
+    mutationFn: (date: string) => api.generateBlogPost(date),
+    onSuccess: (_result, date) => qc.invalidateQueries({ queryKey: queryKeys.blog(date) }),
   })
+  // It takes a while, so the user may be looking at another day by now
+  const isForThisDay = generation.variables === selectedDate
+  const generate = {
+    run: () => generation.mutate(selectedDate),
+    isPending: isForThisDay && generation.isPending,
+    isError: isForThisDay && generation.isError,
+    nothingToWrite: isForThisDay && generation.data?.generated === false,
+  }
 
   const save = useMutation({
     mutationFn: (content: string) => api.updateBlogPost(selectedDate, content),

@@ -26,12 +26,6 @@ def test_build_journal_prompt_includes_summaries():
     assert "standup" in prompt
 
 
-def test_build_journal_prompt_empty_day():
-    prompt = build_journal_prompt("2026-04-12", [])
-    assert "2026-04-12" in prompt
-    assert "no recorded" in prompt.lower() or "no activities" in prompt.lower() or "unrecorded" in prompt.lower()
-
-
 # ── JournalGenerator ──────────────────────────────────────────────────────────
 
 async def test_generate_saves_to_db(tmp_home):
@@ -63,6 +57,13 @@ async def test_generate_saves_to_db(tmp_home):
     assert row is not None
     assert "Python" in row[0]
     assert row[1] == 0
+
+
+async def test_generate_writes_nothing_for_a_day_without_activities(tmp_home):
+    await init_db()
+    chat_fn = AsyncMock(return_value="Made up")
+    assert await JournalGenerator(chat_fn=chat_fn).generate(target_date=date(2026, 4, 12)) is None
+    chat_fn.assert_not_called()
 
 
 async def test_generate_skips_if_user_edited(tmp_home):

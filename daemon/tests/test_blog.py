@@ -38,26 +38,32 @@ def test_build_blog_prompt_includes_activities():
 def test_build_blog_prompt_includes_journal():
     prompt = build_blog_prompt(
         target_date="2026-04-26",
-        summaries=[],
+        summaries=["Worked"],
         journal_content="Today I felt productive and learned a lot.",
     )
     assert "productive" in prompt
 
 
-def test_build_blog_prompt_empty_day():
-    prompt = build_blog_prompt(
-        target_date="2026-04-26",
-        summaries=[],
-        journal_content=None,
-    )
-    assert "2026-04-26" in prompt
-    assert isinstance(prompt, str)
-
-
 # ── BlogGenerator.generate ─────────────────────────────────────────────────────
+
+async def _add_activity():
+    from brn_daemon.db import get_db_path
+    async with aiosqlite.connect(get_db_path()) as conn:
+        await conn.execute(
+            "INSERT INTO activities (started_at, summary) VALUES ('2026-04-26T10:00:00', 'Built the blog feature')"
+        )
+        await conn.commit()
+
+
+async def test_blog_generator_writes_nothing_for_a_day_without_activities(db, tmp_home):
+    chat_fn = AsyncMock(return_value="Made up")
+    assert await BlogGenerator(chat_fn=chat_fn).generate(target_date=date(2026, 4, 26)) is None
+    chat_fn.assert_not_called()
+
 
 async def test_blog_generator_creates_post(db, tmp_home):
     from brn_daemon.db import get_db_path
+    await _add_activity()
     chat_fn = AsyncMock(return_value="## April 26 — Dev Log\n\nBuilt the blog feature today.")
 
     gen = BlogGenerator(chat_fn=chat_fn)
@@ -194,12 +200,12 @@ async def test_split_jobs_fire_journal_and_blog_events(tmp_home, db):
     bus.subscribe(EventNames.JOURNAL_GENERATED, listener)
     bus.subscribe(EventNames.BLOG_GENERATED, listener)
 
-    await _journal_job(journal_gen, bus, target_date=date(2026, 4, 26))
-    await _blog_job(blog_gen, bus, target_date=date(2026, 4, 26))
+    await _journal_job(journal_gen, bus)
+    await _blog_job(blog_gen, bus)
 
     names = [evt[0] for evt in received]
     assert names == [EventNames.JOURNAL_GENERATED, EventNames.BLOG_GENERATED]
-    assert received[0][1]["date"] == "2026-04-26"
+    assert received[0][1]["date"] == date.today().isoformat()
     assert received[0][1]["journal_content"] == "Today I built something great."
     assert received[1][1]["blog_content"] == "## Dev Log\n\nBuilt something."
 
@@ -223,8 +229,8 @@ async def test_journal_job_skips_event_when_user_edited(tmp_home, db):
     bus.subscribe(EventNames.JOURNAL_GENERATED, listener)
     bus.subscribe(EventNames.BLOG_GENERATED, listener)
 
-    await _journal_job(journal_gen, bus, target_date=date(2026, 4, 26))
-    await _blog_job(blog_gen, bus, target_date=date(2026, 4, 26))
+    await _journal_job(journal_gen, bus)
+    await _blog_job(blog_gen, bus)
 
     assert received == [EventNames.BLOG_GENERATED]
     blog_gen.generate.assert_called_once()

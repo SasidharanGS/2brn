@@ -23,20 +23,6 @@ from brn_daemon.db import get_brn_home
 
 logger = logging.getLogger(__name__)
 
-# Persistent mss instance — avoids CoreGraphics/D3D re-initialisation overhead on every tick.
-# mss is not thread-safe; all calls must remain on the same thread (the asyncio event loop
-# uses run_in_executor for CPU work, but capture itself stays on the main thread via the loop).
-_mss_instance: Any = None
-
-
-def _get_mss() -> Any:
-    """Return the shared mss instance, creating it on first call. Not used on Wayland,
-    where mss gets black frames: capture goes through the ScreenCast portal there."""
-    global _mss_instance
-    if _mss_instance is None:
-        _mss_instance = mss.mss()
-    return _mss_instance
-
 
 def get_active_app() -> tuple[str, str]:
     """Return (app_name, window_title) for the currently focused window."""
@@ -925,16 +911,19 @@ def capture_all_monitors_with_rects() -> list[tuple[int, "Image.Image", dict]]:
 
     On Wayland the frames come from the ScreenCast portal (CaptureUnavailable while it
     isn't running; a monitor with no frame yet is left out), and the rects are the
-    portal's logical ones, like the window rects. Elsewhere mss grabs them.
+    portal's logical ones, like the window rects. Elsewhere mss grabs them (on Wayland it
+    gets black frames).
     """
     if is_wayland_session():
         return _wayland().grab()
-    sct = _get_mss()
     results = []
-    for idx, monitor in enumerate(sct.monitors[1:], start=1):
-        raw = sct.grab(monitor)
-        img = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
-        results.append((idx, img, dict(monitor)))
+    # A new grabber each time: mss reads the list of displays once per instance, and on
+    # Windows an instance must be closed on the thread that made it.
+    with mss.MSS() as sct:
+        for idx, monitor in enumerate(sct.monitors[1:], start=1):
+            raw = sct.grab(monitor)
+            img = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
+            results.append((idx, img, dict(monitor)))
     return results
 
 

@@ -385,12 +385,13 @@ async def _grab_or_hold(ctx: AppContext) -> tuple[list, list] | None:
     back: the windows on screen can't be read (so excluded apps can't be kept out), or
     the screen can't be grabbed (on Wayland, while the portal session isn't running).
     The reason goes on
-    ``ctx.capture_unavailable`` for /status. The window list is read off the event loop
-    (it waits on the X server or D-Bus); the grab stays on it, since mss isn't
-    thread-safe."""
+    ``ctx.capture_unavailable`` for /status. Both run off the event loop, since the OS can
+    take seconds to answer. Grabs never overlap: only the capture loop calls this, and it
+    waits for each one."""
+    loop = asyncio.get_running_loop()
     try:
-        windows = await asyncio.get_running_loop().run_in_executor(None, get_windows_snapshot)
-        monitors = capture_all_monitors_with_rects()
+        windows = await loop.run_in_executor(None, get_windows_snapshot)
+        monitors = await loop.run_in_executor(None, capture_all_monitors_with_rects)
     except CaptureUnavailable as exc:
         if ctx.capture_unavailable != exc.reason:
             logger.warning("Capture is held back: %s", exc.reason)

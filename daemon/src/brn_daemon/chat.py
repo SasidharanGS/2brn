@@ -12,7 +12,9 @@ from brn_daemon.timeutil import utc_to_local
 
 logger = logging.getLogger(__name__)
 
-DISTANCE_CUTOFF = 0.8  # cosine distance threshold; docs above this are too dissimilar to be useful
+# Cosine distance beyond which a search result is unrelated. Belongs to the search model:
+# measured on real activity, 95% of answers were within 0.35 and the furthest was at 0.51.
+DISTANCE_CUTOFF = 0.5
 MAX_SEARCH_RESULTS = 10
 
 CHAT_SYSTEM_PROMPT = """You are a personal second brain assistant.
@@ -179,7 +181,7 @@ class ChatService:
         retrieval_text = f"{last_question}\n{question}" if last_question else question
 
         try:
-            embedding = await self._embed_client.embed(retrieval_text)
+            embedding = await self._embed_client.embed_query(retrieval_text)
         except Exception as exc:
             logger.exception("Failed to embed query")
             raise RuntimeError("Sorry, I couldn't process your question right now.") from exc

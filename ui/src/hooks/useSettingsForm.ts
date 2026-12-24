@@ -17,14 +17,8 @@ export const CHAT_PROVIDER_OPTIONS = [
   { value: 'cohere',            label: 'Cohere' },
 ]
 
-export const EMBED_PROVIDER_OPTIONS = [
-  { value: 'custom', label: 'Custom (non-standard format, e.g. enterprise gateways)' },
-  { value: 'openai', label: 'OpenAI-Compatible (OpenAI, Azure, Ollama, etc.)' },
-]
-
 export type SettingsFormState = {
   chatType: string; chatUrl: string; chatModel: string; chatKey: string
-  embedType: string; embedUrl: string; embedModel: string; embedKey: string
   joplinEnabled: boolean; joplinDbPath: string
 }
 
@@ -38,7 +32,6 @@ export function useSettingsForm() {
   const qc = useQueryClient()
   const [form, setForm] = useState<SettingsFormState>({
     chatType: '', chatUrl: '', chatModel: '', chatKey: '',
-    embedType: '', embedUrl: '', embedModel: '', embedKey: '',
     joplinEnabled: false, joplinDbPath: '',
   })
   const setField = <K extends keyof SettingsFormState>(key: K, value: SettingsFormState[K]) =>
@@ -104,10 +97,6 @@ export function useSettingsForm() {
       chatUrl:      activeId === 'chat-url'   ? prev.chatUrl   : settings.chat_provider.base_url,
       chatModel:    activeId === 'chat-model' ? prev.chatModel : settings.chat_provider.model,
       chatKey:      prev.chatKey,
-      embedType:    activeId === 'embed-type'  ? prev.embedType  : settings.embed_provider.type,
-      embedUrl:     activeId === 'embed-url'   ? prev.embedUrl   : settings.embed_provider.base_url,
-      embedModel:   activeId === 'embed-model' ? prev.embedModel : settings.embed_provider.model,
-      embedKey:     prev.embedKey,
       joplinEnabled: settings.joplin_enabled ?? false,
       joplinDbPath:  settings.joplin_db_path ?? '',
     }))
@@ -155,15 +144,11 @@ export function useSettingsForm() {
         type: form.chatType, base_url: form.chatUrl, model: form.chatModel,
         ...(form.chatKey ? { api_key: form.chatKey } : {}),
       },
-      embed_provider: {
-        type: form.embedType, base_url: form.embedUrl, model: form.embedModel,
-        ...(form.embedKey ? { api_key: form.embedKey } : {}),
-      },
       joplin_enabled: form.joplinEnabled,
       joplin_db_path: form.joplinDbPath.trim(),
     }),
     onSuccess: () => {
-      setField('chatKey', ''); setField('embedKey', '')
+      setField('chatKey', '')
       flash('Settings saved')
       qc.invalidateQueries({ queryKey: queryKeys.settings() })
     },

@@ -70,7 +70,7 @@ export default function Settings() {
           </SettingRow>
         </Section>
 
-        <ProviderFields form={form} setField={setField} hasChatKey={settings.has_chat_key} hasEmbedKey={settings.has_embed_key}
+        <ProviderFields form={form} setField={setField} hasChatKey={settings.has_chat_key}
           secretStore={settings.secret_store_available}>
           <div>
             <Button variant="primary" onClick={() => s.saveProviders.mutate()} disabled={s.saveProviders.isPending}>
@@ -198,8 +198,8 @@ export default function Settings() {
           </SettingRow>
           {s.backfillResult && <p className="k-field-hint" style={{ marginTop: 0 }}>{s.backfillResult}</p>}
           <div style={{ borderTop: '1px solid var(--k-rule)', paddingTop: 'var(--k-space-md)' }}>
-            <SettingRow label="Re-sync ChromaDB" hint="Re-embeds activities missing from the semantic search index (used by chat). Runs in the background.">
-              <Button variant="primary" onClick={() => { if (window.confirm('Re-embed activities missing from ChromaDB? This uses your embedding provider.')) s.runResync.mutate() }} disabled={s.runResync.isPending}>
+            <SettingRow label="Re-sync search index" hint="Adds activities missing from the search index that chat uses. Runs in the background, on your computer.">
+              <Button variant="primary" onClick={() => { if (window.confirm('Add activities missing from the search index? This runs on your computer.')) s.runResync.mutate() }} disabled={s.runResync.isPending}>
                 {s.runResync.isPending ? 'Running…' : 'Run'}
               </Button>
             </SettingRow>

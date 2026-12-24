@@ -18,14 +18,15 @@ sys.meta_path.insert(0, Block())
 
 from PIL import Image
 import brn_daemon.main  # builds the app (imports every route, LiteLLM, chromadb)
-from brn_daemon import dedup, embeddings, ocr
+from brn_daemon import dedup, embeddings, ocr, search_model
 
 img = Image.new("RGB", (64, 64), "white")
 assert dedup.is_duplicate(dedup.compute_phash(img), dedup.compute_phash(img))
 ocr._engine()  # loads the onnxruntime OCR models
 store = embeddings.ChromaStore(tempfile.mkdtemp())
-asyncio.run(store.add("a", "hi", {"k": 1}, [0.1, 0.2, 0.3]))
-assert asyncio.run(store.query([0.1, 0.2, 0.3], 1))["documents"] == [["hi"]]
+vector = asyncio.run(search_model.SearchModel().embed("hi"))  # the bundled search model
+asyncio.run(store.add("a", "hi", {"k": 1}, vector))
+assert asyncio.run(store.query(vector, 1))["documents"] == [["hi"]]
 loaded = [m for m in sys.modules if m.split(".")[0] in EXCLUDED]
 assert not loaded, loaded
 """

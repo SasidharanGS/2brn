@@ -98,8 +98,8 @@ whether the daemon is actually bound to them yet.
 The "Save to 2brn" share target. Persists the shared item to the additive
 `shared_notes` table **and** embeds it into the `note_memories` ChromaDB
 collection (so it surfaces in chat RAG alongside Joplin notes). Persisting is the
-guaranteed step; embedding is best-effort (a row with `embedded=0` is healed on a
-future resync if the provider is offline).
+guaranteed step; embedding is best-effort, with the built-in search
+model, so it needs no AI provider (a failure leaves the row at `embedded=0`).
 
 ```jsonc
 // request

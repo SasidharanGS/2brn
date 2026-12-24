@@ -196,7 +196,7 @@
       <span class="layer l3">Engineering</span>
       <h2>Making it searchable</h2>
       <p class="prose">After classification, the activity's <strong>summary</strong> (not the raw OCR text) is embedded and stored in the ChromaDB collection <code>activity_memories</code> (cosine distance), with id <code>activity-&lt;id&gt;</code> and metadata (timestamp, app, tags, local date, category, state). This is what <a href="ai.html#chat">chat</a> searches.</p>
-      <div class="callout"><strong>Which embedding model?</strong><p>Whatever you configure under Settings → Embed provider. There's no built-in default model: the default config leaves it empty, with type <code>custom</code>. Two client shapes are supported: OpenAI-compatible <code>/embeddings</code>, and a custom <code>{base}/v1/embeddings</code> format (<code>providers.py</code>).</p></div>
+      <div class="callout"><strong>Which search model?</strong><p>One built into 2brn (<code>search_model.py</code>), run on this computer. It doesn't depend on the AI model you choose.</p></div>
     </section>
 
     <section id="sessions">

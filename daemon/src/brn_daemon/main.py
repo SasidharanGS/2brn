@@ -50,9 +50,9 @@ from brn_daemon.inference import InferenceQueue
 from brn_daemon.journal import JournalGenerator
 from brn_daemon.llm import make_chat_fn
 from brn_daemon.plugins import EventBus, EventNames, PluginOrchestrator
-from brn_daemon.providers import make_embed_client
 from brn_daemon.purge import purge_old_captures, sweep_orphaned_screenshots
 from brn_daemon.repository import device_id_for_token, plugin_env_keys, touch_device
+from brn_daemon.search_model import SearchModel
 from brn_daemon.user_data import finish_pending_wipe, wipe_brn_home
 
 
@@ -140,7 +140,7 @@ async def lifespan(app: FastAPI):
         logger.warning("Local API authentication: DISABLED (could not create token file)")
 
     chat_fn, stream_fn = make_chat_fn()
-    embed_client = make_embed_client()
+    embed_client = SearchModel()
     ctx.embed_client = embed_client
     chroma = ChromaStore()
     embedding_service = EmbeddingService(embed_client=embed_client, chroma_store=chroma)
@@ -199,7 +199,7 @@ async def lifespan(app: FastAPI):
     asyncio.create_task(_startup_backfill_blog(blog_gen, event_bus, cfg.blog_schedule))
 
     inference_task = asyncio.create_task(inference_queue.run())
-    asyncio.create_task(inference_queue.heal_unembedded())
+    asyncio.create_task(_prepare_search_index(chroma, embed_client, inference_queue))
     asyncio.create_task(inference_queue.backfill_unclassified())
     if not cfg.paused:
         # Wayland: ask the ScreenCast portal for the screen now (the first time, the user
@@ -214,7 +214,7 @@ async def lifespan(app: FastAPI):
             from brn_daemon.joplin_watcher import JoplinWatcher
             vault_watcher = JoplinWatcher(
                 embed_client=embed_client,
-                chroma_client=chroma.chroma_client,
+                collection=chroma.note_collection,
                 db_path=Path(cfg.joplin_db_path) if cfg.joplin_db_path else None,
             )
             ctx.vault_watcher = vault_watcher
@@ -239,13 +239,24 @@ async def lifespan(app: FastAPI):
         except Exception:
             logger.exception("Plugin orchestrator stop failed")
         scheduler.shutdown()
-        await embed_client.aclose()
         if ctx.wipe_on_shutdown:
             # "Delete all my data": every service is stopped, so nothing is writing
             # to ~/.2brn while it's removed. The supervisor (Electron or launchd)
             # restarts the daemon, which then starts fresh — the first-run state.
             await asyncio.gather(capture_task, inference_task, return_exceptions=True)
             wipe_brn_home()
+
+
+async def _prepare_search_index(
+    chroma: ChromaStore, embed_client: SearchModel, inference_queue: InferenceQueue,
+) -> None:
+    """Bring the search index up to date: rebuild one filled by another search model,
+    then add activities that were never indexed."""
+    try:
+        await chroma.rebuild(embed_client)
+    except Exception:
+        logger.exception("Search index rebuild failed; it resumes at the next start")
+    await inference_queue.heal_unembedded()
 
 
 async def _journal_job(

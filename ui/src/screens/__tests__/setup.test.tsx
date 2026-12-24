@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest'
-import { act, render, renderHook, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, renderHook, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { KitProvider } from '../../ui-kit'
@@ -13,7 +13,7 @@ vi.mock('../../api/client', () => ({
     getExclusions: vi.fn().mockResolvedValue([]),
     getConnectionInfo: vi.fn(),
     updateSettings: vi.fn(),
-    testProviders: vi.fn(),
+    testProvider: vi.fn(),
     setScreenshotPassword: vi.fn(),
   },
 }))
@@ -21,10 +21,9 @@ vi.mock('../../api/client', () => ({
 import { api } from '../../api/client'
 
 const unconfigured = {
-  paused: false, purge_months: 3, has_chat_key: false, has_embed_key: false, secret_store_available: true,
+  paused: false, purge_months: 3, has_chat_key: false, secret_store_available: true,
   screenshot_encryption_enabled: false,
   chat_provider: { type: 'openai_compatible', base_url: '', model: '' },
-  embed_provider: { type: 'custom', base_url: '', model: '' },
   capture_interval_seconds: 60, change_cooldown_seconds: 5, max_idle_tick_seconds: 16, similarity_threshold: 0.95,
   joplin_enabled: false, joplin_db_path: '', lan_access: false,
 }
@@ -228,7 +227,6 @@ describe('Setup wizard', () => {
     const body = (api.updateSettings as Mock).mock.calls[0][0]
     expect(body).toEqual({
       chat_provider: { type: 'openai', base_url: 'https://api.openai.com/v1', model: 'gpt-6-luna', api_key: 'sk-test' },
-      embed_provider: { type: 'openai', base_url: 'https://api.openai.com/v1', model: 'text-embedding-3-small', api_key: 'sk-test' },
     })
     // Saving moves on to the next step.
     expect(await screen.findByText('Start 2brn when you log in')).toBeInTheDocument()
@@ -270,26 +268,37 @@ describe('Setup wizard', () => {
     await waitFor(() => expect(bridge.detectLocalAI).toHaveBeenCalledTimes(2))
   })
 
-  it('Private & free: downloads a missing model, then saves Ollama without a cloud notice', async () => {
-    const bridge = mockBridge({ ...mac, detected: { ollama: ['llama3.2:latest'], lmstudio: null } })
+  it('Private & free: downloads a model when Ollama has none, then saves it without a cloud notice', async () => {
+    const bridge = mockBridge({ ...mac, detected: { ollama: ['nomic-embed-text:latest'], lmstudio: null } })
     renderSetup()
     await goToAiStep()
     fireEvent.click(screen.getByRole('button', { name: /Private & free/ }))
     expect(await screen.findByText('Ollama is running')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Use Ollama' })).toBeDisabled()
+    // A search model can't write, so it doesn't count.
+    expect(screen.queryByRole('button', { name: 'Use Ollama' })).not.toBeInTheDocument()
 
     bridge.detectLocalAI.mockResolvedValue({ ollama: ['llama3.2:latest', 'nomic-embed-text:latest'], lmstudio: null })
-    fireEvent.click(screen.getByRole('button', { name: 'Download' }))
-    await waitFor(() => expect(bridge.ollamaPull).toHaveBeenCalledWith('nomic-embed-text'))
-    const use = await screen.findByRole('button', { name: 'Use Ollama' })
-    await waitFor(() => expect(use).toBeEnabled())
-
-    fireEvent.click(use)
+    fireEvent.click(screen.getByRole('button', { name: /Download llama3.2/ }))
+    await waitFor(() => expect(bridge.ollamaPull).toHaveBeenCalledWith('llama3.2'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Use Ollama' }))
     await waitFor(() => expect(api.updateSettings).toHaveBeenCalledWith({
-      chat_provider: { type: 'openai_compatible', base_url: 'http://localhost:11434/v1', model: 'llama3.2' },
-      embed_provider: { type: 'openai', base_url: 'http://localhost:11434/v1', model: 'nomic-embed-text' },
+      chat_provider: { type: 'openai_compatible', base_url: 'http://localhost:11434/v1', model: 'llama3.2:latest' },
     }))
     expect(screen.queryByText(/what goes to/)).not.toBeInTheDocument()
+  })
+
+  it('Private & free: uses whichever installed Ollama model is picked', async () => {
+    mockBridge({ ...mac, detected: { ollama: ['llama3.2:latest', 'qwen3:14b', 'nomic-embed-text:latest'], lmstudio: null } })
+    renderSetup()
+    await goToAiStep()
+    fireEvent.click(screen.getByRole('button', { name: /Private & free/ }))
+    const select = await screen.findByRole('combobox')
+    expect(within(select).getAllByRole('option').map(o => o.textContent)).toEqual(['llama3.2:latest', 'qwen3:14b'])
+    fireEvent.change(select, { target: { value: 'qwen3:14b' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Use Ollama' }))
+    await waitFor(() => expect(api.updateSettings).toHaveBeenCalledWith({
+      chat_provider: { type: 'openai_compatible', base_url: 'http://localhost:11434/v1', model: 'qwen3:14b' },
+    }))
   })
 
   it('Private & free: offers the models a running LM Studio serves', async () => {
@@ -300,7 +309,6 @@ describe('Setup wizard', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Use LM Studio' }))
     await waitFor(() => expect(api.updateSettings).toHaveBeenCalledWith({
       chat_provider: { type: 'openai_compatible', base_url: 'http://localhost:1234/v1', model: 'qwen-chat' },
-      embed_provider: { type: 'openai', base_url: 'http://localhost:1234/v1', model: 'text-embedding-nomic' },
     }))
   })
 
@@ -309,11 +317,9 @@ describe('Setup wizard', () => {
     renderSetup()
     await goToAiStep()
     fireEvent.click(screen.getByRole('button', { name: /Advanced/ }))
-    await screen.findByText('Chat Provider')
+    await screen.findByText('AI model')
     const chatUrl = document.getElementById('chat-url') as HTMLInputElement
-    const embedUrl = document.getElementById('embed-url') as HTMLInputElement
     fireEvent.change(chatUrl, { target: { value: 'https://api.groq.com/openai/v1' } })
-    fireEvent.change(embedUrl, { target: { value: 'http://localhost:11434/v1' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(await screen.findByText(/what goes to api\.groq\.com/)).toBeInTheDocument()
     expect(api.updateSettings).not.toHaveBeenCalled()
@@ -327,9 +333,8 @@ describe('Setup wizard', () => {
 
   it('tests the connection on the last step and finishes', async () => {
     mockBridge({ ...mac, platform: 'linux' })
-    ;(api.testProviders as Mock).mockResolvedValue({
-      chat: { ok: true, error: null },
-      embed: { ok: false, error: 'The API key was rejected. Check that it is correct and still active.' },
+    ;(api.testProvider as Mock).mockResolvedValue({
+      ok: false, error: 'The API key was rejected. Check that it is correct and still active.',
     })
     const onDone = renderSetup()
     fireEvent.click(await screen.findByRole('button', { name: 'Get started' }))
@@ -338,7 +343,9 @@ describe('Setup wizard', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Next' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Test connection' }))
     expect(await screen.findByText(/API key was rejected/)).toBeInTheDocument()
-    expect(screen.getByText('Working')).toBeInTheDocument()
+    ;(api.testProvider as Mock).mockResolvedValue({ ok: true, error: null })
+    fireEvent.click(screen.getByRole('button', { name: 'Test again' }))
+    expect(await screen.findByText('Working')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Skip setup' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Finish' }))
     expect(onDone).toHaveBeenCalledTimes(1)

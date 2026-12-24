@@ -3,9 +3,9 @@ import { api } from '../../api/client'
 import type { ProviderCheck } from '../../api/types'
 import { Badge, Button, Heading, SettingRow } from '../../ui-kit'
 
-// Last step: one tiny request to each saved provider, with plain-language results.
+// Last step: one tiny request to the saved provider, with a plain-language result.
 export default function TestConnectionStep() {
-  const test = useMutation({ mutationFn: api.testProviders })
+  const test = useMutation({ mutationFn: api.testProvider })
   const result = test.data
 
   return (
@@ -27,10 +27,9 @@ export default function TestConnectionStep() {
       )}
       {result && (
         <>
-          <CheckRow label="Writing & chat" check={result.chat} />
-          <CheckRow label="Search" check={result.embed} />
+          <CheckRow label="Your AI model" check={result} />
           <p className="k-field-hint" style={{ marginTop: 0 }}>
-            {result.chat.ok && result.embed.ok
+            {result.ok
               ? 'All set — 2brn is ready.'
               : 'You can go back to fix this, or finish now and change it later in Settings.'}
           </p>

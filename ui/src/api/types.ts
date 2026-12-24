@@ -166,9 +166,7 @@ export interface BlogScheduleConfig {
 
 export interface AppSettings {
   chat_provider: ProviderConfig
-  embed_provider: ProviderConfig
   has_chat_key: boolean
-  has_embed_key: boolean
   secret_store_available: boolean
   capture_interval_seconds: number
   change_cooldown_seconds: number
@@ -196,7 +194,6 @@ export interface ProviderConfigUpdate {
 
 export interface SettingsUpdateRequest {
   chat_provider?: ProviderConfigUpdate
-  embed_provider?: ProviderConfigUpdate
   capture_interval_seconds?: number
   change_cooldown_seconds?: number
   max_idle_tick_seconds?: number
@@ -214,11 +211,6 @@ export interface SettingsUpdateRequest {
 export interface ProviderCheck {
   ok: boolean
   error: string | null
-}
-
-export interface ProviderTestResult {
-  chat: ProviderCheck
-  embed: ProviderCheck
 }
 
 export interface BackfillResponse {

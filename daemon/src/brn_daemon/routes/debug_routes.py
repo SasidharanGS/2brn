@@ -134,9 +134,6 @@ async def get_diagnostics(ctx: AppContext = Depends(get_context)) -> str:
         "chat_provider_type": cfg.chat_provider.type,
         "chat_model": cfg.chat_provider.model,
         "chat_provider_location": provider_location(cfg.chat_provider.base_url),
-        "embed_provider_type": cfg.embed_provider.type,
-        "embed_model": cfg.embed_provider.model,
-        "embed_provider_location": provider_location(cfg.embed_provider.base_url),
         "lan_access": cfg.lan_access,
         "joplin_enabled": cfg.joplin_enabled,
     }

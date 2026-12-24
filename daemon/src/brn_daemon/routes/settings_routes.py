@@ -17,12 +17,10 @@ from brn_daemon.config import (
     blog_cron_kwargs,
     delete_screenshot_password,
     get_chat_api_key,
-    get_embed_api_key,
     load_config,
     save_config,
     secret_store_available,
     set_chat_api_key,
-    set_embed_api_key,
     set_screenshot_password,
 )
 from brn_daemon.context import AppContext, get_context
@@ -40,7 +38,6 @@ from brn_daemon.encryption import (
     verify_password,
 )
 from brn_daemon.llm import make_chat_kwargs
-from brn_daemon.providers import make_embed_client
 from brn_daemon.repository import mark_captures_decrypted, mark_captures_encrypted
 from brn_daemon.services import rebuild_ai_clients
 
@@ -88,9 +85,7 @@ class ScheduleConfigIn(BaseModel):
 
 class SettingsResponse(BaseModel):
     chat_provider: ProviderConfigOut
-    embed_provider: ProviderConfigOut
     has_chat_key: bool
-    has_embed_key: bool
     secret_store_available: bool  # False: API keys and the screenshot password can't be saved
     capture_interval_seconds: int
     change_cooldown_seconds: float
@@ -126,7 +121,6 @@ class BlogScheduleIn(BaseModel):
 
 class SettingsUpdateRequest(BaseModel):
     chat_provider: ProviderConfigIn | None = None
-    embed_provider: ProviderConfigIn | None = None
     capture_interval_seconds: Annotated[int, Field(ge=1)] | None = None
     change_cooldown_seconds: Annotated[float, Field(ge=0)] | None = None
     max_idle_tick_seconds: Annotated[float, Field(ge=1)] | None = None
@@ -147,16 +141,12 @@ class ExclusionRequest(BaseModel):
 async def get_settings(request: Request, ctx: AppContext = Depends(get_context)):
     cfg = await asyncio.get_event_loop().run_in_executor(None, load_config)
     cp = cfg.chat_provider
-    ep = cfg.embed_provider
     # Extra headers can carry a provider's credentials: the desktop only, never a phone.
     from_phone = getattr(request.state, "device_id", None) is not None
     return SettingsResponse(
         chat_provider=ProviderConfigOut(type=cp.type, base_url=cp.base_url, model=cp.model,
                                         extra_headers={} if from_phone else cp.extra_headers),
-        embed_provider=ProviderConfigOut(type=ep.type, base_url=ep.base_url, model=ep.model,
-                                         extra_headers={} if from_phone else ep.extra_headers),
         has_chat_key=bool(get_chat_api_key()),
-        has_embed_key=bool(get_embed_api_key()),
         secret_store_available=secret_store_available(),
         capture_interval_seconds=cfg.capture_interval_seconds,
         change_cooldown_seconds=cfg.change_cooldown_seconds,
@@ -182,7 +172,7 @@ async def get_settings(request: Request, ctx: AppContext = Depends(get_context))
 
 @router.put("/settings")
 async def update_settings(body: SettingsUpdateRequest, ctx: AppContext = Depends(get_context)):
-    if any(p and p.api_key for p in (body.chat_provider, body.embed_provider)):
+    if body.chat_provider and body.chat_provider.api_key:
         _require_secret_store()
     cfg = load_config()
     if body.chat_provider:
@@ -197,18 +187,6 @@ async def update_settings(body: SettingsUpdateRequest, ctx: AppContext = Depends
             cfg.chat_provider.extra_headers = p.extra_headers
         if p.api_key:
             set_chat_api_key(p.api_key)
-    if body.embed_provider:
-        p = body.embed_provider
-        if p.type is not None:
-            cfg.embed_provider.type = p.type
-        if p.base_url is not None:
-            cfg.embed_provider.base_url = p.base_url
-        if p.model is not None:
-            cfg.embed_provider.model = p.model
-        if p.extra_headers is not None:
-            cfg.embed_provider.extra_headers = p.extra_headers
-        if p.api_key:
-            set_embed_api_key(p.api_key)
     if body.capture_interval_seconds is not None:
         cfg.capture_interval_seconds = body.capture_interval_seconds
     if body.change_cooldown_seconds is not None:
@@ -258,19 +236,14 @@ async def update_settings(body: SettingsUpdateRequest, ctx: AppContext = Depends
             except JobLookupError:
                 logger.warning("blog_job not found in scheduler; schedule saved but not live-applied")
     save_config(cfg)
-    if body.chat_provider is not None or body.embed_provider is not None:
-        await rebuild_ai_clients(ctx)
+    if body.chat_provider is not None:
+        rebuild_ai_clients(ctx)
     return {"ok": True}
 
 
 class ProviderCheck(BaseModel):
     ok: bool
     error: str | None = None
-
-
-class ProviderTestResponse(BaseModel):
-    chat: ProviderCheck
-    embed: ProviderCheck
 
 
 def _plain_error(exc: Exception, base_url: str, model: str) -> str:
@@ -309,27 +282,11 @@ async def _check_chat() -> ProviderCheck:
     return ProviderCheck(ok=True)
 
 
-async def _check_embed() -> ProviderCheck:
-    ep = load_config().embed_provider
-    if not ep.model:
-        return ProviderCheck(ok=False, error="No embedding model is set up yet.")
-    client = make_embed_client()
-    try:
-        await client.embed("2brn connection test")
-    except Exception as exc:  # httpx, openai, or a malformed-response error
-        logger.warning("Embed provider test failed: %s", exc)
-        return ProviderCheck(ok=False, error=_plain_error(exc, ep.base_url, ep.model))
-    finally:
-        await client.aclose()
-    return ProviderCheck(ok=True)
-
-
-@router.post("/settings/test-providers", response_model=ProviderTestResponse)
-async def test_providers():
-    """One tiny chat completion and one embedding with the saved providers (the
-    setup wizard's "Test connection"). Failures come back as plain sentences."""
-    chat, embed = await asyncio.gather(_check_chat(), _check_embed())
-    return ProviderTestResponse(chat=chat, embed=embed)
+@router.post("/settings/test-provider", response_model=ProviderCheck)
+async def test_provider():
+    """One tiny chat completion with the saved provider (the setup wizard's "Test
+    connection"). A failure comes back as a plain sentence."""
+    return await _check_chat()
 
 
 @router.post("/settings/paused")
@@ -396,53 +353,11 @@ async def remove_exclusion(app_name: str, ctx: AppContext = Depends(get_context)
 
 @router.post("/settings/resync-chroma")
 async def resync_chroma(ctx: AppContext = Depends(get_context)):
-    """Backfill all activities with summaries that are not yet in ChromaDB."""
-    from brn_daemon.embeddings import EmbeddingService
-    from brn_daemon.providers import make_embed_client
-
-    async def _run_backfill() -> int:
-        embed_client = make_embed_client()
-        chroma = ctx.chroma_store
-        if chroma is None:
-            from brn_daemon.embeddings import ChromaStore
-            chroma = ChromaStore()
-        service = EmbeddingService(embed_client=embed_client, chroma_store=chroma)
-        synced = 0
-        async with get_conn() as conn:
-            conn.row_factory = aiosqlite.Row
-            cur = await conn.execute(
-                """SELECT a.id, a.summary, a.task_category, a.productivity_state,
-                          a.tags, a.started_at, c.app_name
-                   FROM activities a
-                   LEFT JOIN captures c ON c.id = a.capture_id
-                   WHERE a.summary IS NOT NULL AND a.summary != ''
-                   AND (a.chroma_id IS NULL OR a.chroma_id = '')
-                   ORDER BY a.started_at"""
-            )
-            rows = await cur.fetchall()
-        from brn_daemon.timeutil import utc_iso_to_local_date
-        BATCH = 64
-        batch: list[dict] = []
-        for row in rows:
-            metadata = {
-                "timestamp": row["started_at"] or "",
-                "app_name": row["app_name"] or "",
-                "tags": row["tags"] or "",
-                "date": utc_iso_to_local_date(row["started_at"]),
-                "task_category": row["task_category"] or "other",
-                "productivity_state": row["productivity_state"] or "idle",
-                "source": "activity",
-            }
-            batch.append({"activity_id": row["id"], "summary": row["summary"], "metadata": metadata})
-            if len(batch) >= BATCH:
-                synced += await service.embed_activities_batch(batch)
-                batch = []
-        if batch:
-            synced += await service.embed_activities_batch(batch)
-        return synced
-
-    _spawn(_run_backfill())
-    return {"ok": True, "message": "ChromaDB re-sync started in background"}
+    """Add activities with a summary that aren't in the search index yet."""
+    if ctx.inference_queue is None:
+        raise HTTPException(503, "Inference queue is not running")
+    _spawn(ctx.inference_queue.heal_unembedded())
+    return {"ok": True, "message": "Search index re-sync started in background"}
 
 
 @router.get("/settings/chroma-status")

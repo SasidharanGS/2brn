@@ -4,6 +4,7 @@ import inspect
 import aiosqlite
 from unittest.mock import AsyncMock, MagicMock
 from brn_daemon.embeddings import EmbeddingService, ChromaStore
+from brn_daemon.search_model import MODEL_ID
 
 @pytest.fixture
 def chroma_store(tmp_home):
@@ -18,7 +19,7 @@ def mock_gateway():
 def test_chroma_store_initialises(chroma_store):
     col = chroma_store.collection
     assert col is not None
-    assert col.name == "activity_memories"
+    assert col.name == f"activity_memories-{MODEL_ID}"
 
 async def test_chroma_store_add_and_query(chroma_store):
     await chroma_store.add(
@@ -125,3 +126,84 @@ async def test_embed_activity_reports_whether_it_embedded(tmp_home):
     working = MagicMock()
     working.embed = AsyncMock(return_value=[0.1, 0.2])
     assert await EmbeddingService(working, store).embed_activity(1, "s", {}) is True
+
+
+# ── Rebuilding an index filled by another search model ───────────────────────
+
+OLD = "activity_memories"  # the name before indexes were named after their model
+
+
+def _embedder(dim: int = 4) -> MagicMock:
+    client = MagicMock()
+    client.embed_batch = AsyncMock(side_effect=lambda texts: [[0.1] * dim for _ in texts])
+    return client
+
+
+def _fill_old(store: ChromaStore, name: str, n: int) -> None:
+    store._client.get_or_create_collection(name).add(
+        ids=[f"activity-{i}" for i in range(n)], documents=[f"text {i}" for i in range(n)],
+        metadatas=[{"date": "2026-12-01", "n": i} for i in range(n)], embeddings=[[0.5] * 7] * n,
+    )
+
+
+def _names(store: ChromaStore) -> set[str]:
+    return {c.name for c in store._client.list_collections()}
+
+
+async def test_rebuild_moves_every_entry_and_drops_the_old_index(tmp_path):
+    store = ChromaStore(str(tmp_path))
+    _fill_old(store, OLD, 300)  # more than one batch, and vectors of another size
+    _fill_old(store, "note_memories-some-older-model", 3)
+
+    assert await store.rebuild(_embedder()) == 303
+
+    assert store.collection.count() == 300
+    assert store.note_collection.count() == 3
+    moved = store.collection.get(ids=["activity-299"], include=["documents", "metadatas"])
+    assert moved["documents"] == ["text 299"]
+    assert moved["metadatas"] == [{"date": "2026-12-01", "n": 299}]
+    assert _names(store) == {store.collection.name, store.note_collection.name}
+    assert (await store.query([0.1] * 4, 1))["documents"][0]  # searchable at the new size
+
+
+async def test_interrupted_rebuild_keeps_the_old_index_and_resumes(tmp_path):
+    store = ChromaStore(str(tmp_path))
+    _fill_old(store, OLD, 300)
+    failing = _embedder()
+    failing.embed_batch = AsyncMock(side_effect=[[[0.1] * 4] * 256, RuntimeError("stopped")])
+    with pytest.raises(RuntimeError):
+        await store.rebuild(failing)
+    assert OLD in _names(store)
+
+    assert await store.rebuild(_embedder()) == 44  # only what was left
+    assert store.collection.count() == 300
+    assert OLD not in _names(store)
+
+
+async def test_rebuild_keeps_newer_entries_and_deletions(tmp_path):
+    store = ChromaStore(str(tmp_path))
+    _fill_old(store, OLD, 3)
+    await store.add("activity-0", "newer text", {"date": "2026-12-02"}, [0.1] * 4)
+    store.delete_activities(["activity-1"])
+
+    await store.rebuild(_embedder())
+
+    kept = store.collection.get(include=["documents"])
+    assert dict(zip(kept["ids"], kept["documents"])) == {"activity-0": "newer text", "activity-2": "text 2"}
+
+
+async def test_rebuild_does_nothing_when_the_index_is_current(tmp_path):
+    store = ChromaStore(str(tmp_path))
+    await store.add("activity-0", "text", {"a": 1}, [0.1] * 4)
+    embedder = _embedder()
+    assert await store.rebuild(embedder) == 0
+    embedder.embed_batch.assert_not_called()
+
+
+async def test_changed_labels_are_used_by_the_filter(tmp_path):
+    store = ChromaStore(str(tmp_path))
+    await store.add("activity-5", "text", {"date": "2026-12-01", "task_category": "play"}, [0.1] * 4)
+    await store.set_activity_labels("activity-5", "work", "focused")
+    found = await store.query([0.1] * 4, 5, where={"task_category": "work"})
+    assert found["ids"] == [["activity-5"]]
+    assert found["metadatas"][0][0]["date"] == "2026-12-01"  # the rest is kept

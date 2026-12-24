@@ -140,7 +140,6 @@ STATUS = {
     "activity_memories": 1200, "note_memories": 30,
     "daemon_version": "0.1.0", "python_version": "3.12.4", "capture_interval_seconds": 60,
     "chat_provider_type": "openai_compatible", "chat_model": "gpt-4o-mini", "chat_provider_location": "remote",
-    "embed_provider_type": "custom", "embed_model": "", "embed_provider_location": "not set",
     "lan_access": False, "joplin_enabled": True,
 }
 
@@ -170,7 +169,6 @@ def test_report_contains_status_and_logs_but_nothing_sensitive():
     assert "captures today: 42" in report
     assert "inference queue: 2 queued, 1 dropped, 3 failed" in report
     assert "chat provider: openai_compatible / gpt-4o-mini (remote)" in report
-    assert "embed provider: custom / no model (not set)" in report
     assert "Joplin sync: on" in report
     assert "brn_daemon.capture_pipeline: Capture #12 → inference queued" in report
     assert f"brn_daemon.inference: Failed to parse inference response | raw: {REDACTED}" in report

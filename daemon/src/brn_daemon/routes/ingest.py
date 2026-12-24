@@ -170,7 +170,7 @@ async def delete_note(note_id: int, ctx: AppContext = Depends(get_context)):
             try:
                 loop = asyncio.get_running_loop()
                 await loop.run_in_executor(
-                    None, lambda: chroma.note_collection.delete(ids=[chroma_id])
+                    None, lambda: chroma.delete_notes([chroma_id])
                 )
             except Exception:
                 logger.exception("Failed to delete shared note %d from chroma", note_id)

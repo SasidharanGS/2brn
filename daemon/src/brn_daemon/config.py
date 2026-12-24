@@ -18,7 +18,7 @@ KEYCHAIN_SERVICE = "2brn"
 KEYCHAIN_SERVICE_PLUGINS = "2brn-plugins"
 KEYCHAIN_USERNAME = "gateway_token"
 KEYCHAIN_CHAT_KEY = "chat_api_key"
-KEYCHAIN_EMBED_KEY = "embed_api_key"
+KEYCHAIN_EMBED_KEY = "embed_api_key"  # saved by 0.2.0 and earlier; only deleted now
 KEYCHAIN_SCREENSHOT_PASSWORD = "screenshot_password"
 
 
@@ -71,11 +71,6 @@ class BlogScheduleConfig:
 class Config:
     chat_provider: ProviderConfig = field(default_factory=lambda: ProviderConfig(
         type="openai_compatible",
-        base_url="",
-        model="",
-    ))
-    embed_provider: ProviderConfig = field(default_factory=lambda: ProviderConfig(
-        type="custom",
         base_url="",
         model="",
     ))
@@ -154,7 +149,6 @@ def load_config() -> Config:
         data = json.loads(path.read_text())
         return Config(
             chat_provider=_parse_provider(data.get("chat_provider", {})),
-            embed_provider=_parse_provider(data.get("embed_provider", {})),
             capture_interval_seconds=data.get("capture_interval_seconds", 60),
             change_cooldown_seconds=data.get("change_cooldown_seconds", 5.0),
             max_idle_tick_seconds=data.get("max_idle_tick_seconds", 16.0),
@@ -183,7 +177,6 @@ def save_config(cfg: Config) -> None:
 
     data = {
         "chat_provider": _provider_dict(cfg.chat_provider),
-        "embed_provider": _provider_dict(cfg.embed_provider),
         "capture_interval_seconds": cfg.capture_interval_seconds,
         "change_cooldown_seconds": cfg.change_cooldown_seconds,
         "max_idle_tick_seconds": cfg.max_idle_tick_seconds,
@@ -256,24 +249,12 @@ def get_chat_api_key() -> str | None:
     return get_api_key(KEYCHAIN_CHAT_KEY, "BRN_CHAT_API_KEY")
 
 
-def get_embed_api_key() -> str | None:
-    return get_api_key(KEYCHAIN_EMBED_KEY, "BRN_EMBED_API_KEY")
-
-
 def set_chat_api_key(token: str) -> None:
     try:
         import keyring
         keyring.set_password(KEYCHAIN_SERVICE, KEYCHAIN_CHAT_KEY, token)
     except Exception as exc:
         raise RuntimeError(f"Could not save chat API key to keychain: {exc}") from exc
-
-
-def set_embed_api_key(token: str) -> None:
-    try:
-        import keyring
-        keyring.set_password(KEYCHAIN_SERVICE, KEYCHAIN_EMBED_KEY, token)
-    except Exception as exc:
-        raise RuntimeError(f"Could not save embed API key to keychain: {exc}") from exc
 
 
 def get_screenshot_password() -> str | None:

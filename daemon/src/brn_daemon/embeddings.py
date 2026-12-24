@@ -5,11 +5,15 @@ import chromadb
 from chromadb.config import Settings
 
 from brn_daemon.db import get_brn_home, get_conn
+from brn_daemon.search_model import MODEL_ID
 
 logger = logging.getLogger(__name__)
 
-COLLECTION_NAME = "activity_memories"
-NOTE_COLLECTION_NAME = "note_memories"
+# The index's two kinds of entry. Each is a collection named after the search model that
+# filled it, because vectors from different models can't be compared.
+ACTIVITIES = "activity_memories"
+NOTES = "note_memories"
+REBUILD_BATCH = 256
 
 
 class ChromaStore:
@@ -19,14 +23,21 @@ class ChromaStore:
             path=dir_path,
             settings=Settings(anonymized_telemetry=False),
         )
-        self._collection = self._client.get_or_create_collection(
-            name=COLLECTION_NAME,
-            metadata={"hnsw:space": "cosine"},
+        self._collection = self._current(ACTIVITIES)
+        self._note_collection = self._current(NOTES)
+
+    def _current(self, kind: str):
+        """The collection of `kind` for the search model in use."""
+        return self._client.get_or_create_collection(
+            name=f"{kind}-{MODEL_ID}", metadata={"hnsw:space": "cosine"},
         )
-        self._note_collection = self._client.get_or_create_collection(
-            name=NOTE_COLLECTION_NAME,
-            metadata={"hnsw:space": "cosine"},
-        )
+
+    def _older(self, kind: str) -> list:
+        """Collections of `kind` filled by another model, which this one can't search."""
+        return [
+            c for c in self._client.list_collections()
+            if (c.name == kind or c.name.startswith(f"{kind}-")) and c.name != f"{kind}-{MODEL_ID}"
+        ]
 
     @property
     def collection(self):
@@ -36,9 +47,62 @@ class ChromaStore:
     def note_collection(self):
         return self._note_collection
 
-    @property
-    def chroma_client(self):
-        return self._client
+    def delete_activities(self, ids: list[str]) -> None:
+        self._delete(ACTIVITIES, ids)
+
+    def delete_notes(self, ids: list[str]) -> None:
+        self._delete(NOTES, ids)
+
+    def _delete(self, kind: str, ids: list[str]) -> None:
+        # Older collections too, or an unfinished rebuild would bring the entries back.
+        for collection in [self._current(kind), *self._older(kind)]:
+            collection.delete(ids=ids)
+
+    async def set_activity_labels(self, doc_id: str, category: str, state: str) -> None:
+        """Keep the index's copy of an activity's labels, which chat filters on, up to date."""
+        await asyncio.get_running_loop().run_in_executor(None, lambda: self._collection.update(
+            ids=[doc_id], metadatas=[{"task_category": category, "productivity_state": state}],
+        ))
+
+    async def rebuild(self, embed_client) -> int:
+        """Move entries stored by another search model into this one's index, then drop the
+        old collections. Returns how many moved.
+
+        The text is stored beside each vector, so nothing is asked of the chat model. An
+        interrupted rebuild resumes: entries already moved are skipped, and an old
+        collection goes only once everything in it has moved.
+        """
+        loop = asyncio.get_running_loop()
+        moved = 0
+        for kind in (ACTIVITIES, NOTES):
+            target = self._current(kind)
+            for old in await loop.run_in_executor(None, self._older, kind):
+                logger.info("Search index: rebuilding from %s", old.name)
+                every_id = (await loop.run_in_executor(None, lambda: old.get(include=[])))["ids"]
+                for i in range(0, len(every_id), REBUILD_BATCH):
+                    batch = every_id[i : i + REBUILD_BATCH]
+                    page = await loop.run_in_executor(
+                        None, lambda: old.get(ids=batch, include=["documents", "metadatas"]),
+                    )
+                    done = set((await loop.run_in_executor(
+                        None, lambda: target.get(ids=batch, include=[]),
+                    ))["ids"])
+                    rows = [
+                        row for row in zip(page["ids"], page["documents"] or [], page["metadatas"] or [])
+                        if row[0] not in done and row[1]
+                    ]
+                    if not rows:
+                        continue
+                    ids, documents, metadatas = (list(column) for column in zip(*rows))
+                    vectors = await embed_client.embed_batch(documents)
+                    await loop.run_in_executor(None, lambda: target.upsert(
+                        ids=ids, documents=documents, metadatas=metadatas, embeddings=vectors,
+                    ))
+                    moved += len(rows)
+                await loop.run_in_executor(None, self._client.delete_collection, old.name)
+        if moved:
+            logger.info("Search index: rebuilt %d entries", moved)
+        return moved
 
     async def add(self, doc_id: str, text: str, metadata: dict, embedding: list[float]) -> None:
         loop = asyncio.get_running_loop()

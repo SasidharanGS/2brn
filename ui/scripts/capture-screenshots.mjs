@@ -125,9 +125,7 @@ const STUB_INSIGHTS_SUMMARY = {
 
 const STUB_SETTINGS = {
   chat_provider: { type: 'openai', base_url: 'https://api.openai.com/v1', model: 'gpt-4o' },
-  embed_provider: { type: 'openai', base_url: 'https://api.openai.com/v1', model: 'text-embedding-3-small' },
   has_chat_key: true,
-  has_embed_key: true,
   capture_interval_seconds: 60,
   change_cooldown_seconds: 10,
   max_idle_tick_seconds: 300,

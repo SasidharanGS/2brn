@@ -1,4 +1,5 @@
 import calendar
+import logging
 import re
 
 import aiosqlite
@@ -8,6 +9,8 @@ from pydantic import BaseModel, Field
 from brn_daemon.context import AppContext, get_context
 from brn_daemon.db import get_conn
 from brn_daemon.timeutil import local_day_bounds_utc, local_range_bounds_utc, utc_iso_to_local_date
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -132,7 +135,9 @@ class OverrideRequest(BaseModel):
 
 
 @router.patch("/activities/{activity_id}/override")
-async def override_activity(activity_id: int, body: OverrideRequest):
+async def override_activity(
+    activity_id: int, body: OverrideRequest, ctx: AppContext = Depends(get_context),
+):
     from brn_daemon.inference import VALID_CATEGORIES, VALID_STATES
     if body.task_category not in VALID_CATEGORIES or body.productivity_state not in VALID_STATES:
         raise HTTPException(400, "Invalid category or state")
@@ -145,4 +150,11 @@ async def override_activity(activity_id: int, body: OverrideRequest):
         await conn.commit()
         if cur.rowcount == 0:
             raise HTTPException(404, "Activity not found")
+    if ctx.chroma_store is not None:
+        try:
+            await ctx.chroma_store.set_activity_labels(
+                f"activity-{activity_id}", body.task_category, body.productivity_state,
+            )
+        except Exception:
+            logger.exception("Could not update activity %d in the search index", activity_id)
     return {"ok": True}

@@ -21,19 +21,16 @@ export const OPENAI_KEYS_URL = 'https://platform.openai.com/api-keys'
 export const OLLAMA_URL = 'http://localhost:11434/v1'
 export const LM_STUDIO_URL = 'http://localhost:1234/v1'
 
-/** The models the wizard downloads into Ollama (sizes from ollama.com/library). */
-export const OLLAMA_MODELS = {
-  chat: { name: 'llama3.2', size: '2.0 GB' },
-  embed: { name: 'nomic-embed-text', size: '274 MB' },
-} as const
+/** The model the wizard offers to download into Ollama (size from ollama.com/library):
+ *  small enough for most computers. */
+export const OLLAMA_STARTER_MODEL = { name: 'llama3.2', size: '2.0 GB' } as const
 
 export const OPENAI_URL = 'https://api.openai.com/v1'
 export const OPENAI_CHAT_MODEL = 'gpt-6-luna'
-export const OPENAI_EMBED_MODEL = 'text-embedding-3-small'
 
-/** Whether Ollama lists a model (it reports untagged pulls as `name:latest`). */
-export function hasModel(installed: string[], name: string): boolean {
-  return installed.some(m => m === name || m === `${name}:latest`)
+/** The installed models that can write (search models can only search). */
+export function chatModels(installed: string[]): string[] {
+  return installed.filter(m => !m.includes('embed'))
 }
 
 /** True for a loopback URL — a provider on this computer. */

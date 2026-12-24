@@ -13,7 +13,7 @@ import { Icon } from '../../ui-kit'
 export function ChatSources({ evidence }: { evidence: ChatEvidence }) {
   const [open, setOpen] = useState(false)
   const { sources, period } = evidence
-  const searched = period ? `searched ${formatPeriod(period)}` : 'searched all dates'
+  const searched = period ? `searched ${formatPeriod(period).toLowerCase()}` : 'searched all dates'
 
   if (sources.length === 0) {
     return period ? <div className="k-sources">{searched}</div> : null

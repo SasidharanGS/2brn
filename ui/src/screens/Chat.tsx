@@ -6,7 +6,7 @@ import { queryKeys } from '../api/queryKeys'
 import { ChatSources } from '../components/shared/ChatSources'
 import type { ChatMessage as Message } from '../context/ChatContext'
 import { useChatSession, CHAT_CATEGORIES, SUGGESTED_PROMPTS } from '../hooks/useChatSession'
-import { formatConversationTime, withoutCitations } from '../lib/chatHistory'
+import { formatConversationTime, waitingText, withoutCitations } from '../lib/chatHistory'
 import { SectionLabel, CategoryChip, ChatMessage, PromptPill, ChatComposer, Icon, useKit } from '../ui-kit'
 
 // Unified Chat — one component for both skins. The session lives in ChatContext (above
@@ -147,7 +147,7 @@ function ChatHistoryPanel({ activeId, busy, onOpen, onDeleteActive }: {
 export default function Chat() {
   const {
     conversationId, messages, input, setInput, loading, categories, toggleCategory, setCategories, send,
-    stop, regenerate, newChat, openConversation, historyOpen, setHistoryOpen, bottomRef,
+    stop, regenerate, newChat, openConversation, historyOpen, setHistoryOpen, scrollRef, onScroll,
   } = useChatSession()
 
   return (
@@ -178,7 +178,7 @@ export default function Chat() {
         {historyOpen && (
           <ChatHistoryPanel activeId={conversationId} busy={loading} onOpen={id => void openConversation(id)} onDeleteActive={() => newChat()} />
         )}
-        <div className="k-chat-scroll">
+        <div className="k-chat-scroll" ref={scrollRef} onScroll={onScroll}>
           {messages.length === 0 ? (
             <div style={{
               height: '100%', minHeight: 320, display: 'flex', flexDirection: 'column',
@@ -198,14 +198,13 @@ export default function Chat() {
           ) : (
             <div className="k-chat-msgs">
               {messages.map((m, i) => (
-                <ChatMessage key={m.id} msg={m}>
+                <ChatMessage key={m.id} msg={m} waiting={waitingText(m.reading)}>
                   {m.role === 'assistant' && m.evidence && !m.streaming && <ChatSources evidence={m.evidence} />}
                   {m.role === 'assistant' && !m.streaming && (
                     <AnswerActions message={m} busy={loading} onRegenerate={i === messages.length - 1 ? regenerate : undefined} />
                   )}
                 </ChatMessage>
               ))}
-              <div ref={bottomRef} />
             </div>
           )}
         </div>

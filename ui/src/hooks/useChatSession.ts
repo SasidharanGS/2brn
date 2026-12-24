@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAppDate } from '../context/DateContext'
 import { useChatContext } from '../context/ChatContext'
@@ -18,7 +18,7 @@ export const SUGGESTED_PROMPTS = [
  * The Chat screen's view of the app-level chat session (ChatContext): the session
  * itself outlives the screen, so leaving Chat keeps the conversation and any reply
  * still streaming. This hook adds only what belongs to the visible screen: the
- * question handed over from Home's ask box, scroll-to-latest, and the date reset.
+ * question handed over from Home's ask box, following the answer as it is written, and the date reset.
  */
 export function useChatSession() {
   const session = useChatContext()
@@ -26,7 +26,9 @@ export function useChatSession() {
   const location = useLocation()
   const navigate = useNavigate()
   const { setChatDateOverridden } = useAppDate()
-  const bottomRef = useRef<HTMLDivElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const following = useRef(true)
+  const lastTop = useRef(0)
   const handled = useRef(false)
 
   // A question asked from Home starts a fresh conversation. The router state is
@@ -46,9 +48,28 @@ export function useChatSession() {
     return () => { setChatDateOverridden(false) }
   }, [setChatDateOverridden])
 
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+  const onScroll = () => {
+    const el = scrollRef.current
+    if (!el) return
+    const up = el.scrollTop < lastTop.current
+    lastTop.current = el.scrollTop
+    // Only scrolling up lets go: opening a panel rewraps the text, which moves the bottom
+    // away. Coming back down needs to be close, not exact, as the answer keeps growing.
+    // 1px for up, not 0: a shrinking page also moves up, and scrollTop is fractional.
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < (up ? 1 : 50)) following.current = true
+    else if (up) following.current = false
+  }
+
+  // A new question, or another conversation, always shows its latest message.
+  const latestId = session.messages.at(-1)?.id
+  useLayoutEffect(() => { following.current = true }, [latestId])
+
+  useLayoutEffect(() => {
+    const el = scrollRef.current
+    if (!following.current || !el) return
+    el.scrollTop = el.scrollHeight
+    lastTop.current = el.scrollTop
   }, [session.messages])
 
-  return { ...session, bottomRef }
+  return { ...session, scrollRef, onScroll }
 }

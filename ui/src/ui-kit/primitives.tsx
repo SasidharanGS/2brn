@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import type { CSSProperties, ReactNode, InputHTMLAttributes, SelectHTMLAttributes } from 'react'
 import ReactMarkdown from 'react-markdown'
 import { useKit } from './KitProvider'
@@ -309,8 +310,9 @@ function EmptyIcon({ name }: { name: IconName }) {
 const SAFE_URL_RE = /^(https?:|mailto:)/i
 
 /** Markdown body. Modern uses the simple `.k-prose` style; minimal uses the
- *  elaborate per-variant `.m-prose` reading style (a genuine per-skin leaf). */
-export function Markdown({ content, variant }: { content: string; variant: 'journal' | 'blog' | 'chat' }) {
+ *  elaborate per-variant `.m-prose` reading style (a genuine per-skin leaf).
+ *  Memoised because parsing is slow: typing in Chat re-renders every earlier answer. */
+export const Markdown = memo(function Markdown({ content, variant }: { content: string; variant: 'journal' | 'blog' | 'chat' }) {
   const { skin } = useKit()
   const className = skin === 'minimal' ? `m-prose m-prose--${variant}` : 'k-prose'
   return (
@@ -320,7 +322,7 @@ export function Markdown({ content, variant }: { content: string; variant: 'jour
       </ReactMarkdown>
     </div>
   )
-}
+})
 
 /** Suggested-prompt pill (chat empty state). */
 export function PromptPill({ children, onClick }: { children: ReactNode; onClick?: () => void }) {
@@ -455,17 +457,19 @@ export function CategoryChip({ label, cat, active, onClick }: {
 export interface ChatMsg { id: string; role: 'user' | 'assistant'; content: string; streaming?: boolean }
 
 /** One chat message — a bubble (modern) or a labelled block (minimal). `children` go
- *  under the text: an answer's sources and actions. */
-export function ChatMessage({ msg, children }: { msg: ChatMsg; children?: ReactNode }) {
+ *  under the text: an answer's sources and actions. `waiting` stands in for an answer
+ *  until its first words. */
+export function ChatMessage({ msg, waiting, children }: { msg: ChatMsg; waiting: string; children?: ReactNode }) {
   const { skin } = useKit()
+  const answer = msg.streaming && !msg.content
+    ? <span role="status" className="k-chat-waiting">{waiting}</span>
+    : <Markdown content={msg.content} variant="chat" />
   if (skin === 'minimal') {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--k-space-xs)' }}>
         <SectionLabel>{msg.role === 'user' ? 'you' : '2brn'}</SectionLabel>
         {msg.role === 'assistant'
-          ? (msg.streaming && !msg.content
-              ? <p style={{ margin: 0, fontSize: 'var(--k-text-body)', color: 'var(--k-muted)' }}>…</p>
-              : <Markdown content={msg.content} variant="chat" />)
+          ? answer
           : <p style={{ margin: 0, fontSize: 'var(--k-text-body)', lineHeight: 1.7, color: 'var(--k-fg)', whiteSpace: 'pre-wrap' }}>{msg.content}</p>}
         {children}
       </div>
@@ -474,7 +478,7 @@ export function ChatMessage({ msg, children }: { msg: ChatMsg; children?: ReactN
   return (
     <div style={{ display: 'flex', justifyContent: msg.role === 'user' ? 'flex-end' : 'flex-start' }}>
       <div className="k-bubble" data-role={msg.role}>
-        {msg.role === 'assistant' ? <Markdown content={msg.content} variant="chat" /> : msg.content}
+        {msg.role === 'assistant' ? answer : msg.content}
         {msg.streaming && (
           <span className="pulse" style={{
             display: 'inline-block', width: 6, height: 14, marginLeft: 4, borderRadius: 2,

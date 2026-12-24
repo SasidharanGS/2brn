@@ -108,6 +108,16 @@ async def test_the_period_searched_is_reported_and_saved(client):
     assert saved[1]["period"] == expected
 
 
+async def test_what_is_being_read_is_sent_before_the_first_words(client):
+    events = _events(await client.post(
+        "/chat", json={"question": "what did i do on 7 dec 2026?", "conversation_id": str(uuid4())}))
+    assert events[0] == {"reading": {
+        "entries": 2, "notes": 1,
+        "period": {"start": "2026-12-07T00:00:00", "end": "2026-12-08T00:00:00", "named": True},
+    }}
+    assert "chunk" in events[1]
+
+
 async def test_the_phone_is_not_asked_for_citations(client):
     events = _events(await client.post("/chat", json={"question": "what happened?"}))
     assert all(set(e) == {"chunk"} for e in events)

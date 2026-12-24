@@ -1,3 +1,5 @@
+import type { ChatReading } from '../api/types'
+
 export interface ChatTurn {
   role: 'user' | 'assistant'
   content: string
@@ -46,12 +48,12 @@ export function formatConversationTime(iso: string, now: Date = new Date()): str
 const day = (d: Date, now: Date) =>
   d.toLocaleDateString('en-GB', {
     day: 'numeric', month: 'short', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
-  }).toLowerCase()
+  })
 const clock = (d: Date) => d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
 
 /**
- * The dates an answer was drawn from: "23 dec", "14 dec – 20 dec", or with hours when it
- * covers part of a day ("23 dec, 12:00 – 17:00").
+ * The dates an answer was drawn from: "23 Dec", "14 Dec – 20 Dec", or with hours when it
+ * covers part of a day ("23 Dec, 12:00 – 17:00").
  */
 export function formatPeriod(period: { start: string; end: string }, now: Date = new Date()): string {
   const start = new Date(period.start)
@@ -70,9 +72,19 @@ export function formatPeriod(period: { start: string; end: string }, now: Date =
 /** When a cited entry happened: "23 dec, 09:12 – 09:40", or one time for a single moment. */
 export function formatSourceTime(source: { start: string | null; end: string | null }, now: Date = new Date()): string {
   if (!source.start) return ''
-  if (source.end) return formatPeriod({ start: source.start, end: source.end }, now)
+  if (source.end) return formatPeriod({ start: source.start, end: source.end }, now).toLowerCase()
   const start = new Date(source.start)
-  return `${day(start, now)}, ${clock(start)}`
+  return `${day(start, now)}, ${clock(start)}`.toLowerCase()
+}
+
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+
+/** The line shown until an answer's first words: "Reading 24 entries from 23 Dec and 3 notes…". */
+export function waitingText(reading?: ChatReading, now: Date = new Date()): string {
+  if (!reading) return 'Searching…'
+  const from = reading.period ? formatPeriod(reading.period, now) : 'all dates'
+  const notes = reading.notes ? ` and ${count(reading.notes, 'note', 'notes')}` : ''
+  return `Reading ${count(reading.entries, 'entry', 'entries')} from ${from}${notes}…`
 }
 
 /** An answer's text to copy elsewhere, without its [1] markers: their sources stay behind. */

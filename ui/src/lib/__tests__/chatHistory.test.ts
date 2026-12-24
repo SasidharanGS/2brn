@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_HISTORY_CHARS, MAX_HISTORY_MESSAGES, formatConversationTime, formatPeriod, toChatHistory } from '../chatHistory'
+import { MAX_HISTORY_CHARS, MAX_HISTORY_MESSAGES, formatConversationTime, formatPeriod, toChatHistory, waitingText } from '../chatHistory'
 
 describe('toChatHistory', () => {
   it('sends finished turns in order, without UI-only fields', () => {
@@ -64,13 +64,28 @@ describe('formatPeriod', () => {
   const fmt = (start: string, end: string) => formatPeriod({ start, end }, now)
 
   it('treats the end as exclusive', () => {
-    expect(fmt('2026-12-23T00:00:00', '2026-12-24T00:00:00')).toBe('23 dec')
-    expect(fmt('2026-12-14T00:00:00', '2026-12-21T00:00:00')).toBe('14 dec – 20 dec')
-    expect(fmt('2025-12-30T00:00:00', '2025-12-31T00:00:00')).toBe('30 dec 2025')
+    expect(fmt('2026-12-23T00:00:00', '2026-12-24T00:00:00')).toBe('23 Dec')
+    expect(fmt('2026-12-14T00:00:00', '2026-12-21T00:00:00')).toBe('14 Dec – 20 Dec')
+    expect(fmt('2025-12-30T00:00:00', '2025-12-31T00:00:00')).toBe('30 Dec 2025')
   })
 
   it('adds hours for part of a day', () => {
-    expect(fmt('2026-12-23T12:00:00', '2026-12-23T17:00:00')).toMatch(/^23 dec, 12.00.* – 0?5.00|^23 dec, 12:00 – 17:00/)
-    expect(fmt('2026-12-23T18:00:00', '2026-12-24T05:00:00')).toMatch(/^23 dec .* – 24 dec .*/)
+    expect(fmt('2026-12-23T12:00:00', '2026-12-23T17:00:00')).toMatch(/^23 Dec, 12.00.* – 0?5.00|^23 Dec, 12:00 – 17:00/)
+    expect(fmt('2026-12-23T18:00:00', '2026-12-24T05:00:00')).toMatch(/^23 Dec .* – 24 Dec .*/)
+  })
+})
+
+describe('waitingText', () => {
+  const now = new Date(2026, 11, 24)
+  const period = { start: '2026-12-23T00:00:00', end: '2026-12-24T00:00:00', named: true }
+
+  it('says what is being read, and from when', () => {
+    expect(waitingText(undefined, now)).toBe('Searching…')
+    expect(waitingText({ entries: 24, notes: 0, period }, now)).toBe('Reading 24 entries from 23 Dec…')
+    expect(waitingText({ entries: 1, notes: 0, period: null }, now)).toBe('Reading 1 entry from all dates…')
+  })
+
+  it('counts notes apart, since they can be from other dates', () => {
+    expect(waitingText({ entries: 0, notes: 3, period }, now)).toBe('Reading 0 entries from 23 Dec and 3 notes…')
   })
 })

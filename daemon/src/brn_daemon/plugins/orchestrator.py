@@ -202,12 +202,12 @@ class PluginOrchestrator:
                 await self._log_execution(rule_id, started, status="error",
                                           error=self._redact(rule_row, str(exc)),
                                           payload=payload, result=None)
-                logger.exception("Plugin rule %s failed", rule_id)
+                logger.warning("Plugin rule %s failed: see its run history", rule_id)
             except Exception as exc:
                 await self._log_execution(rule_id, started, status="error",
                                           error=self._redact(rule_row, repr(exc)),
                                           payload=payload, result=None)
-                logger.exception("Plugin rule %s crashed", rule_id)
+                logger.error("Plugin rule %s crashed (%s): see its run history", rule_id, type(exc).__name__)
 
     def _redact(self, rule_row: dict[str, Any], text: str) -> str:
         """Scrub the plugin's secret env values out of an error string before it's

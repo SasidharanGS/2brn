@@ -266,4 +266,4 @@ class JoplinWatcher:
             ),
         )
 
-        logger.debug("Embedded %d chunks from Joplin note '%s'", len(chunks), title)
+        logger.debug("Embedded %d chunks from Joplin note %s", len(chunks), note_id)

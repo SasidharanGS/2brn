@@ -740,7 +740,8 @@ async def test_a_rejection_survives_a_restart(tmp_home, db, caplog):
     [warning] = [r for r in caplog.records
                  if r.name.startswith("brn_daemon.") and r.levelno >= logging.WARNING]
     assert warning.levelno == logging.WARNING and warning.exc_info is None
-    assert f"#{capture_id}" in warning.getMessage()
+    assert warning.getMessage() == (
+        f"Capture #{capture_id}: rejected by the provider: BadRequestError, HTTP 400")
 
     restarted = _queue(tmp_home)
     assert await restarted._queue_unclassified(20) == (0, 0)  # the catch-up leaves it alone
@@ -778,6 +779,16 @@ async def test_a_temporary_failure_is_tried_again(tmp_home, db, error):
     restarted = _queue(tmp_home)
     assert await restarted._queue_unclassified(20) == (1, 1)
     assert restarted._queue.get_nowait()[0] == capture_id
+
+
+async def test_a_capture_that_later_succeeds_is_no_longer_failed(tmp_home, db):
+    capture_id = await _insert_capture(db, captured_at=_ts(hours=1), ocr_text=READABLE)
+    queue = _queue(tmp_home)
+    queue.set_chat_fn(AsyncMock(side_effect=[TimeoutError(), GOOD]))
+    await queue._process_one(capture_id, "Code", "w", READABLE)
+    assert queue.failed_capture_ids == [capture_id]
+    await queue._process_one(capture_id, "Code", "w", READABLE)
+    assert queue.failed_capture_ids == []
 
 
 async def test_a_queued_capture_is_not_queued_twice(tmp_home, db):

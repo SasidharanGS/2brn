@@ -1,3 +1,4 @@
+import logging
 from datetime import UTC, datetime
 
 import aiosqlite
@@ -6,6 +7,9 @@ from pydantic import BaseModel
 
 from brn_daemon.context import AppContext, get_context
 from brn_daemon.db import get_conn
+from brn_daemon.llm import describe_error
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -54,6 +58,10 @@ async def generate_blog_post(date: str, ctx: AppContext = Depends(get_context)):
     generating.add(date)
     try:
         content = await gen.generate(target_date=target)
+    except Exception as exc:
+        # Left to the server, the provider's message would be logged with the traceback.
+        logger.error("Blog post for %s failed: %s", date, describe_error(exc))
+        raise HTTPException(500, "Blog post could not be generated") from exc
     finally:
         generating.discard(date)
 

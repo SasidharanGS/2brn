@@ -48,7 +48,7 @@ from brn_daemon.embeddings import ChromaStore, EmbeddingService
 from brn_daemon.encryption import is_locked, load_encryption_state, verify_password
 from brn_daemon.inference import InferenceQueue
 from brn_daemon.journal import JournalGenerator
-from brn_daemon.llm import make_chat_fn
+from brn_daemon.llm import describe_error, make_chat_fn
 from brn_daemon.plugins import EventBus, EventNames, PluginOrchestrator
 from brn_daemon.purge import purge_old_captures, sweep_orphaned_screenshots
 from brn_daemon.repository import device_id_for_token, plugin_env_keys, touch_device
@@ -274,8 +274,8 @@ async def _journal_job(
                 "date": target_date.isoformat(),
                 "journal_content": journal_content,
             })
-    except Exception:
-        logger.exception("Journal job failed for %s", target_date)
+    except Exception as exc:
+        logger.error("Journal job failed for %s: %s", target_date, describe_error(exc))
 
 
 async def _blog_job(
@@ -292,8 +292,8 @@ async def _blog_job(
                 "date": target_date.isoformat(),
                 "blog_content": blog_content,
             })
-    except Exception:
-        logger.exception("Blog job failed for %s", target_date)
+    except Exception as exc:
+        logger.error("Blog job failed for %s: %s", target_date, describe_error(exc))
 
 
 async def _startup_backfill_journal(

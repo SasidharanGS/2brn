@@ -54,6 +54,38 @@ def tmp_home(tmp_path, monkeypatch):
         handler.close()
     root.handlers[:] = handlers
 
+
+class FakeSearchModel:
+    """Stands in for the built-in search model: every text gets the vector set for it in
+    `vectors`, or else `default`."""
+
+    def __init__(self):
+        self.vectors: dict[str, list[float]] = {}
+        self.default = [1.0, 0.0]
+        self.embedded: list[str] = []
+        self.fail_after: int | None = None  # this many texts work, then it breaks
+        self.while_embedding = None  # what else happens meanwhile
+
+    async def embed_batch(self, texts):
+        if self.while_embedding:
+            await self.while_embedding()
+        if self.fail_after is not None and len(self.embedded) >= self.fail_after:
+            raise RuntimeError("no memory left")
+        self.embedded += texts
+        return [self.vectors.get(text, self.default) for text in texts]
+
+    async def embed(self, text):
+        return (await self.embed_batch([text]))[0]
+
+    async def embed_query(self, question):
+        return self.vectors.get(question, self.default)
+
+
+@pytest.fixture
+def search_model():
+    return FakeSearchModel()
+
+
 @pytest.fixture
 async def db(tmp_home):
     await init_db()

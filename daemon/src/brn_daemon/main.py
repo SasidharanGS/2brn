@@ -46,7 +46,6 @@ from brn_daemon.content_generator import is_entry_missing
 from brn_daemon.context import AppContext
 from brn_daemon.db import NewerDatabaseError, ensure_brn_home, get_conn, get_db_path, init_db
 from brn_daemon.dedup import compute_phash
-from brn_daemon.embeddings import ChromaStore, EmbeddingService
 from brn_daemon.encryption import is_locked, load_encryption_state, verify_password
 from brn_daemon.inference import InferenceQueue
 from brn_daemon.journal import JournalGenerator
@@ -54,6 +53,7 @@ from brn_daemon.llm import ChatClient, describe_error, is_rejection
 from brn_daemon.plugins import EventBus, EventNames, PluginOrchestrator
 from brn_daemon.purge import delete_old_db_backup, purge_old_captures, sweep_orphaned_screenshots
 from brn_daemon.repository import device_id_for_token, plugin_env_keys, touch_device
+from brn_daemon.search_index import SearchIndex
 from brn_daemon.search_model import SearchModel
 from brn_daemon.shutdown import NEWER_DATABASE_EXIT_CODE, set_exit_code
 from brn_daemon.user_data import finish_pending_wipe, wipe_brn_home
@@ -175,11 +175,9 @@ async def lifespan(app: FastAPI):
 
     chat_client = ChatClient()
     ctx.chat_client = chat_client
-    embed_client = SearchModel()
-    ctx.embed_client = embed_client
-    chroma = ChromaStore()
-    embedding_service = EmbeddingService(embed_client=embed_client, chroma_store=chroma)
-    ctx.chroma_store = chroma
+    search_index = SearchIndex(SearchModel())
+    await search_index.discard_other_models()
+    ctx.search_index = search_index
 
     event_bus = EventBus()
     ctx.event_bus = event_bus
@@ -187,14 +185,14 @@ async def lifespan(app: FastAPI):
     inference_queue = InferenceQueue(
         chat_fn=chat_client.complete,
         db_path_fn=get_db_path,
-        embedding_service=embedding_service,
+        search_index=search_index,
         event_bus=event_bus,
     )
     ctx.inference_queue = inference_queue
     journal_gen = JournalGenerator(chat_fn=chat_client.complete)
     blog_gen = BlogGenerator(chat_fn=chat_client.complete)
     ctx.blog_generator = blog_gen
-    chat_service = ChatService(chat_fn=chat_client.complete, stream_fn=chat_client.stream, embed_client=embed_client, chroma_store=chroma)
+    chat_service = ChatService(chat_fn=chat_client.complete, stream_fn=chat_client.stream, search_index=search_index)
     ctx.journal_generator = journal_gen
     ctx.chat_service = chat_service
 
@@ -224,7 +222,7 @@ async def lifespan(app: FastAPI):
         args=[ctx, journal_gen, blog_gen],
         next_run_time=datetime.now().astimezone() + STARTUP_DELAY,
     )
-    schedule_purge(scheduler, ctx)
+    schedule_purge(scheduler)
     scheduler.add_job(
         _reset_capture_count_job,
         "cron", hour=0, minute=0, id="reset_capture_count",
@@ -238,7 +236,7 @@ async def lifespan(app: FastAPI):
     ctx.plugin_orchestrator = orchestrator
 
     inference_task = asyncio.create_task(inference_queue.run())
-    asyncio.create_task(_prepare_search_index(chroma, embed_client, inference_queue))
+    fill_index_task = asyncio.create_task(search_index.fill())
     catch_up_task = asyncio.create_task(inference_queue.catch_up())
     if not cfg.paused:
         # Wayland: ask the ScreenCast portal for the screen now (the first time, the user
@@ -252,8 +250,7 @@ async def lifespan(app: FastAPI):
         try:
             from brn_daemon.joplin_watcher import JoplinWatcher
             vault_watcher = JoplinWatcher(
-                embed_client=embed_client,
-                collection=chroma.note_collection,
+                search_index=search_index,
                 db_path=Path(cfg.joplin_db_path) if cfg.joplin_db_path else None,
             )
             ctx.vault_watcher = vault_watcher
@@ -268,6 +265,7 @@ async def lifespan(app: FastAPI):
         capture_task.cancel()
         inference_task.cancel()
         catch_up_task.cancel()
+        fill_index_task.cancel()
         stop_wayland_capture()
         if vault_watcher is not None:
             try:
@@ -283,21 +281,11 @@ async def lifespan(app: FastAPI):
             # "Delete all my data": every service is stopped, so nothing is writing
             # to ~/.2brn while it's removed. The supervisor (Electron or launchd)
             # restarts the daemon, which then starts fresh — the first-run state.
-            await asyncio.gather(capture_task, inference_task, catch_up_task, return_exceptions=True)
+            await asyncio.gather(
+                capture_task, inference_task, catch_up_task, fill_index_task, return_exceptions=True,
+            )
             _close_log_file(log_file)  # Windows can't delete an open file
             wipe_brn_home()
-
-
-async def _prepare_search_index(
-    chroma: ChromaStore, embed_client: SearchModel, inference_queue: InferenceQueue,
-) -> None:
-    """Bring the search index up to date: rebuild one filled by another search model,
-    then add activities that were never indexed."""
-    try:
-        await chroma.rebuild(embed_client)
-    except Exception:
-        logger.exception("Search index rebuild failed; it resumes at the next start")
-    await inference_queue.heal_unembedded()
 
 
 async def _journal_job(journal_gen: JournalGenerator, event_bus) -> None:
@@ -364,25 +352,21 @@ async def _write_missing_entry(
 STARTUP_DELAY = timedelta(minutes=1)
 
 
-def schedule_purge(scheduler: AsyncIOScheduler, ctx: AppContext) -> None:
+def schedule_purge(scheduler: AsyncIOScheduler) -> None:
     """Delete captures past the retention period daily at 02:00, and shortly after
     start-up. A laptop is often asleep at 02:00, so a missed run never expires: it
     runs as soon as the machine wakes (PRIVACY.md promises old captures are deleted)."""
     scheduler.add_job(
         _purge_job,
         "cron", hour=2, minute=0, id="purge_daily",
-        args=[ctx],
         misfire_grace_time=None,
         next_run_time=datetime.now().astimezone() + STARTUP_DELAY,
     )
 
 
-async def _purge_job(ctx: AppContext) -> None:
+async def _purge_job() -> None:
     cfg = load_config()
-    await purge_old_captures(
-        months=cfg.purge_months,
-        chroma_store=ctx.chroma_store,
-    )
+    await purge_old_captures(months=cfg.purge_months)
     try:
         await sweep_orphaned_screenshots()
     except Exception:

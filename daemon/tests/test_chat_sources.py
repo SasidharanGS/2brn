@@ -1,7 +1,7 @@
 """Citations and the sources saved with a reply (#383)."""
 import json
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
@@ -10,6 +10,7 @@ from httpx import ASGITransport, AsyncClient
 from brn_daemon.chat import CITATION_RULES, ChatService
 from brn_daemon.chat_citations import CitationNumbers
 from brn_daemon.db import get_conn, init_db
+from brn_daemon.search_index import SearchIndex
 from brn_daemon.timeutil import DB_TS_FMT
 
 
@@ -41,7 +42,7 @@ def test_plain_text_is_not_held_back():
 
 
 @pytest.fixture
-async def client(tmp_home):
+async def client(tmp_home, search_model):
     from brn_daemon.main import create_app
 
     await init_db()
@@ -53,21 +54,12 @@ async def client(tmp_home):
             await conn.execute(
                 "INSERT INTO activities (capture_id, started_at, summary, task_category, productivity_state) "
                 "VALUES (?, ?, ?, 'work', 'focused')", (cur.lastrowid, ts, summary))
+        await conn.execute("UPDATE activities SET vector_id = id")
         await conn.commit()
-
-    embed = MagicMock()
-    embed.embed_query = AsyncMock(return_value=[0.1] * 8)
-    embed.aclose = AsyncMock()
-    store = MagicMock()
-    store.query = AsyncMock(return_value={
-        "ids": [["activity-1", "activity-2"]],
-        "documents": [["Wrote the parser", "Replied to the team"]],
-        "metadatas": [[{"timestamp": ts, "app_name": "Code"}, {"timestamp": ts, "app_name": "Slack"}]],
-        "distances": [[0.1, 0.2]],
-    })
-    store.query_notes = AsyncMock(return_value={
-        "ids": [["n"]], "documents": [["Ship it"]], "metadatas": [[{"title": "Plan"}]], "distances": [[0.1]],
-    })
+    search_model.vectors = {"Replied to the team": [0.8, 0.6]}  # less close than the other
+    index = SearchIndex(search_model)
+    await index.fill()
+    await index.add_joplin_note("n", "Plan", "", ["Ship it"])
     captured: list = []
 
     async def stream(messages):
@@ -76,7 +68,7 @@ async def client(tmp_home):
             yield chunk
 
     app = create_app()
-    app.state.context.chat_service = ChatService(AsyncMock(), stream, embed, store)
+    app.state.context.chat_service = ChatService(AsyncMock(), stream, index)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         c.captured = captured
         yield c

@@ -1,4 +1,5 @@
 """Tests that PUT /settings with provider fields switches the AI client."""
+import asyncio
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -15,31 +16,24 @@ async def test_client(tmp_home):
 
     fake_chat_fn = AsyncMock(return_value='{"summary":"x","tags":[],"task_category":"work","task_category_confidence":0.9,"productivity_state":"productive","productivity_confidence":0.9}')
     fake_stream_fn = AsyncMock()
-    fake_embed_client = MagicMock()
-    fake_embed_client.aclose = AsyncMock()
-    fake_chroma = MagicMock()
-    fake_chroma.query = MagicMock(return_value={"ids": [[]], "documents": [[]], "metadatas": [[]]})
-    fake_chroma.query_notes = MagicMock(return_value={"ids": [[]], "documents": [[]], "metadatas": [[]]})
 
     app = create_app()
     ctx = app.state.context
     ctx.chat_service = ChatService(
         chat_fn=fake_chat_fn,
         stream_fn=fake_stream_fn,
-        embed_client=fake_embed_client,
-        chroma_store=fake_chroma,
+        search_index=MagicMock(),
     )
     ctx.chat_client = MagicMock()
-    ctx.embed_client = fake_embed_client
+    ctx.search_index = MagicMock()
+    ctx.search_index.fill = AsyncMock()
     ctx.inference_queue = MagicMock()
     ctx.inference_queue.retry_rejected = AsyncMock()
     ctx.inference_queue._chat_fn = fake_chat_fn
-    ctx.inference_queue._embedding_service = MagicMock()
     ctx.journal_generator = JournalGenerator(chat_fn=fake_chat_fn)
     ctx.blog_generator = BlogGenerator(chat_fn=fake_chat_fn)
     ctx.plugin_orchestrator = MagicMock()
     ctx.plugin_orchestrator.chat_fn = fake_chat_fn
-    ctx.chroma_store = fake_chroma
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         yield client, ctx
@@ -54,6 +48,13 @@ async def test_a_changed_provider_is_used_at_once(test_client, tmp_home):
     ctx.chat_client.reload.assert_called_once_with()
     # Captures the old provider rejected get another chance
     ctx.inference_queue.retry_rejected.assert_awaited_once()
+
+
+async def test_resync_fills_the_search_index(test_client):
+    client, ctx = test_client
+    assert (await client.post("/settings/resync-search")).json()["ok"] is True
+    await asyncio.sleep(0)  # it runs in the background
+    ctx.search_index.fill.assert_awaited_once()
 
 
 async def test_other_settings_leave_the_provider_alone(test_client, tmp_home):

@@ -210,7 +210,7 @@ export function useSettingsForm() {
   })
 
   const runResync = useMutation({
-    mutationFn: () => api.resyncChroma(),
+    mutationFn: () => api.resyncSearch(),
     onSuccess: (r) => setResyncResult(r.message || 'Re-sync started in background'),
     onError: () => setResyncResult('Re-sync failed — is the daemon running?'),
   })

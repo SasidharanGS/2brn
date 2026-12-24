@@ -134,128 +134,48 @@ def test_get_notes_since_returns_empty_on_missing_db(tmp_path):
 
 # ── JoplinWatcher integration tests ──────────────────────────────────────────
 
-def _make_watcher(tmp_path: Path, db_path: Path) -> tuple[JoplinWatcher, MagicMock, MagicMock]:
-    """Create a JoplinWatcher with mocked embed_client and collection."""
-    embed_client = MagicMock()
-    embed_client.embed_batch = AsyncMock(return_value=[[0.1] * 4, [0.2] * 4])
-
-    fake_collection = MagicMock()
-
-    watcher = JoplinWatcher(
-        embed_client=embed_client,
-        collection=fake_collection,
-        db_path=db_path,
-    )
-    return watcher, embed_client, fake_collection
+def _make_watcher(db_path: Path) -> tuple[JoplinWatcher, MagicMock]:
+    index = MagicMock()
+    index.add_joplin_note = AsyncMock()
+    return JoplinWatcher(search_index=index, db_path=db_path), index
 
 
-async def test_bulk_embed_all_embeds_valid_notes(tmp_path):
-    db = _make_joplin_db(tmp_path)
-    watcher, embed_client, collection = _make_watcher(tmp_path, db)
-
+async def test_bulk_embed_all_indexes_valid_notes_and_advances_the_cursor(tmp_path):
+    watcher, index = _make_watcher(_make_joplin_db(tmp_path))
     await watcher.bulk_embed_all()
-
-    # embed_batch must have been called once per note (note1 and note2)
-    assert embed_client.embed_batch.call_count == 2
-    # collection.upsert must have been called
-    assert collection.upsert.call_count == 2
-
-
-async def test_bulk_embed_all_advances_last_poll_ms(tmp_path):
-    db = _make_joplin_db(tmp_path)
-    watcher, _, _ = _make_watcher(tmp_path, db)
-
-    assert watcher._last_poll_ms == 0
-    await watcher.bulk_embed_all()
-    # Should be set to max(updated_time) = 2000
+    assert [call.args for call in index.add_joplin_note.await_args_list] == [
+        ("note1", "First Note", "My Notebook", ["# First Note\n\nHello world."]),
+        ("note2", "Second Note", "My Notebook", ["# Second Note\n\nGoodbye world."]),
+    ]
     assert watcher._last_poll_ms == 2000
 
 
 async def test_bulk_embed_all_skips_when_db_missing(tmp_path):
-    missing = tmp_path / "nope.sqlite"
-    embed_client = MagicMock()
-    embed_client.embed_batch = AsyncMock(return_value=[])
-    collection = MagicMock()
-
-    watcher = JoplinWatcher(
-        embed_client=embed_client,
-        collection=collection,
-        db_path=missing,
-    )
-    # Should not raise, just log a warning
-    await watcher.bulk_embed_all()
-    embed_client.embed_batch.assert_not_called()
+    watcher, index = _make_watcher(tmp_path / "nope.sqlite")
+    await watcher.bulk_embed_all()  # should not raise, just log a warning
+    index.add_joplin_note.assert_not_called()
 
 
 async def test_poll_once_only_fetches_new_notes(tmp_path):
-    db = _make_joplin_db(tmp_path)
-    watcher, embed_client, collection = _make_watcher(tmp_path, db)
-
-    # Simulate: last poll was at time 1500, so only note2 (updated_time=2000) is new
-    watcher._last_poll_ms = 1500
-
+    watcher, index = _make_watcher(_make_joplin_db(tmp_path))
+    watcher._last_poll_ms = 1500  # so only note2 (updated_time=2000) is new
     await watcher._poll_once()
-
-    assert embed_client.embed_batch.call_count == 1  # only note2
+    assert [call.args[0] for call in index.add_joplin_note.await_args_list] == ["note2"]
     assert watcher._last_poll_ms == 2000
 
 
 async def test_poll_once_does_nothing_when_no_new_notes(tmp_path):
-    db = _make_joplin_db(tmp_path)
-    watcher, embed_client, _ = _make_watcher(tmp_path, db)
-
-    # Set cursor past all notes
+    watcher, index = _make_watcher(_make_joplin_db(tmp_path))
     watcher._last_poll_ms = 9999
-
     await watcher._poll_once()
-    embed_client.embed_batch.assert_not_called()
-
-
-async def test_embed_note_prepends_title_to_first_chunk(tmp_path):
-    db = _make_joplin_db(tmp_path)
-    watcher, embed_client, collection = _make_watcher(tmp_path, db)
-
-    note = {"id": "n1", "title": "My Title", "body": "Body text.", "notebook": "NB", "updated_time": 100}
-    embed_client.embed_batch = AsyncMock(return_value=[[0.1] * 4])
-
-    await watcher._embed_note(note)
-
-    # embed_batch should receive a chunk containing the title
-    call_args = embed_client.embed_batch.call_args[0][0]
-    assert any("My Title" in chunk for chunk in call_args)
-
-
-async def test_embed_note_sets_correct_metadata(tmp_path):
-    db = _make_joplin_db(tmp_path)
-    watcher, embed_client, collection = _make_watcher(tmp_path, db)
-
-    note = {"id": "note-xyz", "title": "Test", "body": "Content.", "notebook": "Books", "updated_time": 500}
-    embed_client.embed_batch = AsyncMock(return_value=[[0.0] * 4])
-
-    await watcher._embed_note(note)
-
-    upsert_call = collection.upsert.call_args
-    ids = upsert_call.kwargs["ids"]
-    metadatas = upsert_call.kwargs["metadatas"]
-
-    assert ids[0] == "joplin-note-xyz-0"
-    assert metadatas[0]["source"] == "joplin"
-    assert metadatas[0]["note_id"] == "note-xyz"
-    assert metadatas[0]["notebook"] == "Books"
+    index.add_joplin_note.assert_not_called()
 
 
 async def test_bulk_embed_continues_after_single_note_failure(tmp_path):
-    db = _make_joplin_db(tmp_path)
-    watcher, embed_client, collection = _make_watcher(tmp_path, db)
-
-    # First call raises, second succeeds
-    embed_client.embed_batch = AsyncMock(
-        side_effect=[RuntimeError("embed failed"), [[0.1] * 4]]
-    )
-
-    # Should not raise; should still process note2
+    watcher, index = _make_watcher(_make_joplin_db(tmp_path))
+    index.add_joplin_note.side_effect = [RuntimeError("embed failed"), None]
     await watcher.bulk_embed_all()
-    assert embed_client.embed_batch.call_count == 2
+    assert index.add_joplin_note.await_count == 2
 
 
 def test_get_notes_since_closes_connection_on_query_error(tmp_path):

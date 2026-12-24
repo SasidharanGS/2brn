@@ -22,7 +22,7 @@ the daemon passes `ruff`, `pyright` (0 errors), and the full `pytest` suite
 
 ## 2. Correctness & security fixes (highest impact)
 
-- **RAG chat survives restart.** `ChromaStore` counted documents in an in-process
+- **RAG chat survives restart.** The search index counted documents in an in-process
   counter that reset to 0 on every start, so "ask about your day" returned empty
   results after each restart. It now reads the live collection count.
 - **Local-day timezone handling.** Timestamps are stored in UTC, but journals,
@@ -60,12 +60,12 @@ the daemon passes `ruff`, `pyright` (0 errors), and the full `pytest` suite
   no longer blocks the others.
 - **API:** the journal/blog generate endpoints return `400` on a malformed date (was a
   `500`); `GET /captures` uses an index-friendly, local-day range query.
-- **Event loop:** capture-image read/decrypt and ChromaDB `count()` calls now run off
+- **Event loop:** capture-image read/decrypt and search index `count()` calls now run off
   the event loop, so they no longer stall capture / inference / HTTP.
 - **Plugins (more):** out-of-range schedule times and `args_template` keys not in the
   tool's schema are rejected at save time; JSON-RPC ids are normalized; live plugin
   subprocesses are capped (LRU eviction).
-- **Data & resilience:** the manual ChromaDB resync embeds in batches; the heal pass
+- **Data & resilience:** the manual search index resync embeds in batches; the heal pass
   keeps real tags and drains fully; purge subtracts whole calendar months and deletes
   files only after the DB commit; activity override takes a request body and 404s on a
   missing id; edits refresh `generated_at`; config reads run off the loop.
@@ -138,9 +138,5 @@ decision, or runtime testing — or are cosmetic with no functional gain).
   not a bottleneck.
 - **Folding journal/blog into one generator** (`A-1`) — structural only; the drift it
   was meant to prevent (the blog ignoring user instructions) is already fixed.
-- **The optional Joplin watcher's ChromaDB upsert off the loop** — that integration is
-  off by default.
 - **ExecutionHistory polling → `invalidateQueries`** (`F-UI-9` sub-item) — minor; the
   5 s poll is harmless while the panel is mounted.
-- Already-embedded activities keep a UTC date tag until a one-off **Settings → Resync
-  ChromaDB**; new activities use the local date.

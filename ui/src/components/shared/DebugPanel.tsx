@@ -267,9 +267,9 @@ export default function DebugPanel({ onClose }: Props) {
                 <StatusRow k="model" v={statusData.gateway.model} />
               </StatusSection>
 
-              <StatusSection label="chroma">
-                <StatusRow k="activity memories" v={statusData.chroma.activity_memories.toLocaleString()} tone="strong" />
-                <StatusRow k="note memories" v={statusData.chroma.note_memories.toLocaleString()} tone="strong" />
+              <StatusSection label="search index">
+                <StatusRow k="activity memories" v={statusData.search_index.activity_memories.toLocaleString()} tone="strong" />
+                <StatusRow k="note memories" v={statusData.search_index.note_memories.toLocaleString()} tone="strong" />
               </StatusSection>
 
               <StatusSection label="last error">

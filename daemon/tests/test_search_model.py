@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from brn_daemon.chat import DISTANCE_CUTOFF
+from brn_daemon.search_index import DISTANCE_CUTOFF
 from brn_daemon.search_model import SearchModel
 
 NOTES = [

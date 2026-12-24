@@ -160,12 +160,10 @@ async def test_unversioned_current_schema_db_is_adopted(tmp_path, monkeypatch):
     expected = await _fresh_schema(tmp_path, monkeypatch)
 
     monkeypatch.setenv("BRN_HOME", str(tmp_path / "current"))
-    await init_db()
+    with monkeypatch.context() as patch:
+        _use_migrations(patch, db.MIGRATIONS[:1])
+        await init_db()
     async with aiosqlite.connect(get_db_path()) as conn:
-        await conn.execute("ALTER TABLE captures DROP COLUMN classify_failed")  # undo v6
-        await conn.execute("DROP TABLE chat_messages")  # undo v3
-        await conn.execute("DROP TABLE chat_conversations")
-        await conn.execute("ALTER TABLE captures DROP COLUMN monitor_name")  # undo v2
         await conn.execute("PRAGMA user_version = 0")
         await conn.execute(
             "INSERT INTO captures (captured_at, app_name, monitor_index) "
@@ -215,15 +213,12 @@ async def test_only_pending_migrations_run(tmp_home, monkeypatch):
         assert await cur.fetchone() is not None
 
 
-async def test_v1_db_gains_a_null_monitor_name(tmp_home):
+async def test_v1_db_gains_a_null_monitor_name(tmp_home, monkeypatch):
     """A database at version 1 gets captures.monitor_name; its captures keep NULL."""
-    await init_db()
+    with monkeypatch.context() as patch:
+        _use_migrations(patch, db.MIGRATIONS[:1])
+        await init_db()
     async with aiosqlite.connect(get_db_path()) as conn:
-        await conn.execute("ALTER TABLE captures DROP COLUMN classify_failed")  # undo v6
-        await conn.execute("DROP TABLE chat_messages")  # undo v3
-        await conn.execute("DROP TABLE chat_conversations")
-        await conn.execute("ALTER TABLE captures DROP COLUMN monitor_name")
-        await conn.execute("PRAGMA user_version = 1")
         await conn.execute(
             "INSERT INTO captures (captured_at, app_name, monitor_index) "
             "VALUES ('2026-11-01T08:00:00', 'Browser', 2)"
@@ -238,15 +233,11 @@ async def test_v1_db_gains_a_null_monitor_name(tmp_home):
         assert await cur.fetchall() == [("Browser", 2, None)]
 
 
-async def test_v2_db_gains_the_chat_tables(tmp_home):
+async def test_v2_db_gains_the_chat_tables(tmp_home, monkeypatch):
     """A database at version 2 gets the chat history tables (#373), empty."""
-    await init_db()
-    async with aiosqlite.connect(get_db_path()) as conn:
-        await conn.execute("ALTER TABLE captures DROP COLUMN classify_failed")  # undo v6
-        await conn.execute("DROP TABLE chat_messages")
-        await conn.execute("DROP TABLE chat_conversations")
-        await conn.execute("PRAGMA user_version = 2")
-        await conn.commit()
+    with monkeypatch.context() as patch:
+        _use_migrations(patch, db.MIGRATIONS[:2])
+        await init_db()
 
     await init_db()
 

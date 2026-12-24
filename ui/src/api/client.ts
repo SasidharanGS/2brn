@@ -143,7 +143,7 @@ export const api = {
   testProvider: () => post<ProviderCheck>('/settings/test-provider'),
   backfillActivities: (include_sparse: boolean) =>
     post<BackfillResponse>('/activities/backfill', { include_sparse }),
-  resyncChroma: () => post<{ ok: boolean; message: string }>('/settings/resync-chroma'),
+  resyncSearch: () => post<{ ok: boolean; message: string }>('/settings/resync-search'),
   getExclusions: () => get<AppExclusion[]>('/settings/exclusions'),
   getSeenApps: () => get<string[]>('/settings/seen-apps'),
   addExclusion: (app_name: string) => post('/settings/exclusions', { app_name }),

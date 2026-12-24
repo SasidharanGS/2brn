@@ -9,7 +9,8 @@ from brn_daemon.db import get_conn
 from brn_daemon.llm import describe_error, is_rejection, parse_json_object
 from brn_daemon.ocr import is_text_sparse
 from brn_daemon.repository import UNCLASSIFIED_SQL
-from brn_daemon.timeutil import DB_TS_FMT, utc_iso_to_local_date, utc_now_iso
+from brn_daemon.search_index import SearchIndex
+from brn_daemon.timeutil import DB_TS_FMT, utc_now_iso
 
 logger = logging.getLogger(__name__)
 
@@ -123,21 +124,18 @@ async def clone_activity(conn, *, source_capture_id: int, capture_id: int, start
     row must still exist, because sessions treat activity-less captures as
     *unclassified* samples and would split otherwise-continuous blocks.
 
-    ``chroma_id`` is copied rather than left NULL: the embedding for this
-    content already exists, and a NULL chroma_id would make the startup
-    heal-pass re-embed every clone. Purge deletes chroma docs by id, which is
-    idempotent across duplicates, and a clone is purged in the same window as
-    its source.
+    ``vector_id`` is copied too: the text is the same, so the clone is found by
+    the source's vector. Purge keeps a vector while any activity uses it.
 
     Returns False when the source capture has no activity (inference pending,
     failed, or skipped for sparse text) — the caller decides the fallback.
     """
     cur = await conn.execute(
         """INSERT INTO activities
-           (capture_id, started_at, summary, tags, chroma_id, task_category,
+           (capture_id, started_at, summary, tags, vector_id, task_category,
             task_category_confidence, productivity_state, productivity_confidence,
             category_overridden_by_user, app_name_override)
-           SELECT ?, ?, summary, tags, chroma_id, task_category,
+           SELECT ?, ?, summary, tags, vector_id, task_category,
                   task_category_confidence, productivity_state, productivity_confidence,
                   category_overridden_by_user, app_name_override
            FROM activities WHERE capture_id = ?
@@ -154,11 +152,11 @@ def _catch_up_cutoff() -> str:
 
 
 class InferenceQueue:
-    def __init__(self, chat_fn, db_path_fn, embedding_service=None, event_bus=None):
+    def __init__(self, chat_fn, db_path_fn, search_index: SearchIndex | None = None, event_bus=None):
         self._queue: asyncio.Queue = asyncio.Queue(maxsize=INFERENCE_QUEUE_MAX)
         self._chat_fn = chat_fn
         self._db_path_fn = db_path_fn
-        self._embedding_service = embedding_service
+        self._search_index = search_index
         self._event_bus = event_bus  # plugins.EventBus or None
         self._failed_captures: set[int] = set()
         self._pending: set[int] = set()  # queued or being classified
@@ -328,61 +326,6 @@ class InferenceQueue:
             )
         return {"sparse_cloned": cloned, "sparse_queued": rep_queued, "sparse_deferred": deferred}
 
-    async def heal_unembedded(self) -> int:
-        """Embed activities that aren't in the search index. Called at daemon startup and
-        by POST /settings/resync-chroma."""
-        if not self._embedding_service:
-            return 0
-        import aiosqlite
-        healed = 0
-        BATCH = 200
-        while True:
-            async with get_conn(self._db_path_fn()) as conn:
-                conn.row_factory = aiosqlite.Row
-                cur = await conn.execute(
-                    """SELECT a.id, a.summary, a.tags, a.task_category, a.productivity_state,
-                              a.started_at, c.app_name
-                       FROM activities a
-                       LEFT JOIN captures c ON c.id = a.capture_id
-                       WHERE COALESCE(a.chroma_id, '') = '' AND a.summary IS NOT NULL AND trim(a.summary) != ''
-                       LIMIT ?""",
-                    (BATCH,),
-                )
-                rows = list(await cur.fetchall())
-            if not rows:
-                break
-            batch_healed = 0
-            for row in rows:
-                try:
-                    metadata = {
-                        "timestamp": row["started_at"] or "",
-                        "app_name": row["app_name"] or "",
-                        "tags": row["tags"] or "[]",
-                        "date": utc_iso_to_local_date(row["started_at"]),
-                        "task_category": row["task_category"] or "",
-                        "productivity_state": row["productivity_state"] or "",
-                        "source": "activity",
-                    }
-                    # embed_activity logs and swallows its own errors, so count
-                    # only real successes: otherwise a down provider looks like
-                    # progress and the same rows are selected forever.
-                    if await self._embedding_service.embed_activity(
-                        activity_id=row["id"],
-                        summary=row["summary"],
-                        metadata=metadata,
-                    ):
-                        batch_healed += 1
-                except Exception:
-                    logger.exception("Heal-pass failed for activity #%d", row["id"])
-            healed += batch_healed
-            # Stop if a whole batch made no progress  so a
-            # persistent failure can't loop forever; otherwise continue until drained.
-            if batch_healed == 0 or len(rows) < BATCH:
-                break
-        if healed:
-            logger.info("Heal-pass: re-embedded %d activities with chroma_id IS NULL", healed)
-        return healed
-
     @property
     def failed_capture_ids(self) -> list[int]:
         """Return capture IDs that failed inference (for /debug/status)."""
@@ -448,33 +391,17 @@ class InferenceQueue:
                     (capture_id, started_at, result.summary, json.dumps(result.tags),
                      result.task_category, result.productivity_state, result.app_name_override),
                 )
+                activity_id: int = cur.lastrowid  # type: ignore[assignment]
+                await conn.execute("UPDATE activities SET vector_id = id WHERE id = ?", (activity_id,))
                 await conn.commit()
-                activity_id = cur.lastrowid
             self._failed_captures.discard(capture_id)
 
-            # Embed into ChromaDB immediately so chat can find it
-            if self._embedding_service and result.summary:
-                metadata = {
-                    "timestamp": started_at,
-                    "app_name": app_name or "",
-                    "tags": json.dumps(result.tags),
-                    "date": utc_iso_to_local_date(started_at),
-                    "task_category": result.task_category,
-                    "productivity_state": result.productivity_state,
-                    "source": "activity",
-                }
+            if self._search_index and result.summary:
                 try:
-                    await self._embedding_service.embed_activity(
-                        activity_id=activity_id,
-                        summary=result.summary,
-                        metadata=metadata,
-                    )
+                    await self._search_index.add_activities([(activity_id, result.summary)])
                 except Exception:
-                    logger.exception(
-                        "Embedding failed for activity #%d (capture #%d) — chroma_id will remain NULL; heal-pass will retry on next startup",
-                        activity_id, capture_id,
-                    )
-            logger.info("Capture #%d → inference done → activity #%d → embed queued", capture_id, activity_id)
+                    logger.exception("Activity #%d isn't searchable yet; the next start adds it", activity_id)
+            logger.info("Capture #%d → inference done → activity #%d", capture_id, activity_id)
 
             if self._event_bus is not None:
                 # Fire-and-forget: handler exceptions are swallowed inside the bus.

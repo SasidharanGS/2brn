@@ -1,7 +1,7 @@
 """Chat answers a dated question from that period's totals and timeline (#382)."""
 import time
 from datetime import UTC, date, datetime, timedelta
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
@@ -11,10 +11,10 @@ from brn_daemon.chat import ChatService
 from brn_daemon.chat_context import MAX_TIMELINE_ENTRIES, describe_period
 from brn_daemon.chat_dates import Period, day_period
 from brn_daemon.db import get_conn, init_db
+from brn_daemon.search_index import SearchIndex
 from brn_daemon.timeutil import DB_TS_FMT
 
 DAY = date(2026, 12, 7)
-EMPTY = {"ids": [[]], "documents": [[]], "metadatas": [[]], "distances": [[]]}
 
 
 async def _add(start: datetime, minutes: int, app: str, summary: str, category="work", state="focused") -> list[int]:
@@ -29,33 +29,27 @@ async def _add(start: datetime, minutes: int, app: str, summary: str, category="
             await conn.execute(
                 "INSERT INTO activities (capture_id, started_at, summary, task_category, productivity_state) "
                 "VALUES (?, ?, ?, ?, ?)", (cur.lastrowid, ts, summary, category, state))
+        await conn.execute("UPDATE activities SET vector_id = id")
         await conn.commit()
     return ids
 
 
-def _service(captured: list, found=EMPTY) -> ChatService:
-    embed = MagicMock()
-    embed.embed_query = AsyncMock(return_value=[0.1] * 8)
-    embed.aclose = AsyncMock()
-    store = MagicMock()
-    store.query = AsyncMock(return_value=found)
-    store.query_notes = AsyncMock(return_value=EMPTY)
-
+def _service(captured: list, search_model) -> ChatService:
     async def stream(messages):
         captured.append(messages)
         yield "ok"
 
-    return ChatService(chat_fn=AsyncMock(), stream_fn=stream, embed_client=embed, chroma_store=store)
+    return ChatService(chat_fn=AsyncMock(), stream_fn=stream, search_index=SearchIndex(search_model))
 
 
 @pytest.fixture
-async def client(tmp_home):
+async def client(tmp_home, search_model):
     from brn_daemon.main import create_app
 
     await init_db()
     app = create_app()
     captured: list = []
-    app.state.context.chat_service = _service(captured)
+    app.state.context.chat_service = _service(captured, search_model)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         c.captured = captured
         yield c
@@ -119,34 +113,28 @@ async def test_nothing_recorded(client):
     assert await describe_period(day_period(DAY)) == ("", [])
 
 
-async def test_search_hits_carry_their_capture_and_are_not_repeated(tmp_home):
+async def test_search_hits_carry_their_capture_and_are_not_repeated(tmp_home, search_model):
     await init_db()
-    ids = await _add(datetime(2026, 12, 7, 9), 5, "Code", "Wrote the parser")
-    other = await _add(datetime(2026, 12, 7, 18), 1, "Notes", "Planned the week")
-    noon = datetime(2026, 12, 7, 12).astimezone(UTC).strftime(DB_TS_FMT)
-    captured: list = []
-    service = _service(captured, {
-        "ids": [[f"activity-{ids[-1]}", f"activity-{other[0]}"]],  # activity id == capture id here
-        "documents": [["Wrote the parser", "Planned the week"]],
-        "metadatas": [[{"timestamp": noon, "app_name": "Code"}, {"timestamp": noon, "app_name": "Notes"}]],
-        "distances": [[0.1, 0.2]],
-    })
+    parser = await _add(datetime(2026, 12, 7, 9), 1, "Code", "Wrote the parser")
+    planned = await _add(datetime(2026, 12, 7, 18), 1, "Notes", "Planned the week")
+    search_model.vectors = {"Wrote the parser": [0.8, 0.6]}  # less close than the other
+    service = _service([], search_model)
+    await service._search_index.fill()
     unscoped = await service.prepare("parser")
-    assert [e.capture_id for e in unscoped.entries] == [ids[-1], other[0]]
+    assert [e.capture_id for e in unscoped.entries] == [planned[0], parser[0]]
     scoped = await service.prepare("parser", period=day_period(DAY))
-    assert [e.capture_id for e in scoped.entries] == [ids[-1], other[0]]  # timeline first, no repeats
+    assert [e.capture_id for e in scoped.entries] == [parser[0], planned[0]]  # the timeline, no repeats
 
 
 @pytest.mark.skipif(not hasattr(time, "tzset"), reason="needs time.tzset")
-async def test_the_model_gets_local_times(tmp_home, monkeypatch):
+async def test_the_model_gets_local_times(tmp_home, search_model, monkeypatch):
     monkeypatch.setenv("TZ", "Asia/Kolkata")
     time.tzset()
     try:
         await init_db()
-        service = _service([], {
-            "ids": [["activity-1"]], "documents": [["Wrote code"]], "distances": [[0.1]],
-            "metadatas": [[{"timestamp": "2026-12-07T04:54:00.000000", "app_name": "Code"}]],
-        })
+        await _add(datetime(2026, 12, 7, 10, 24), 1, "Code", "Wrote code")  # 04:54 UTC
+        service = _service([], search_model)
+        await service._search_index.fill()
         prepared = await service.prepare("what did i code?")
         assert "2026-12-07 10:24" in prepared.messages[-1]["content"]
         assert "04:54" not in prepared.messages[-1]["content"]

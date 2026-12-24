@@ -13,22 +13,16 @@ from brn_daemon.chat import (
     normalize_history,
 )
 
-EMPTY = {"documents": [[]], "metadatas": [[]], "distances": [[]]}
-
 
 def _service(captured: list):
-    embed = MagicMock()
-    embed.embed_query = AsyncMock(return_value=[0.1] * 8)
-    embed.aclose = AsyncMock()
-    store = MagicMock()
-    store.query = AsyncMock(return_value=EMPTY)
-    store.query_notes = AsyncMock(return_value=EMPTY)
+    index = MagicMock()
+    index.search = AsyncMock(return_value=[])
 
     async def fake_stream(messages):
         captured.append(messages)
         yield "ok"
 
-    return ChatService(chat_fn=AsyncMock(), stream_fn=fake_stream, embed_client=embed, chroma_store=store)
+    return ChatService(chat_fn=AsyncMock(), stream_fn=fake_stream, search_index=index)
 
 
 async def _ask(svc, question, **kwargs):
@@ -128,7 +122,7 @@ async def test_retrieval_includes_the_previous_question_for_follow_ups():
     history = [{"role": "user", "content": "what did I do monday?"},
                {"role": "assistant", "content": "You coded."}]
     _ = [c async for c in _ask(svc, "and tuesday?", history=history)]
-    svc._embed_client.embed_query.assert_awaited_once_with("what did I do monday?\nand tuesday?")
+    svc._search_index.search.assert_awaited_once_with("what did I do monday?\nand tuesday?", None, None)
     # ...and the model is told it may answer follow-ups from the conversation.
     assert "Earlier messages in this conversation" in captured[0][0]["content"]
 
@@ -137,13 +131,13 @@ async def test_retrieval_uses_just_the_question_without_history():
     captured: list = []
     svc = _service(captured)
     _ = [c async for c in _ask(svc, "current question")]
-    svc._embed_client.embed_query.assert_awaited_once_with("current question")
+    svc._search_index.search.assert_awaited_once_with("current question", None, None)
 
 
-async def test_embed_failure_raises_instead_of_streaming_an_apology():
+async def test_search_failure_raises_instead_of_streaming_an_apology():
     captured: list = []
     svc = _service(captured)
-    svc._embed_client.embed_query = AsyncMock(side_effect=ConnectionError("embed down"))
+    svc._search_index.search = AsyncMock(side_effect=OSError("disk error"))
     with pytest.raises(RuntimeError, match="couldn't process"):
         _ = [c async for c in _ask(svc, "hi")]
     assert captured == []  # nothing was sent to the model
@@ -197,7 +191,7 @@ async def test_chat_route_reports_failures_as_error_events(chat_client):
     """A failure must arrive as an SSE `error` event, never as answer text that the
     client would later send back as conversation history."""
     svc = chat_client._transport.app.state.context.chat_service
-    svc._embed_client.embed_query = AsyncMock(side_effect=ConnectionError("embed down"))
+    svc._search_index.search = AsyncMock(side_effect=OSError("disk error"))
     resp = await chat_client.post("/chat", json={"question": "hi"})
     assert '"error"' in resp.text
     assert '"chunk"' not in resp.text

@@ -2,7 +2,6 @@ import os
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from types import SimpleNamespace
 
 import aiosqlite
 import pytest
@@ -152,7 +151,7 @@ async def test_purge_handles_more_than_999_captures(tmp_home, db):
             )
         await conn.commit()
 
-    purged = await purge_old_captures(months=12, chroma_store=None)
+    purged = await purge_old_captures(months=12)
     assert purged == 1001
 
 
@@ -175,7 +174,7 @@ async def test_purge_returns_row_count_not_file_count(tmp_home, db):
         )
         await conn.commit()
 
-    purged = await purge_old_captures(months=12, chroma_store=None)
+    purged = await purge_old_captures(months=12)
     assert purged == 1
 
 
@@ -237,9 +236,12 @@ async def test_the_daily_purge_deletes_a_week_old_database_backup(tmp_home, age_
     await init_db()
     backup = get_db_backup_path()
     backup.write_bytes(b"backup")
+    old_index = tmp_home / "chroma"  # the backup's own search index
+    (old_index / "segment").mkdir(parents=True)
     made_at = time.time() - age_days * 24 * 3600
     os.utime(backup, (made_at, made_at))
 
-    await _purge_job(SimpleNamespace(chroma_store=None))  # type: ignore[arg-type]
+    await _purge_job()
 
     assert backup.exists() is kept
+    assert old_index.exists() is kept

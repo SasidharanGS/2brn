@@ -74,7 +74,6 @@
         <table>
           <thead><tr><th>What</th><th>Effect</th><th>Tracked</th></tr></thead>
           <tbody>
-            <tr><td>Shared notes never re-embedded</td><td>A phone note that failed to embed stays invisible to chat</td><td>n/a</td></tr>
             <tr><td>UTC vs local day</td><td>Activities near midnight can land on the "wrong" day in the timeline</td><td>n/a</td></tr>
             <tr><td>Screenshots never shown in UI; activity override unused</td><td>Endpoints exist without a UI</td><td>n/a</td></tr>
             <tr><td>Legacy code</td><td><code>/actuator/health</code> probe</td><td>n/a</td></tr>
@@ -89,7 +88,7 @@
       <h2>Docs that have drifted from the code</h2>
       <ul class="prose">
         <li><code>docs/integrations.md</code>: "screenshot every 60 s" (capture is adaptive); one shared nightly pipeline (blog has its own schedule); old <code>components/Plugins.tsx</code> path; curl examples lack the auth header.</li>
-        <li><code>docs/mobile-bridge.md</code>: the shared-note "healed on resync" claim isn't implemented; LAN setup should point at Settings → Network.</li>
+        <li><code>docs/mobile-bridge.md</code>: LAN setup should point at Settings → Network.</li>
         <li><code>IMPROVEMENTS.md</code>: lists the CSP as deferred (done in #106), <code>ended_at</code> as unused (dropped), CI as typecheck/build only (now also lint + test).</li>
         <li><code>plugins/events.py</code> docstring says the payload key is <code>content</code>; the code uses <code>journal_content</code> / <code>blog_content</code>.</li>
         <li><code>docs/theming.md</code> names Inter, while the bundled UI fonts are Geist. Worth checking which is intended.</li>
@@ -100,7 +99,6 @@
       <span class="layer l1">Start here</span>
       <h2>Suggested next steps</h2>
       <div class="grid">
-        <div class="card"><span class="icon">🧠</span><h3>Re-embed shared notes</h3><p>Retry embedding for phone notes that failed to embed, so chat can find them.</p></div>
         <div class="card"><span class="icon">⚡</span><h3>Vite 8 + Vitest 5</h3><p>Next step for the build tools: Vite 8 swaps in the Rolldown bundler. CI already runs the Node 22 that Vitest 5 needs.</p></div>
         <div class="card"><span class="icon">📝</span><h3>Reconcile docs</h3><p>Fix the drift above so docs, code and this guide agree.</p></div>
         <div class="card"><span class="icon">🖼️</span><h3>Show screenshots</h3><p>The daemon can already serve (and decrypt) them; nothing displays them yet.</p></div>

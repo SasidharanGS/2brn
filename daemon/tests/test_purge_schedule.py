@@ -9,7 +9,7 @@ from brn_daemon.main import STARTUP_DELAY, schedule_purge
 async def test_purge_runs_soon_after_start_up_and_a_missed_run_never_expires():
     # The daemon's own job defaults, which would otherwise drop a run missed by an hour.
     scheduler = AsyncIOScheduler(job_defaults={"misfire_grace_time": 3600, "coalesce": True})
-    schedule_purge(scheduler, ctx=None)  # type: ignore[arg-type]
+    schedule_purge(scheduler)
     scheduler.start(paused=True)
     try:
         job = scheduler.get_job("purge_daily")

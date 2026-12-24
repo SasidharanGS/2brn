@@ -11,8 +11,8 @@
 
 | Layer | What | Where |
 |-------|------|-------|
-| **Passive** | Screen captures → OCR → AI inference → structured activities | SQLite + ChromaDB (`activity_memories`) |
-| **Deliberate** | Notes you write intentionally | Any notes app you choose (e.g. Joplin) + optional embedding into ChromaDB (`note_memories`) |
+| **Passive** | Screen captures → OCR → AI inference → structured activities | SQLite, with a vector per activity for search |
+| **Deliberate** | Notes you write intentionally | Any notes app you choose (e.g. Joplin) + optional embedding into 2brn's search index |
 
 Outbound integrations (mirror journals to Joplin, post to Slack, log to Notion, etc.) are **not hardcoded**. They are expressed as **plugins** — local MCP servers that 2brn launches over stdio — driven by **natural-language rules** that fire on internal events.
 
@@ -24,7 +24,7 @@ Outbound integrations (mirror journals to Joplin, post to Slack, log to Notion, 
 ┌──────────────────────────────────────────────────────────────┐
 │  SCREEN (passive capture, always on)                          │
 │  Screenshot every 60s → OCR → LLM inference → activity        │
-│  → SQLite (activities) + ChromaDB (activity_memories)         │
+│  → SQLite (activities + their vectors)                        │
 │  → emits  capture_inferred  event                             │
 └──────────────────────────────────────────────────────────────┘
 
@@ -51,12 +51,12 @@ Outbound integrations (mirror journals to Joplin, post to Slack, log to Notion, 
 ┌──────────────────────────────────────────────────────────────┐
 │  OPTIONAL: JOPLIN NOTE EMBEDDING (off by default)             │
 │  joplin_watcher.py polls ~/.config/joplin-desktop/database.sqlite│
-│  Chunks + embeds notes into ChromaDB note_memories            │
+│  Chunks + embeds notes into SQLite (note_vectors)             │
 └──────────────────────────────────────────────────────────────┘
 
 ┌──────────────────────────────────────────────────────────────┐
 │  2brn CHAT (port 7842)                                        │
-│  RAG over activity_memories  +  note_memories  +  LLM stream  │
+│  RAG over activities  +  notes  +  LLM stream                 │
 └──────────────────────────────────────────────────────────────┘
 ```
 
@@ -155,7 +155,7 @@ This is the only Joplin coupling left in the core daemon. It is **off by default
 **File:** `daemon/src/brn_daemon/joplin_watcher.py` (gated on `cfg.joplin_enabled` in `main.py`).
 
 What it does (when enabled):
-- On daemon startup: bulk-embeds every non-empty Joplin note into `note_memories`.
+- On daemon startup: bulk-embeds every non-empty Joplin note into `note_vectors`.
 - Every 60s: polls Joplin SQLite for notes with a newer `updated_time`, re-embeds them.
 
 Design notes:
@@ -196,7 +196,7 @@ If Joplin is closed when the event fires, the MCP server itself will fail to rea
 |---|---|
 | Screen capture + OCR + inference | ❌ Always runs |
 | Nightly journal + blog generation | ❌ Always runs |
-| Joplin note embedding into ChromaDB (when enabled) | ❌ Reads SQLite directly |
+| Joplin note embedding (when enabled) | ❌ Reads SQLite directly |
 | 2brn chat RAG | ❌ Always works |
 | A plugin rule that calls Joplin's Web Clipper API | ✅ Joplin must be open |
 

@@ -4,7 +4,6 @@ Covers the opt-in ``lan_access`` config, the ``/connection-info`` endpoint, the
 settings round-trip, and note ingestion (persist / list / delete, plus the
 best-effort embedding path).
 """
-from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -12,6 +11,7 @@ from httpx import ASGITransport, AsyncClient
 from brn_daemon.config import Config, load_config, save_config
 from brn_daemon.db import init_db
 from brn_daemon.routes import connection_info
+from brn_daemon.search_index import SearchIndex
 
 
 @pytest.fixture
@@ -23,7 +23,7 @@ async def client(tmp_home, monkeypatch):
     from brn_daemon.main import create_app
 
     # Each app gets its own AppContext, so there's no cross-test leakage to reset:
-    # embed_client / chroma_store default to None until a test wires them via client.ctx.
+    # search_index defaults to None until a test wires it via client.ctx.
     app = create_app()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         c.ctx = app.state.context
@@ -185,30 +185,29 @@ async def test_delete_missing_note_404(client):
     assert resp.status_code == 404
 
 
-async def test_ingest_note_embeds_when_clients_present(client):
-    fake_embed = MagicMock()
-    fake_embed.embed = AsyncMock(return_value=[0.1, 0.2, 0.3])
-    fake_chroma = MagicMock()
-    fake_chroma.add_note = AsyncMock()
-    client.ctx.embed_client = fake_embed
-    client.ctx.chroma_store = fake_chroma
+async def test_a_shared_note_is_searchable_until_it_is_deleted(client, search_model):
+    index = client.ctx.search_index = SearchIndex(search_model)
 
-    resp = await client.post("/ingest/note", json={"text": "embed me", "title": "T"})
-    assert resp.status_code == 200
-    assert resp.json()["embedded"] is True
-    fake_embed.embed.assert_awaited_once()
-    fake_chroma.add_note.assert_awaited_once()
+    saved = (await client.post("/ingest/note", json={"text": "embed me", "title": "T"})).json()
+    assert saved["embedded"] is True
+    assert (await client.get("/ingest/notes")).json()[0]["embedded"] is True
+    assert [(e.title, e.text) for e in await index.search("q")] == [("T", "embed me")]
+
+    await client.delete(f"/ingest/notes/{saved['id']}")
+    assert await index.search("q") == []
+
+
+async def test_a_note_that_could_not_be_embedded_is_saved_and_says_so(client, search_model):
+    client.ctx.search_index = SearchIndex(search_model)
+    search_model.fail_after = 0
+    assert (await client.post("/ingest/note", json={"text": "keep me"})).json()["embedded"] is False
+    assert [(n["text"], n["embedded"]) for n in (await client.get("/ingest/notes")).json()] == [("keep me", False)]
 
 
 # ── /ingest/note idempotency (client_id) ────────────────────────────────────────
 
-async def test_ingest_note_same_client_id_returns_existing_note(client):
-    fake_embed = MagicMock()
-    fake_embed.embed = AsyncMock(return_value=[0.1, 0.2, 0.3])
-    fake_chroma = MagicMock()
-    fake_chroma.add_note = AsyncMock()
-    client.ctx.embed_client = fake_embed
-    client.ctx.chroma_store = fake_chroma
+async def test_ingest_note_same_client_id_returns_existing_note(client, search_model):
+    client.ctx.search_index = SearchIndex(search_model)
     note = {"text": "captured on the phone", "client_id": "7f0c2a52-uuid"}
 
     first = await client.post("/ingest/note", json=note)
@@ -219,7 +218,7 @@ async def test_ingest_note_same_client_id_returns_existing_note(client):
     listing = (await client.get("/ingest/notes")).json()
     assert [n["id"] for n in listing].count(first.json()["id"]) == 1
     assert len(listing) == 1
-    fake_embed.embed.assert_awaited_once()  # the retry doesn't re-embed
+    assert search_model.embedded == ["captured on the phone"]  # the retry doesn't re-embed
 
 
 async def test_ingest_note_without_client_id_always_inserts(client):
@@ -353,23 +352,6 @@ async def test_delete_note_removes_from_listing(client):
     assert del_resp.json()["ok"] is True
     ids = {n["id"] for n in (await client.get("/ingest/notes")).json()}
     assert note_id not in ids
-
-
-async def test_ingest_note_chroma_delete_best_effort(client):
-    """If Chroma delete raises, the HTTP response is still 200."""
-    fake_embed = MagicMock()
-    fake_embed.embed = AsyncMock(return_value=[0.1] * 3)
-    fake_chroma = MagicMock()
-    fake_chroma.add_note = AsyncMock()
-    fake_chroma.delete_notes.side_effect = RuntimeError("chroma down")
-    client.ctx.embed_client = fake_embed
-    client.ctx.chroma_store = fake_chroma
-
-    r = await client.post("/ingest/note", json={"text": "embed then delete"})
-    note_id = r.json()["id"]
-    del_resp = await client.delete(f"/ingest/notes/{note_id}")
-    assert del_resp.status_code == 200
-    assert del_resp.json()["ok"] is True
 
 
 # ── pair.py edge cases ──────────────────────────────────────────────────────────

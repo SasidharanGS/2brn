@@ -271,8 +271,7 @@ async def test_a_chat_client_that_leaves_stops_the_model(provider, protocol, db)
     app = create_app()
     app.state.context.chat_service = ChatService(
         chat_fn=client.complete, stream_fn=client.stream,
-        embed_client=MagicMock(embed_query=AsyncMock(return_value=[0.1])),
-        chroma_store=MagicMock(query=AsyncMock(return_value={}), query_notes=AsyncMock(return_value={})),
+        search_index=MagicMock(search=AsyncMock(return_value=[])),
     )
     question = json.dumps({"question": "what did I do?"}).encode()
     sent, answered = [{"type": "http.request", "body": question}], asyncio.Event()

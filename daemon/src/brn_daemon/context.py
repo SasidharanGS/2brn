@@ -24,11 +24,11 @@ if TYPE_CHECKING:
 
     from brn_daemon.blog import BlogGenerator
     from brn_daemon.chat import ChatService
-    from brn_daemon.embeddings import ChromaStore
     from brn_daemon.inference import InferenceQueue
     from brn_daemon.journal import JournalGenerator
     from brn_daemon.llm import ChatClient
     from brn_daemon.plugins import EventBus, PluginOrchestrator
+    from brn_daemon.search_index import SearchIndex
 
 
 @dataclass
@@ -73,12 +73,11 @@ class AppContext:
     journal_generator: JournalGenerator | None = None
     blog_generator: BlogGenerator | None = None
     chat_service: ChatService | None = None
-    chroma_store: ChromaStore | None = None
+    search_index: SearchIndex | None = None
     event_bus: EventBus | None = None
     plugin_orchestrator: PluginOrchestrator | None = None
     scheduler: AsyncIOScheduler | None = None
     inference_queue: InferenceQueue | None = None
-    embed_client: object | None = None
     vault_watcher: object | None = None
 
 

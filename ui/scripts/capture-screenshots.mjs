@@ -143,7 +143,7 @@ const STUB_SETTINGS = {
 const STUB_DEBUG_STATUS = {
   daemon: { status: 'capturing', capture_count_today: 42, last_captured_at: new Date().toISOString(), paused: false },
   gateway: { url: 'https://api.openai.com/v1', reachable: true, model: 'gpt-4o' },
-  chroma: { activity_memories: 420, note_memories: 15 },
+  search_index: { activity_memories: 420, note_memories: 15 },
   last_error: null,
 }
 
@@ -161,7 +161,7 @@ const STUB_LOGS = {
     { ts: '09:53:04', level: 'INFO', msg: 'capture #42 saved' },
     { ts: '09:53:05', level: 'INFO', msg: 'ocr ok — 1240 chars' },
     { ts: '09:53:07', level: 'INFO', msg: 'inference → deep_work / work' },
-    { ts: '09:53:08', level: 'INFO', msg: 'embedded — chroma upsert ok' },
+    { ts: '09:53:08', level: 'INFO', msg: 'search index: up to date' },
   ],
 }
 

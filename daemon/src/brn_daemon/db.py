@@ -491,8 +491,40 @@ async def _v6_classify_failed(conn: aiosqlite.Connection) -> None:
     await conn.execute("ALTER TABLE captures ADD COLUMN classify_failed INTEGER NOT NULL DEFAULT 0")
 
 
+async def _v7_vectors(conn: aiosqlite.Connection) -> None:
+    """Version 7: the search index moves into this database (#352), see search_index.py.
+
+    Repeated captures share the vector of the first one, so activities point at it. The
+    vectors themselves start out missing: SearchIndex.fill() makes them from the texts here
+    after start-up. ``search_model`` holds one row, the model that made them."""
+    await conn.executescript("""
+        CREATE TABLE vectors (id INTEGER PRIMARY KEY, vector BLOB NOT NULL);
+
+        CREATE TABLE note_vectors (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            notebook TEXT NOT NULL,
+            text TEXT NOT NULL,
+            timestamp TEXT,
+            vector BLOB NOT NULL
+        );
+
+        CREATE TABLE search_model (id TEXT NOT NULL);
+
+        ALTER TABLE activities ADD COLUMN vector_id INTEGER;
+        UPDATE activities SET vector_id = CASE
+            WHEN chroma_id LIKE 'activity-%' THEN CAST(substr(chroma_id, 10) AS INTEGER) ELSE id
+        END;
+        ALTER TABLE activities DROP COLUMN chroma_id;
+        CREATE INDEX idx_activities_vector_id ON activities(vector_id);
+
+        ALTER TABLE shared_notes DROP COLUMN chroma_id;
+        ALTER TABLE shared_notes DROP COLUMN embedded;
+    """)
+
+
 MIGRATIONS = [
     _v1_baseline, _v2_monitor_name, _v3_chat_history, _v4_chat_period, _v5_chat_sources,
-    _v6_classify_failed,
+    _v6_classify_failed, _v7_vectors,
 ]
 SCHEMA_VERSION = len(MIGRATIONS)

@@ -1,6 +1,7 @@
 import asyncio
 import calendar
 import logging
+import shutil
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -21,12 +22,12 @@ def _batches(lst: list, size: int):
         yield lst[i : i + size]
 
 
-async def purge_old_captures(months: int = 12, chroma_store=None) -> int:
-    """Delete captures older than `months` months. Their screenshot files are left to
-    sweep_orphaned_screenshots(), because a newer capture may use the same file.
+async def purge_old_captures(months: int = 12) -> int:
+    """Delete captures older than `months` months, with their activities and vectors.
+    Their screenshot files are left to sweep_orphaned_screenshots(), because a newer
+    capture may use the same file.
 
     Returns the number of capture rows deleted.
-    `chroma_store` is an optional ChromaStore instance for removing stale embeddings.
     """
     # Subtract whole calendar months (not months*30 days, which drifts ~5 days/yr).
     now = datetime.now(UTC)
@@ -48,19 +49,6 @@ async def purge_old_captures(months: int = 12, chroma_store=None) -> int:
         if not ids:
             return 0
 
-        # Collect chroma IDs before deleting activities
-        chroma_ids: list[str] = []
-        if chroma_store is not None:
-            for batch in _batches(ids, _SQLITE_MAX_VARS):
-                placeholders = ",".join("?" * len(batch))
-                cur = await conn.execute(
-                    f"SELECT chroma_id FROM activities "
-                    f"WHERE capture_id IN ({placeholders}) "
-                    f"AND chroma_id IS NOT NULL AND chroma_id != ''",
-                    batch,
-                )
-                chroma_ids.extend(row[0] for row in await cur.fetchall())
-
         # Delete in batches to respect SQLite's variable limit
         for batch in _batches(ids, _SQLITE_MAX_VARS):
             placeholders = ",".join("?" * len(batch))
@@ -70,15 +58,11 @@ async def purge_old_captures(months: int = 12, chroma_store=None) -> int:
             await conn.execute(
                 f"DELETE FROM captures WHERE id IN ({placeholders})", batch
             )
+        # A repeated capture keeps the vector it shares with an older one.
+        await conn.execute(
+            "DELETE FROM vectors WHERE NOT EXISTS (SELECT 1 FROM activities WHERE vector_id = vectors.id)"
+        )
         await conn.commit()
-
-    # Remove stale ChromaDB embeddings outside the SQLite transaction
-    if chroma_store is not None and chroma_ids:
-        try:
-            chroma_store.delete_activities(chroma_ids)
-            logger.info("Removed %d stale embeddings from ChromaDB", len(chroma_ids))
-        except Exception:
-            logger.exception("Failed to clean ChromaDB during purge")
 
     logger.info("Purged %d old captures (cutoff: %s)", len(ids), cutoff_str)
     return len(ids)
@@ -141,8 +125,11 @@ async def sweep_orphaned_screenshots(min_age_seconds: int = 3600) -> int:
 
 def delete_old_db_backup() -> None:
     """Delete the copy made before a database upgrade once it is a week old: it still
-    holds captures that the retention purge has since deleted."""
+    holds captures that the retention purge has since deleted. The Chroma index of older
+    versions goes with it: only the backup can still use it."""
     backup = get_db_backup_path()
     if backup.exists() and time.time() - backup.stat().st_mtime > DB_BACKUP_MAX_AGE_SECONDS:
         backup.unlink()
         logger.info("Deleted the week-old database backup")
+    if not backup.exists():
+        shutil.rmtree(get_brn_home() / "chroma", ignore_errors=True)

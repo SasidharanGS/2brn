@@ -2,14 +2,14 @@
 joplin_watcher.py
 
 Polls Joplin's local SQLite database for changed notes and keeps the
-note_memories ChromaDB collection in sync.
+search index in sync.
 
 Design decisions:
 - Read-only access to Joplin SQLite (safe for concurrent access)
 - Polls every POLL_INTERVAL_SECONDS (default 60) — no watchdog needed
 - On daemon startup, bulk-embeds ALL non-empty notes
 - On each poll, only re-embeds notes updated since last poll
-- doc_id = f"joplin-{note_id}-{chunk_index}" — stable, dedup-safe
+- A note's chunks have stable ids, so re-embedding it replaces them
 - Strips Joplin props block (id:, parent_id:, type_:, etc.) from body
   before embedding, since those lines were left in by the migration script
 """
@@ -18,8 +18,9 @@ import asyncio
 import logging
 import re
 import sqlite3
-from functools import partial
 from pathlib import Path
+
+from brn_daemon.search_index import SearchIndex
 
 logger = logging.getLogger(__name__)
 
@@ -129,10 +130,10 @@ def _get_all_notes(db_path: Path) -> list[dict]:
 
 class JoplinWatcher:
     """
-    Polls Joplin's SQLite database and keeps note_memories ChromaDB in sync.
+    Polls Joplin's SQLite database and keeps the search index in sync.
 
     Usage (mirrors VaultWatcher API so main.py needs minimal changes):
-        watcher = JoplinWatcher(embed_client=model, collection=chroma.note_collection)
+        watcher = JoplinWatcher(search_index=index)
         await watcher.bulk_embed_all()   # call once on startup
         watcher.start(loop)              # starts background polling task
         watcher.stop()                   # call on shutdown
@@ -140,12 +141,10 @@ class JoplinWatcher:
 
     def __init__(
         self,
-        embed_client,
-        collection,
+        search_index: SearchIndex,
         db_path: Path | None = None,
     ):
-        self._embed_client = embed_client
-        self._collection = collection
+        self._search_index = search_index
         self._db_path = db_path or DEFAULT_JOPLIN_DB
         self._last_poll_ms: int = 0
         self._poll_task: asyncio.Task | None = None
@@ -221,7 +220,7 @@ class JoplinWatcher:
         self._last_poll_ms = max_embedded_ms
 
     async def _embed_note(self, note: dict) -> None:
-        """Chunk and embed a single Joplin note into note_memories."""
+        """Chunk a single Joplin note and add it to the search index."""
         body = _clean_body(note["body"])
         if not body:
             return
@@ -235,35 +234,6 @@ class JoplinWatcher:
             return
 
         note_id = note["id"]
-        notebook = note.get("notebook") or ""
-
-        # Batch-embed all chunks for this note in a single embed_client call
-        embeddings = await self._embed_client.embed_batch(chunks)
-
-        ids = [f"joplin-{note_id}-{i}" for i in range(len(chunks))]
-        metadatas = [
-            {
-                "source": "joplin",
-                "note_id": note_id,
-                "title": title,
-                "notebook": notebook,
-                "chunk": i,
-            }
-            for i in range(len(chunks))
-        ]
-        # ChromaDB's upsert is synchronous and can do real work (HNSW index
-        # update + disk write), so run it in the default executor rather than
-        # blocking the event loop that also drives capture/inference/HTTP.
-        loop = asyncio.get_running_loop()
-        await loop.run_in_executor(
-            None,
-            partial(
-                self._collection.upsert,
-                ids=ids,
-                documents=chunks,
-                metadatas=metadatas,
-                embeddings=embeddings,
-            ),
-        )
+        await self._search_index.add_joplin_note(note_id, title, note.get("notebook") or "", chunks)
 
         logger.debug("Embedded %d chunks from Joplin note %s", len(chunks), note_id)

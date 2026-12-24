@@ -30,7 +30,7 @@ prefer to remain anonymous.
 
 The following are especially relevant to 2brn's threat model:
 
-- **Local data at rest** — the SQLite database, ChromaDB store, and screenshots
+- **Local data at rest** — the SQLite database and screenshots
   under `~/.2brn/`. Screenshots can be AES-256-GCM encrypted.
 - **Secret handling** — API keys and plugin secrets are stored in the OS keychain
   and must never be written to disk or logs.

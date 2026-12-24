@@ -16,7 +16,8 @@ from brn_daemon.diagnostics import (
     scrub,
 )
 from brn_daemon.log_buffer import LogBuffer, LogBufferHandler, log_buffer
-from brn_daemon.main import app
+from brn_daemon.main import app, create_app
+from brn_daemon.search_index import SearchIndex
 
 # Things that must never appear in diagnostics.
 API_KEY = "sk-proj-AbCdEf0123456789xyzXYZ"
@@ -217,6 +218,15 @@ async def test_diagnostics_route_is_redacted(buffered_logging):
     assert "Capture #99 → inference queued" in text
     assert "Inference failed for capture 5 [ValueError]" in text
     assert f"openai: {WITHHELD}" in text
+
+
+async def test_diagnostics_work_when_the_database_is_damaged(tmp_home, search_model):
+    (tmp_home / "2brn.db").write_bytes(b"not a database" * 100)
+    app = create_app()
+    app.state.context.search_index = SearchIndex(search_model)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.get("/debug/diagnostics")
+    assert "memories: 0 activities, 0 notes" in resp.text
 
 
 # ── the invariant the allow-list relies on ──

@@ -64,7 +64,7 @@ cd ui
 pnpm install
 pnpm electron:dev                         # Vite on :5173 + Electron window</code></pre>
       <p class="prose">If no daemon is running, the dev app spawns one itself from <code>daemon/.venv</code>. Then open Settings and fill in the AI model. Nothing gets classified until it's set.</p>
-      <div class="callout"><strong>Daemon as a login item (macOS)</strong><p>Copy <code>daemon/com.2brn.daemon.plist</code> to <code>~/Library/LaunchAgents/</code>, <strong>replace the placeholder paths</strong>, then <code>launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.2brn.daemon.plist</code>. Logs: <code>~/.2brn/daemon.log</code>. Windows / Linux auto-start isn't built (<code>docs/platform-daemon-autostart.md</code>).</p></div>
+      <div class="callout"><strong>Daemon as a login item (macOS)</strong><p>Copy <code>daemon/com.2brn.daemon.plist</code> to <code>~/Library/LaunchAgents/</code>, <strong>replace the placeholder paths</strong>, then <code>launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.2brn.daemon.plist</code>. Logs: <code>~/.2brn/daemon.log</code>, or <code>~/Library/Logs/2brn-daemon-start.log</code> if it fails before opening that. Windows / Linux auto-start isn't built (<code>docs/platform-daemon-autostart.md</code>).</p></div>
     </section>
 
     <section id="checks">
@@ -123,7 +123,7 @@ pnpm build</code></pre>
             <tr><td><code>…/plugins/</code> · <code>joplin_watcher.py</code></td><td>MCP plugin system · Joplin</td></tr>
             <tr><td><code>…/routes/*.py</code></td><td>HTTP API</td></tr>
             <tr><td><code>daemon/tests/</code></td><td>pytest suite (includes a fake MCP server)</td></tr>
-            <tr><td><code>ui/electron/main.ts</code> · <code>preload.ts</code></td><td>Daemon probe / spawn, CSP, IPC · bridge</td></tr>
+            <tr><td><code>ui/electron/main.ts</code> · <code>daemon.ts</code> · <code>preload.ts</code></td><td>Daemon probe, CSP, IPC · daemon start / restart / stop · bridge</td></tr>
             <tr><td><code>ui/electron-builder.yml</code> · <code>ui/scripts/adhoc-sign.cjs</code></td><td>Packaging · ad-hoc signing hook</td></tr>
             <tr><td><code>ui/src/api/client.ts</code></td><td>Every daemon call + SSE parser</td></tr>
             <tr><td><code>ui/src/screens/*.tsx</code> · <code>ui/src/hooks/*.ts</code></td><td>The ten screens · one logic hook each</td></tr>

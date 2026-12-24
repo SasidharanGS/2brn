@@ -346,8 +346,7 @@ For running the daemon from a source checkout without the app:
 
 ```bash
 cp daemon/com.2brn.daemon.plist ~/Library/LaunchAgents/
-# edit the copied plist: replace every placeholder — /path/to/2brn (your clone) and
-# <your-username> in the two log paths — or launchd can't start the job
+# edit the copied plist: replace every /path/to/2brn with your clone, or launchd can't start the job
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.2brn.daemon.plist
 ```
 
@@ -359,6 +358,18 @@ restart the agent with `launchctl kickstart -k gui/$(id -u)/com.2brn.daemon`.
 Windows and Linux auto-start are not yet wired up — start the daemon manually for
 now. See [`docs/platform-daemon-autostart.md`](docs/platform-daemon-autostart.md)
 for the options under consideration.
+
+### Logs
+
+The daemon writes its log to `~/.2brn/daemon.log`, however it was started. The file and
+its three older copies (`daemon.log.1` to `.3`) take 20 MB at most. An error before that
+file is open goes to stderr: the terminal, the dialog the app shows when it gives up
+restarting the daemon, or, with launchd, `~/Library/Logs/2brn-daemon-start.log`, which
+holds only the last start.
+
+If you copied the plist before this was so, copy and edit it again: the old one also
+sent the output to `daemon.log`. Delete the old, large `~/.2brn/daemon.log` while the
+agent is stopped (`launchctl bootout gui/$(id -u)/com.2brn.daemon`).
 
 ## Uninstall
 
@@ -374,7 +385,7 @@ remove 2brn completely (macOS):
    delete every item for the `2brn` and `2brn-plugins` services (API keys,
    screenshot password, plugin secrets).
 5. **Remove auto-start** if you set it up:
-   `launchctl bootout gui/$(id -u)/com.2brn.daemon && rm ~/Library/LaunchAgents/com.2brn.daemon.plist`.
+   `launchctl bootout gui/$(id -u)/com.2brn.daemon && rm -f ~/Library/LaunchAgents/com.2brn.daemon.plist ~/Library/Logs/2brn-daemon-start.log`.
    If you added 2brn to System Settings → General → Login Items, remove it there.
 
 ## Tech Stack

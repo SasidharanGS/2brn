@@ -36,6 +36,10 @@ const unavailableWhy = (reason: string) =>
 // Wayland: 2brn never asks to share the screen again by itself; Resume does.
 const RESUMABLE = new Set(['screencast_cancelled', 'screencast_stopped', 'screencast_unavailable'])
 
+export function isRecording(state: CaptureState): boolean {
+  return state !== null && !state.paused && !state.locked && !state.unavailable
+}
+
 export function trayTooltip(state: CaptureState): string {
   if (!state) return '2brn: background service not running'
   if (state.locked) return '2brn: stopped, screenshot password needed'

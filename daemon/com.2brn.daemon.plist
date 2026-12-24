@@ -7,9 +7,12 @@
 
     <key>ProgramArguments</key>
     <array>
-        <string>/path/to/2brn/daemon/.venv/bin/python3</string>
-        <string>-m</string>
-        <string>brn_daemon.main</string>
+        <!-- The daemon writes its own log, ~/.2brn/daemon.log. The shell is here for what
+             goes wrong before that is open: it empties the error file at every start,
+             where launchd's StandardErrorPath would add to it forever. -->
+        <string>/bin/sh</string>
+        <string>-c</string>
+        <string>exec "/path/to/2brn/daemon/.venv/bin/python3" -m brn_daemon.main 2&gt; "$HOME/Library/Logs/2brn-daemon-start.log"</string>
     </array>
 
     <key>WorkingDirectory</key>
@@ -28,12 +31,6 @@
 
     <key>KeepAlive</key>
     <true/>
-
-    <key>StandardOutPath</key>
-    <string>/Users/<your-username>/.2brn/daemon.log</string>
-
-    <key>StandardErrorPath</key>
-    <string>/Users/<your-username>/.2brn/daemon.log</string>
 
     <key>ThrottleInterval</key>
     <integer>10</integer>

@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url'
 
 const STATUS_URL = 'http://127.0.0.1:7842/status'
 const SHUTDOWN_URL = 'http://127.0.0.1:7842/shutdown'
-// What uvicorn prints once the daemon's shutdown code (its lifespan shutdown) has run.
+// What uvicorn logs once the daemon's shutdown code (its lifespan shutdown) has run.
 const SHUTDOWN_DONE = 'Application shutdown complete'
 const START_TIMEOUT_MS = 120_000
 const platform = process.platform
@@ -118,7 +118,7 @@ function shutdownDaemon() {
 async function quit(child) {
   if (platform === 'win32') {
     if (!await shutdownDaemon()) fail('the daemon refused POST /shutdown')
-    if (!await waitUntil(() => child.output.includes(SHUTDOWN_DONE), 20_000)) {
+    if (!await waitUntil(() => daemonLog().includes(SHUTDOWN_DONE), 20_000)) {
       fail(`the daemon didn't run its shutdown code after POST /shutdown (no "${SHUTDOWN_DONE}")`)
     }
     console.log('✓ the daemon stopped cleanly, running its shutdown code')
@@ -134,19 +134,21 @@ if (await status()) fail('something is already answering on port 7842; stop it f
 // its environment on to the daemon it spawns.
 const home = fs.mkdtempSync(path.join(os.tmpdir(), '2brn-smoke-'))
 
-/** Start the app, echoing its output (which includes its daemon's) and keeping it in
- *  child.output. */
+const daemonLog = () => {
+  const file = path.join(home, 'daemon.log')
+  return fs.existsSync(file) ? fs.readFileSync(file, 'utf-8') : ''
+}
+
+/** Start the app, echoing its output (which has its daemon's until that opens its log). */
 function launch() {
   const child = spawn(executable, args, {
     env: { ...process.env, BRN_HOME: home },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   child.exited = false
-  child.output = ''
   child.on('exit', () => { child.exited = true })
   for (const [from, to] of [[child.stdout, process.stdout], [child.stderr, process.stderr]]) {
-    from.setEncoding('utf-8')
-    from.on('data', chunk => { to.write(chunk); child.output += chunk })
+    from.on('data', chunk => { to.write(chunk) })
   }
   return child
 }
@@ -174,7 +176,7 @@ async function waitForDaemon(child) {
     await sleep(2000)
     body = await status()
   }
-  if (!body) fail(`the daemon didn't answer ${STATUS_URL} within ${START_TIMEOUT_MS / 1000}s`)
+  if (!body) fail(`${daemonLog()}\nthe daemon didn't answer ${STATUS_URL} within ${START_TIMEOUT_MS / 1000}s`)
   console.log(`✓ daemon answered after ${Math.round((Date.now() - started) / 1000)}s: ${body}`)
   return JSON.parse(body)
 }
@@ -187,6 +189,8 @@ try {
   console.log('✓ daemon is the bundled Python')
   if (!fs.existsSync(path.join(home, 'api_token'))) fail('the daemon did not use the BRN_HOME data directory')
   console.log('✓ daemon wrote its data to BRN_HOME')
+  if (!daemonLog()) fail('the daemon wrote no daemon.log')
+  console.log('✓ daemon wrote its log')
   if (!first.managed_by_app) fail("the daemon doesn't report that the app started it")
 
   // 2. A crash: the app goes. On macOS and Linux its daemon stays behind, still

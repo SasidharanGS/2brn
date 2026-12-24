@@ -3,7 +3,7 @@
 import { app, Menu, nativeImage, Tray, type MenuItemConstructorOptions } from 'electron'
 import * as http from 'http'
 import { drawGlyph } from './trayIcon'
-import { trayItems, trayTooltip, type CaptureState, type TrayAction } from './trayMenu'
+import { isRecording, trayItems, trayTooltip, type CaptureState, type TrayAction } from './trayMenu'
 
 interface TrayDeps {
   host: string
@@ -39,8 +39,8 @@ function call(d: TrayDeps, method: 'GET' | 'POST', urlPath: string): Promise<str
   })
 }
 
-function icon(paused: boolean) {
-  const glyph = paused ? 'paused' : 'recording'
+function icon(state: CaptureState) {
+  const glyph = isRecording(state) ? 'recording' : 'paused'
   // macOS recolours a black template image for light and dark menu bars. Other
   // taskbars don't, so there it's white with a dark outline (see trayIcon.ts).
   const mac = process.platform === 'darwin'
@@ -105,8 +105,7 @@ async function run(d: TrayDeps, action: TrayAction): Promise<void> {
 
 function render(d: TrayDeps): void {
   if (!tray) return
-  // Show the pause glyph whenever nothing is being captured.
-  tray.setImage(icon(Boolean(state?.paused || state?.locked || state?.unavailable)))
+  tray.setImage(icon(state))
   tray.setToolTip(trayTooltip(state))
   const template: MenuItemConstructorOptions[] = trayItems(state).map(item =>
     item.kind === 'separator' ? { type: 'separator' }
@@ -117,7 +116,7 @@ function render(d: TrayDeps): void {
 
 /** Create the menu-bar icon and keep it in step with the daemon. Call once, when ready. */
 export function installTray(d: TrayDeps): void {
-  tray = new Tray(icon(false))
+  tray = new Tray(icon(state))
   render(d)
   void refresh(d)
   setInterval(() => { void refresh(d) }, POLL_MS)

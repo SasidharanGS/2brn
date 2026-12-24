@@ -1,5 +1,5 @@
-// Route table shared by every skin's shell and the router. Presentation
-// (labels, icons, casing) is per-skin; the paths and calendar rules are not.
+// Route table shared by the sidebar and the router. The screen's name is also its label
+// and its icon (ui-kit/Icon.tsx).
 
 export type ScreenName =
   | 'home' | 'chat' | 'journal' | 'blog' | 'timeline'

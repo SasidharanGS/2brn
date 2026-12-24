@@ -1,7 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
-import { KitProvider } from '../../../ui-kit'
-import type { Skin } from '../../../theme/ThemeContext'
 import LaunchAtLogin from '../LaunchAtLogin'
 
 function mockBridge(initial: boolean | null) {
@@ -13,8 +11,8 @@ function mockBridge(initial: boolean | null) {
   return setLaunchAtLogin
 }
 
-function renderRow(skin: Skin = 'modern') {
-  return render(<KitProvider skin={skin}><LaunchAtLogin /></KitProvider>)
+function renderRow() {
+  return render(<LaunchAtLogin />)
 }
 
 describe('LaunchAtLogin', () => {
@@ -24,9 +22,9 @@ describe('LaunchAtLogin', () => {
     await waitFor(() => expect(container).toBeEmptyDOMElement())
   })
 
-  it.each<Skin>(['modern', 'minimal'])('shows the current OS setting in %s skin', async skin => {
+  it('shows the current OS setting', async () => {
     mockBridge(true)
-    renderRow(skin)
+    renderRow()
     expect(await screen.findByText('Launch 2brn at login')).toBeInTheDocument()
     expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'true')
   })

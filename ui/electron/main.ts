@@ -247,6 +247,19 @@ function applyContentSecurityPolicy(): void {
   })
 }
 
+// One for each OS mode: in system mode, the page may look different from the last run.
+const windowColorFile = () =>
+  path.join(app.getPath('userData'), nativeTheme.shouldUseDarkColors ? 'window-color-dark' : 'window-color-light')
+
+/** The page's colour the last time it ran in this OS mode, so the window opens in it. */
+function windowColor(): string {
+  try {
+    return fs.readFileSync(windowColorFile(), 'utf-8')
+  } catch {
+    return nativeTheme.shouldUseDarkColors ? '#0e0e12' : '#f8f7f4' // first launch: the default theme's
+  }
+}
+
 function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1200,
@@ -254,7 +267,7 @@ function createWindow(): void {
     minWidth: 900,
     minHeight: 600,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0e0e12' : '#f8f7f4',
+    backgroundColor: windowColor(),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -293,7 +306,10 @@ function createWindow(): void {
 ipcMain.handle('get-daemon-port', () => DAEMON_PORT)
 ipcMain.handle('get-api-token', () => readApiToken())
 ipcMain.handle('get-platform', () => process.platform)
-ipcMain.handle('get-theme', () => nativeTheme.shouldUseDarkColors ? 'dark' : 'light')
+ipcMain.handle('set-window-color', (_event, color: string) => {
+  mainWindow?.setBackgroundColor(color)
+  fs.writeFileSync(windowColorFile(), color)
+})
 
 ipcMain.handle('daemon-owned', () => daemon.owned)
 
@@ -361,10 +377,6 @@ ipcMain.handle('export-data', async (_event, includeScreenshots: boolean) => {
     })
     req.on('error', (err) => resolve({ ok: false, error: err.message }))
   })
-})
-
-nativeTheme.on('updated', () => {
-  mainWindow?.webContents.send('theme-changed', nativeTheme.shouldUseDarkColors ? 'dark' : 'light')
 })
 
 // One copy of 2brn at a time: a second launch brings the running window forward

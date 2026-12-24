@@ -43,7 +43,6 @@ const QR_FALLBACK: Record<LanStatus, string> = {
   'ready': '',
 }
 
-// Unified Devices ("Connect a device") — one component for both skins.
 export default function Devices() {
   const {
     devices, isLoading, lanUrl, lanStatus,

@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import { KitProvider, Markdown } from '..'
+import { Markdown } from '..'
 
 function hrefOf(text: string, content: string): string | null {
-  render(<KitProvider skin="modern"><Markdown content={content} variant="chat" /></KitProvider>)
+  render(<Markdown content={content} variant="chat" />)
   return screen.getByText(text).getAttribute('href')
 }
 

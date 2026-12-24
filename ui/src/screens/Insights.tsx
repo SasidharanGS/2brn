@@ -7,10 +7,7 @@ import { PageHeader, Segmented, EmptyState, SectionLabel } from '../ui-kit'
 
 const PERIODS: readonly InsightsPeriod[] = ['day', 'week', 'month']
 
-// Unified Insights: one set of small CSS/SVG charts and one behaviour for both
-// skins. A skin changes only the look, through the --k-* tokens (category and
-// state colours: hue in modern, intensity in minimal) and the .k-ins-* classes
-// in ui-kit/kit.css. Data + period live in useInsightsData.
+// Small CSS/SVG charts (.k-ins-* in ui-kit/kit.css). Data + period live in useInsightsData.
 export default function Insights() {
   const { selectedDate, period, setPeriod, summary, isLoading, isError } = useInsightsData()
 

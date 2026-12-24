@@ -6,7 +6,7 @@ import {
 
 const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const
 
-// Unified Blog — one component for both skins. Logic lives in useBlogPost.
+// Logic lives in useBlogPost.
 export default function Blog() {
   const {
     selectedDate, post, postError,

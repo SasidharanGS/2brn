@@ -1,8 +1,6 @@
 import type { CSSProperties } from 'react'
 
-// 2brn icon set — thin-line, geometric, stroke 1.5, currentColor.
-// The custom-SVG iconography used by the minimal skin (no emoji, no fills);
-// the modern skin uses emoji for nav/tiles. Paths from the design handoff.
+// 2brn icon set: thin-line, geometric, stroke 1.5, currentColor. Paths from the design handoff.
 const BRN_ICON_PATHS = {
   home: '<path d="M3 9.5 12 3l9 6.5"/><path d="M5 9v11h14V9"/>',
   chat: '<path d="M4 5h16v10H9l-4 4v-4H4z"/>',
@@ -60,5 +58,5 @@ export default function Icon({ name, size = 16, strokeWidth = 1.5, style }: Icon
 export const ICON_EMOJI: Partial<Record<IconName, string>> = {
   home: '🏠', chat: '💬', journal: '📔', blog: '✍', timeline: '🕐',
   insights: '💡', instructions: '📋', plugins: '🔌', devices: '📱', settings: '⚙️',
-  warn: '⚠️', calendar: '◈', dot: '⬡', sun: '☀️', monitor: '💻', moon: '🌙',
+  warn: '⚠️', calendar: '◈', dot: '⬡', sun: '☀️', monitor: '💻', moon: '🌙', send: '↵',
 }

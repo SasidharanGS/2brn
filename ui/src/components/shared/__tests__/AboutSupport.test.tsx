@@ -1,7 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
-import { KitProvider } from '../../../ui-kit'
-import type { Skin } from '../../../theme/ThemeContext'
 import AboutSupport from '../AboutSupport'
 
 const bridge = {
@@ -18,19 +16,19 @@ beforeEach(() => {
   ;(globalThis as unknown as { window: Window }).window.electronAPI = bridge as unknown as Window['electronAPI']
 })
 
-function renderIt(skin: Skin) {
-  return render(<KitProvider skin={skin}><AboutSupport /></KitProvider>)
+function renderIt() {
+  return render(<AboutSupport />)
 }
 
 describe('About & support', () => {
-  it.each<Skin>(['modern', 'minimal'])('shows the app version in %s skin', async skin => {
-    renderIt(skin)
+  it('shows the app version', async () => {
+    renderIt()
     expect(screen.getByText('About & support')).toBeInTheDocument()
     expect(await screen.findByText('0.1.0')).toBeInTheDocument()
   })
 
   it('copies diagnostics via the main process and confirms', async () => {
-    renderIt('modern')
+    renderIt()
     fireEvent.click(screen.getByRole('button', { name: 'Copy diagnostics' }))
     expect(bridge.copyDiagnostics).toHaveBeenCalledTimes(1)
     expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument()
@@ -38,13 +36,13 @@ describe('About & support', () => {
 
   it('says so when copying fails', async () => {
     bridge.copyDiagnostics.mockRejectedValue(new Error('no clipboard'))
-    renderIt('minimal')
+    renderIt()
     fireEvent.click(screen.getByRole('button', { name: 'Copy diagnostics' }))
     await waitFor(() => expect(screen.getByText(/Couldn’t copy diagnostics/)).toBeInTheDocument())
   })
 
   it('opens the bug-report form and sends nothing itself', () => {
-    renderIt('modern')
+    renderIt()
     fireEvent.click(screen.getByRole('button', { name: 'Report a bug' }))
     expect(bridge.reportBug).toHaveBeenCalledTimes(1)
     expect(bridge.copyDiagnostics).not.toHaveBeenCalled()

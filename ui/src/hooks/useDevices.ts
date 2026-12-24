@@ -7,7 +7,7 @@ import { buildPairingUrl } from '../lib/pairing'
 import { useConnectionInfo } from './useConnectionInfo'
 
 /**
- * Paired-device list + pairing flow, shared by both skins.
+ * Paired-device list + pairing flow.
  *
  * Minting returns the plaintext token exactly once; we hold it in `created`
  * only long enough to render the QR / manual token, then the caller dismisses

@@ -2,9 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi, type Mock } from 'vite
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
-import { KitProvider } from '../../ui-kit'
 import { ThemeProvider } from '../../theme/ThemeContext'
-import type { Skin } from '../../theme/ThemeContext'
 import Settings from '../Settings'
 
 vi.mock('../../api/client', () => ({
@@ -40,25 +38,21 @@ beforeEach(() => {
   ;(api.getExclusions as Mock).mockResolvedValue([])
   ;(api.getSeenApps as Mock).mockResolvedValue(['Safari', 'VSCodium'])
   ;(api.addExclusion as Mock).mockResolvedValue({ ok: true })
-  // ThemeProvider reads the OS theme via the Electron bridge.
   ;(globalThis as unknown as { window: Window }).window.electronAPI = {
-    getTheme: () => Promise.resolve('dark'),
-    onThemeChanged: () => () => {},
+    setWindowColor: vi.fn(),
     isDaemonOwned: () => Promise.resolve(true),
     getAppVersion: () => Promise.resolve('0.1.0'),
     getLaunchAtLogin: () => Promise.resolve(null),
   } as unknown as Window['electronAPI']
 })
 
-function renderSettings(skin: Skin) {
+function renderSettings() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
       <MemoryRouter>
         <ThemeProvider>
-          <KitProvider skin={skin}>
-            <Settings />
-          </KitProvider>
+          <Settings />
         </ThemeProvider>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -66,15 +60,23 @@ function renderSettings(skin: Skin) {
 }
 
 describe('Settings (unified screen)', () => {
-  it.each<Skin>(['modern', 'minimal'])('renders the core sections in %s skin', async skin => {
-    renderSettings(skin)
+  it('renders the core sections', async () => {
+    renderSettings()
     expect(await screen.findByText('Appearance')).toBeInTheDocument()
     expect(screen.getByText('AI model')).toBeInTheDocument()
     expect(screen.getByText('Screenshot Encryption')).toBeInTheDocument()
   })
 
+  it('applies a theme at once and remembers it', async () => {
+    renderSettings()
+    fireEvent.change(await screen.findByLabelText('Theme'), { target: { value: 'minimal' } })
+    expect(document.documentElement).toHaveAttribute('data-theme', 'minimal')
+    expect(localStorage.getItem('2brn-skin')).toBe('minimal')
+    localStorage.clear()
+  })
+
   it('validates the encryption password (mismatch) before calling the API', async () => {
-    renderSettings('modern')
+    renderSettings()
     await screen.findByText('Screenshot Encryption')
     const choose = screen.getByPlaceholderText(/choose a password/i)
     const confirm = screen.getByPlaceholderText(/re-enter password/i)
@@ -89,7 +91,7 @@ describe('Settings (unified screen)', () => {
 
   it('disables the API key and password fields when there is no secret store', async () => {
     ;(api.getSettings as Mock).mockResolvedValue({ ...baseSettings, secret_store_available: false })
-    renderSettings('modern')
+    renderSettings()
     await screen.findByText('Screenshot Encryption')
     // Once above the provider fields, once in the encryption section.
     expect(screen.getAllByText(/No secret store is running/)).toHaveLength(2)
@@ -99,7 +101,7 @@ describe('Settings (unified screen)', () => {
   })
 
   it('leaves the API key fields usable with a secret store', async () => {
-    renderSettings('modern')
+    renderSettings()
     await screen.findByText('Screenshot Encryption')
     expect(screen.queryByText(/No secret store is running/)).not.toBeInTheDocument()
     for (const input of screen.getAllByPlaceholderText('Enter new key to update…')) expect(input).toBeEnabled()
@@ -107,7 +109,7 @@ describe('Settings (unified screen)', () => {
 
   it('turns on phone (LAN) access from the Network section', async () => {
     ;(api.updateSettings as Mock).mockResolvedValue({})
-    renderSettings('modern')
+    renderSettings()
     const sw = await screen.findByRole('switch', { name: /phone access over wi-fi/i })
     expect(sw).toHaveAttribute('aria-checked', 'false')
     fireEvent.click(sw)
@@ -117,7 +119,7 @@ describe('Settings (unified screen)', () => {
   it('tells the user to restart when LAN access is saved but not yet active', async () => {
     ;(api.getSettings as Mock).mockResolvedValue({ ...baseSettings, lan_access: true })
     ;(api.getConnectionInfo as Mock).mockResolvedValue({ ...loopbackInfo, lan_configured: true })
-    renderSettings('modern')
+    renderSettings()
     expect(await screen.findByText(/Restart the daemon \(below\) to apply/i)).toBeInTheDocument()
   })
 
@@ -139,7 +141,7 @@ describe('Settings (unified screen)', () => {
 
     it('keeps the edits of every form when something else refreshes the settings', async () => {
       savingDaemon()
-      renderSettings('modern')
+      renderSettings()
       await screen.findByText('Capture active')
       type('Model', 'my-model')
       type('Heartbeat interval', '45')
@@ -153,7 +155,7 @@ describe('Settings (unified screen)', () => {
 
     it('shows the saved values after its own save, and leaves the other forms alone', async () => {
       savingDaemon()
-      renderSettings('modern')
+      renderSettings()
       await screen.findByText('Capture active')
       type('Heartbeat interval', '45.7')
       type('Model', 'my-model')
@@ -166,7 +168,7 @@ describe('Settings (unified screen)', () => {
       savingDaemon()
       let finish = (_: unknown) => {}
       ;(api.updateSettings as Mock).mockReturnValue(new Promise(resolve => { finish = resolve }))
-      renderSettings('modern')
+      renderSettings()
       await screen.findByText('Capture active')
       type('Model', 'my-model')
       fireEvent.click(screen.getByRole('button', { name: 'Save provider settings' }))
@@ -179,7 +181,7 @@ describe('Settings (unified screen)', () => {
 
     it('saves the Joplin switch at once, and the path from its own section', async () => {
       savingDaemon()
-      renderSettings('modern')
+      renderSettings()
       const sw = await screen.findByRole('switch', { name: 'Joplin sync' })
       type('Joplin database path', ' /notes.sqlite ')
       fireEvent.click(screen.getByRole('button', { name: 'Save database path' }))
@@ -194,7 +196,7 @@ describe('Settings (unified screen)', () => {
     it('keeps the Joplin switch enabled while it saves, or it would lose the keyboard focus', async () => {
       savingDaemon()
       ;(api.updateSettings as Mock).mockReturnValue(new Promise(() => {}))
-      renderSettings('modern')
+      renderSettings()
       const sw = await screen.findByRole('switch', { name: 'Joplin sync' })
       fireEvent.click(sw)
       await screen.findByRole('button', { name: 'Saving…' })
@@ -208,7 +210,7 @@ describe('Settings (unified screen)', () => {
     async function clickRestart(restartDaemon: () => Promise<{ ok: boolean }>) {
       window.electronAPI.restartDaemon = restartDaemon
       ;(api.getStatus as Mock).mockResolvedValue({})
-      renderSettings('modern')
+      renderSettings()
       const button = await screen.findByRole('button', { name: 'Restart daemon' })
       await waitFor(() => expect(button).toBeEnabled())
       vi.useFakeTimers()
@@ -238,7 +240,7 @@ describe('Settings (unified screen)', () => {
     ['azure', /\.openai\.azure\.com\/openai\/v1$/],
     ['anthropic', /api\.anthropic\.com\/v1$/],
   ])('gives an example address for %s', async (type, example) => {
-    renderSettings('modern')
+    renderSettings()
     fireEvent.change(await screen.findByLabelText('Provider'), { target: { value: type } })
     expect(screen.getByLabelText<HTMLInputElement>('Base URL').placeholder).toMatch(example)
   })
@@ -249,7 +251,7 @@ describe('Settings (unified screen)', () => {
   ])('gives every control a name, %s', async (_state, change) => {
     ;(api.getSettings as Mock).mockResolvedValue({ ...baseSettings, ...change })
     window.electronAPI.getLaunchAtLogin = () => Promise.resolve(false)
-    const { container } = renderSettings('modern')
+    const { container } = renderSettings()
     await screen.findByText('Launch 2brn at login')
     const check = () => {
       for (const control of container.querySelectorAll('button, input, select, textarea')) {
@@ -270,7 +272,7 @@ describe('Settings (unified screen)', () => {
 
   describe('Excluded Apps (#296)', () => {
     it('suggests apps 2brn has already captured', async () => {
-      renderSettings('modern')
+      renderSettings()
       const input = await screen.findByRole('combobox', { name: 'App name' })
       const list = document.getElementById(input.getAttribute('list')!)!
       await waitFor(() => expect(list.querySelector('option[value="VSCodium"]')).not.toBeNull())
@@ -278,7 +280,7 @@ describe('Settings (unified screen)', () => {
 
     it('does not suggest an app that is already excluded', async () => {
       ;(api.getExclusions as Mock).mockResolvedValue([{ app_name: 'vscodium', added_at: '' }])
-      renderSettings('modern')
+      renderSettings()
       const input = await screen.findByRole('combobox', { name: 'App name' })
       const list = document.getElementById(input.getAttribute('list')!)!
       await waitFor(() => expect(list.querySelector('option[value="Safari"]')).not.toBeNull())
@@ -286,7 +288,7 @@ describe('Settings (unified screen)', () => {
     })
 
     it('hints at a name no seen app contains, but still saves it', async () => {
-      renderSettings('modern')
+      renderSettings()
       const input = await screen.findByRole('combobox', { name: 'App name' })
       fireEvent.change(input, { target: { value: 'VSCode' } })
       expect(await screen.findByText(/hasn't seen an app with this name yet/i)).toBeInTheDocument()
@@ -295,7 +297,7 @@ describe('Settings (unified screen)', () => {
     })
 
     it.each(['vscodium', 'VSC', 'codi'])('shows no hint while %j is part of a seen name', async typed => {
-      renderSettings('modern')
+      renderSettings()
       const input = await screen.findByRole('combobox', { name: 'App name' })
       const list = document.getElementById(input.getAttribute('list')!)!
       await waitFor(() => expect(list.querySelector('option[value="VSCodium"]')).not.toBeNull())
@@ -311,7 +313,7 @@ describe('Settings: restarting the daemon', () => {
     let restarted = (_: { ok: boolean }) => {}
     window.electronAPI.restartDaemon = vi.fn(() => new Promise<{ ok: boolean }>(resolve => { restarted = resolve }))
     ;(api.getStatus as Mock).mockResolvedValue({ status: 'capturing' })
-    renderSettings('modern')
+    renderSettings()
     fireEvent.click(await screen.findByRole('button', { name: 'Restart daemon' }))
     expect(await screen.findByRole('button', { name: 'Restarting…' })).toBeDisabled()
     expect(api.getStatus).not.toHaveBeenCalled() // the old one could still answer

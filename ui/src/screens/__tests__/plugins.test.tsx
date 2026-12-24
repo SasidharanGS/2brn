@@ -1,8 +1,6 @@
 import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { KitProvider } from '../../ui-kit'
-import type { Skin } from '../../theme/ThemeContext'
 import Plugins from '../Plugins'
 
 vi.mock('../../api/client', () => ({
@@ -16,13 +14,11 @@ vi.mock('../../api/client', () => ({
 
 import { api } from '../../api/client'
 
-function renderPlugins(skin: Skin) {
+function renderPlugins() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
-      <KitProvider skin={skin}>
-        <Plugins />
-      </KitProvider>
+      <Plugins />
     </QueryClientProvider>,
   )
 }
@@ -32,16 +28,16 @@ describe('Plugins (unified screen)', () => {
 
   it('does not claim there are none when the list could not be loaded', async () => {
     ;(api.listPlugins as Mock).mockRejectedValue(new Error('refused'))
-    renderPlugins('modern')
+    renderPlugins()
     await waitFor(() => expect(api.listPlugins).toHaveBeenCalled())
     await new Promise(r => setTimeout(r, 50))
     expect(screen.getByText('Loading…')).toBeInTheDocument()
     expect(screen.queryByText(/No plugins/)).not.toBeInTheDocument()
   })
 
-  it.each<Skin>(['modern', 'minimal'])('shows the empty state + add action (%s)', async skin => {
+  it('shows the empty state + add action', async () => {
     ;(api.listPlugins as Mock).mockResolvedValue([])
-    renderPlugins(skin)
+    renderPlugins()
     expect(await screen.findByText(/Plugins extend 2brn with MCP servers/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^add$/i })).toBeInTheDocument()
   })
@@ -50,7 +46,7 @@ describe('Plugins (unified screen)', () => {
     ;(api.listPlugins as Mock).mockResolvedValue([
       { id: 1, name: 'joplin', command: 'node', args: ['x.js'], env_keys: [], enabled: true, last_health_ok: true, last_health_error: null },
     ])
-    renderPlugins('modern')
+    renderPlugins()
     // Name appears in the list and the detail header.
     expect((await screen.findAllByText('joplin')).length).toBeGreaterThanOrEqual(1)
     expect(screen.getByText('healthy')).toBeInTheDocument()
@@ -64,7 +60,7 @@ describe('Plugins (unified screen)', () => {
   ])('new plugin form with secret store %s: env field disabled %s', async (available, disabled) => {
     ;(api.listPlugins as Mock).mockResolvedValue([])
     ;(api.getSettings as Mock).mockResolvedValue({ secret_store_available: available })
-    renderPlugins('modern')
+    renderPlugins()
     fireEvent.click(await screen.findByRole('button', { name: /^add$/i }))
     const env = await screen.findByRole('textbox', { name: /environment variables/i })
     if (disabled) {

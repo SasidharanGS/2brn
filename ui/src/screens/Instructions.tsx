@@ -3,8 +3,7 @@ import type { UserInstruction } from '../api/types'
 import { useInstructions } from '../hooks/useInstructions'
 import { Page, PageHeader, Button, QuietButton, Card, Switch, Icon } from '../ui-kit'
 
-// Unified Instructions — one component for both skins. Logic + form/edit state
-// live in useInstructions; the card's local delete-confirm toggle stays local.
+// Logic + form/edit state live in useInstructions; the card's local delete-confirm toggle stays local.
 export default function Instructions() {
   const {
     instructions, isLoading, enabledCount,

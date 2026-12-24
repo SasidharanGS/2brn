@@ -4,8 +4,7 @@ import {
   Page, PageHeader, Badge, Button, ReadingCard, EmptyState, Markdown, TextArea, Icon,
 } from '../ui-kit'
 
-// Unified Journal — one component for both skins. Logic lives in useJournalEntry;
-// presentation is the ui-kit, cased/styled per skin via the token contract.
+// Logic lives in useJournalEntry.
 export default function Journal() {
   const {
     selectedDate, entry, entryError,

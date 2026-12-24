@@ -12,9 +12,8 @@ export interface HourGroups {
 /**
  * Group the (already date-filtered) feed by local hour, **newest-first**.
  *
- * Both skins' timelines consume this so they render in identical order — the
- * latest entry sits at the very top, hours descend below it, and the rail spans
- * the active range. Presentation differs per skin; ordering must not.
+ * The latest entry sits at the very top, hours descend below it, and the rail spans
+ * the active range.
  */
 export function groupActivitiesByHour(filtered: ActivityRecord[]): HourGroups {
   const byHour = new Map<number, ActivityRecord[]>()

@@ -2,11 +2,9 @@ import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vite
 import { act, render, screen, fireEvent, within, waitFor } from '@testing-library/react'
 import { MemoryRouter, Routes, Route, Link } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { KitProvider } from '../../ui-kit'
 import { DateProvider } from '../../context/DateContext'
 import { ChatSessionProvider } from '../../context/ChatContext'
 import ReactMarkdown from 'react-markdown'
-import type { Skin } from '../../theme/ThemeContext'
 import Chat from '../Chat'
 
 vi.mock('../../api/client', () => ({
@@ -39,24 +37,22 @@ const SAVED = {
 }
 
 /** Chat plus a second screen, inside the same providers the app uses. */
-function renderApp(skin: Skin = 'minimal') {
+function renderApp() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
-      <KitProvider skin={skin}>
-        <DateProvider>
-          <MemoryRouter initialEntries={['/chat']}>
-            <ChatSessionProvider>
-              <Link to="/timeline">to timeline</Link>
-              <Link to="/chat">to chat</Link>
-              <Routes>
-                <Route path="/chat" element={<Chat />} />
-                <Route path="/timeline" element={<p>timeline screen</p>} />
-              </Routes>
-            </ChatSessionProvider>
-          </MemoryRouter>
-        </DateProvider>
-      </KitProvider>
+      <DateProvider>
+        <MemoryRouter initialEntries={['/chat']}>
+          <ChatSessionProvider>
+            <Link to="/timeline">to timeline</Link>
+            <Link to="/chat">to chat</Link>
+            <Routes>
+              <Route path="/chat" element={<Chat />} />
+              <Route path="/timeline" element={<p>timeline screen</p>} />
+            </Routes>
+          </ChatSessionProvider>
+        </MemoryRouter>
+      </DateProvider>
     </QueryClientProvider>,
   )
 }
@@ -78,8 +74,8 @@ describe('Chat (unified screen)', () => {
     ;(api.listChatConversations as Mock).mockResolvedValue([SAVED])
   })
 
-  it.each<Skin>(['modern', 'minimal'])('renders the filter bar, empty prompt and composer in %s skin', skin => {
-    renderApp(skin)
+  it('renders the filter bar, empty prompt and composer', () => {
+    renderApp()
     expect(screen.getByText(/Ask anything about your past activity/i)).toBeInTheDocument()
     expect(screen.getByText(/^Filter$/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /all categories/i })).toBeInTheDocument()
@@ -254,9 +250,9 @@ describe('Chat (unified screen)', () => {
       return { write: (text: string | null) => act(async () => step(text)), reading: (r: unknown) => act(() => opts.onReading(r)) }
     }
 
-    it.each<Skin>(['modern', 'minimal'])('says what it is reading until the first words in %s skin', async skin => {
+    it('says what it is reading until the first words', async () => {
       const stream = steppedStream()
-      renderApp(skin)
+      renderApp()
       fireEvent.click(screen.getByRole('button', { name: /how focused was i today/i }))
       expect(screen.getByRole('status')).toHaveTextContent('Searching…')
       stream.reading({ entries: 24, notes: 0, period })

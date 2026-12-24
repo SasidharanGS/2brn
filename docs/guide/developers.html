@@ -47,7 +47,7 @@
       <h2>The stack</h2>
       <div class="grid two">
         <div class="card"><h3>Daemon · <code>daemon/</code></h3><ul><li>Python ≥ 3.12 (CI: 3.12), managed with <strong>uv</strong></li><li>FastAPI + uvicorn, APScheduler</li><li>mss, imagehash, RapidOCR (models bundled, nothing to install)</li><li>openai SDK, httpx, NumPy, aiosqlite, cryptography, keyring</li><li>ruff, pyright, pytest</li></ul></div>
-        <div class="card"><h3>UI · <code>ui/</code></h3><ul><li>Electron 45 + Vite 5 (<code>vite-plugin-electron</code> 0.28; Vite 6 move tracked in #164)</li><li>React 19, TypeScript, Tailwind 3</li><li>TanStack Query, React Router 6 (HashRouter)</li><li><strong>pnpm</strong>; Vitest (+ jsdom / Testing Library), ESLint</li><li>electron-builder for packaging</li></ul></div>
+        <div class="card"><h3>UI · <code>ui/</code></h3><ul><li>Electron 45 + Vite 5 (<code>vite-plugin-electron</code> 0.28; Vite 6 move tracked in #164)</li><li>React 19, TypeScript, plain CSS</li><li>TanStack Query, React Router 6 (HashRouter)</li><li><strong>pnpm</strong>; Vitest (+ jsdom / Testing Library), ESLint</li><li>electron-builder for packaging</li></ul></div>
       </div>
     </section>
 
@@ -90,7 +90,7 @@ pnpm build</code></pre>
         </div>
       </div>
       <p class="prose" style="margin-top:1rem"><code>.github/workflows/ci.yml</code> runs both jobs on every PR and on <code>main</code>. PRs that change the packaging or the dependencies also build the packaged app and smoke-test it on macOS, Windows and Linux (<code>.github/workflows/package.yml</code>). Pre-commit hooks (<code>.pre-commit-config.yaml</code>: ruff, tsc) install with <code>cd daemon &amp;&amp; uv run pre-commit install</code>.</p>
-      <p class="muted">Visual regression helper: <code>pnpm screenshots</code> captures every screen × skin × mode against a stubbed daemon.</p>
+      <p class="muted">Visual regression helper: <code>pnpm screenshots</code> captures every screen × theme × mode against a stubbed daemon.</p>
     </section>
 
     <section id="package">
@@ -127,7 +127,7 @@ pnpm build</code></pre>
             <tr><td><code>ui/electron-builder.yml</code> · <code>ui/scripts/adhoc-sign.cjs</code></td><td>Packaging · ad-hoc signing hook</td></tr>
             <tr><td><code>ui/src/api/client.ts</code></td><td>Every daemon call + SSE parser</td></tr>
             <tr><td><code>ui/src/screens/*.tsx</code> · <code>ui/src/hooks/*.ts</code></td><td>The ten screens · one logic hook each</td></tr>
-            <tr><td><code>ui/src/ui-kit/</code> · <code>ui/src/theme/</code></td><td>Primitives · tokens, registry, routes, ThemeContext</td></tr>
+            <tr><td><code>ui/src/ui-kit/</code> · <code>ui/src/theme/</code> · <code>ui/src/themes/</code></td><td>Primitives · tokens, registry, routes, ThemeContext · one CSS file per theme</td></tr>
             <tr><td><code>ui/src/screens/Shell.tsx</code></td><td>The window around every screen (chrome)</td></tr>
             <tr><td><code>docs/</code></td><td>theming, mobile-bridge, integrations, autostart, design (historical)</td></tr>
           </tbody>

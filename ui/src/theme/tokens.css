@@ -27,7 +27,7 @@
   --k-accent: var(--accent);
   --k-accent-hover: var(--accent-hover);
   --k-accent-soft: var(--accent-glow);
-  --k-on-accent: #ffffff;
+  --k-on-accent: light-dark(#ffffff, #0e0e12);
 
   /* shape / treatment */
   --k-radius: 12px;
@@ -97,12 +97,12 @@
   --k-ok-bg: var(--green-bg);
   --k-ok-fg: var(--green);
   --k-ok-border: rgba(52, 211, 153, 0.2);
-  --k-health-ok: #22c55e;
+  --k-health-ok: light-dark(var(--green), #22c55e);
   --k-health-warn: var(--amber);
   --k-cal-w: 216px;               /* calendar side panel */
   --k-health-err: var(--red);
   --k-badge-ok-bg: rgba(34, 197, 94, 0.12);
-  --k-badge-ok-fg: #22c55e;
+  --k-badge-ok-fg: light-dark(var(--green), #22c55e);
 
   /* chat chrome */
   --k-chat-pad: 0;
@@ -207,7 +207,7 @@
   /* component tokens — neutral/monochrome, square, lighter weights */
   --k-text-heading: var(--text-display);
   --k-badge-bg: var(--pill-bg);
-  --k-badge-fg: var(--muted);
+  --k-badge-fg: var(--fg);
   --k-btn-ghost-bg: transparent;
   --k-btn-pad: 6px 12px;
   --k-btn-text: var(--text-2xs);
@@ -239,7 +239,7 @@
   --k-cal-w: var(--panel-w);
   --k-health-err: var(--accent);
   --k-badge-ok-bg: var(--pill-bg);
-  --k-badge-ok-fg: var(--muted);
+  --k-badge-ok-fg: var(--fg);
 
   /* chat chrome — airier, centered reading column, divider rules (no bg bars) */
   --k-chat-pad: var(--space-lg);

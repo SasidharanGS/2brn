@@ -47,7 +47,7 @@ export default class ErrorBoundary extends Component<Props, State> {
               type="button"
               onClick={this.handleReload}
               className="px-4 py-2 rounded-[8px] text-[13px] font-medium"
-              style={{ background: 'var(--accent)', color: '#fff' }}
+              style={{ background: 'var(--accent)', color: 'var(--k-on-accent)' }}
             >
               Reload
             </button>

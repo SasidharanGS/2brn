@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode, InputHTMLAttributes, SelectHTMLAttribute
 import ReactMarkdown from 'react-markdown'
 import { useKit } from './KitProvider'
 import Icon, { ICON_EMOJI, type IconName } from './Icon'
-import { categoryChip } from '../utils/design'
+import { catVar } from '../utils/design'
 
 // Shared presentation primitives. Each renders ONE markup tree for both skins;
 // all skin variation comes from the `--k-*` token contract (theme/tokens.css)
@@ -433,22 +433,9 @@ export function CategoryChip({ label, cat, active, onClick }: {
       </button>
     )
   }
-  const chip = cat ? categoryChip(cat) : null
-  const activeStyle: CSSProperties = active
-    ? (chip
-        ? { background: chip.bg, color: chip.text, border: `1px solid ${chip.text}40` }
-        : { background: 'var(--accent-glow)', color: 'var(--accent)', border: '1px solid rgba(129,140,248,0.35)' })
-    : { background: 'var(--bg-surface-2)', color: 'var(--text-muted)', border: '1px solid var(--border)' }
   return (
-    <button
-      type="button" onClick={onClick} aria-pressed={active}
-      style={{
-        display: 'inline-flex', alignItems: 'center', gap: 6, borderRadius: 999,
-        padding: '4px 10px', cursor: 'pointer', fontSize: 11, fontWeight: 500,
-        transition: 'background 0.1s ease, color 0.1s ease, border-color 0.1s ease', ...activeStyle,
-      }}
-    >
-      {chip && <span style={{ width: 6, height: 6, borderRadius: '50%', background: chip.dot }} />}
+    <button type="button" className="k-fchip" style={{ '--c': cat ? catVar(cat) : 'var(--k-accent)' } as CSSProperties} aria-pressed={active} onClick={onClick}>
+      {cat && <span aria-hidden="true" className="k-dot" />}
       {label}
     </button>
   )

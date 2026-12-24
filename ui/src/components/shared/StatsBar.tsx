@@ -1,4 +1,5 @@
-import { stateChip, categoryChip } from '../../utils/design'
+import type { CSSProperties } from 'react'
+import { catVar, stateVar } from '../../utils/design'
 import { fmtDur } from '../../utils/time'
 import { useTopBarStats } from '../../hooks/useTopBarStats'
 import { useTheme, type ThemeMode } from '../../theme/ThemeContext'
@@ -13,8 +14,6 @@ export default function StatsBar() {
   const { mode: themeMode, setMode: onThemeModeChange } = useTheme()
   const { topState, topCategory, observed, focusPct } = useTopBarStats()
 
-  const sc = stateChip(topState)
-  const cc = categoryChip(topCategory)
   const focusColor = focusPct > 50 ? 'var(--green)' : focusPct > 25 ? 'var(--amber)' : 'var(--text-muted)'
 
   return (
@@ -25,10 +24,7 @@ export default function StatsBar() {
       {/* State */}
       <div className="flex items-center gap-2">
         <span style={{ color: 'var(--text-dim)' }}>now</span>
-        <span
-          className="px-2 py-0.5 rounded-full font-medium text-[11px]"
-          style={{ background: sc.bg, color: sc.text }}
-        >
+        <span className="k-tag" style={{ '--c': stateVar(topState) } as CSSProperties}>
           {topState ?? '—'}
         </span>
       </div>
@@ -38,10 +34,7 @@ export default function StatsBar() {
       {/* Category */}
       <div className="flex items-center gap-2">
         <span style={{ color: 'var(--text-dim)' }}>top</span>
-        <span
-          className="px-2 py-0.5 rounded-full font-medium text-[11px]"
-          style={{ background: cc.bg, color: cc.text }}
-        >
+        <span className="k-tag" style={{ '--c': catVar(topCategory) } as CSSProperties}>
           {topCategory ?? '—'}
         </span>
       </div>

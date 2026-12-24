@@ -237,6 +237,8 @@ async def update_settings(body: SettingsUpdateRequest, ctx: AppContext = Depends
     save_config(cfg)
     if body.chat_provider is not None:
         rebuild_ai_clients(ctx)
+        if ctx.inference_queue is not None:
+            await ctx.inference_queue.retry_rejected()
     return {"ok": True}
 
 

@@ -274,3 +274,12 @@ async def test_stopping_a_chat_lets_classification_continue():
     async with asyncio.timeout(1):
         async with turns.background():
             pass
+
+
+async def test_a_rejected_request_is_not_retried():
+    """The provider would refuse the same text again (#358)."""
+    call = AsyncMock(side_effect=_Refused("content policy"))
+    with patch("brn_daemon.llm.litellm.acompletion", call), pytest.raises(_Refused):
+        await chat_complete(messages=[], provider_type="openai", base_url="", api_key="k",
+                            model="m", extra_headers={})
+    assert call.await_count == 1

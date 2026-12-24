@@ -1,5 +1,8 @@
+import asyncio
 import json
 from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
 
 from brn_daemon.inference import (
     InferenceQueue,
@@ -114,7 +117,6 @@ async def test_backfill_skips_sparse_classified_and_recent_captures(tmp_home, db
     )
     await db.commit()
     await _insert_capture(db, captured_at=_ts(minutes=2), ocr_text=READABLE)  # inside grace
-    await _insert_capture(db, captured_at=_ts(days=30), ocr_text=READABLE)  # outside window
 
     queue = _queue(tmp_home)
     result = await queue.backfill_unclassified()
@@ -138,15 +140,14 @@ async def test_backfill_respects_spare_queue_capacity(tmp_home, db):
     assert result == {"queued": 2, "remaining": 1}
 
 
-async def test_backfill_enqueues_oldest_first(tmp_home, db):
+async def test_backfill_queues_newest_first_whatever_the_age(tmp_home, db):
     newer = await _insert_capture(db, captured_at=_ts(hours=1), ocr_text=READABLE)
-    older = await _insert_capture(db, captured_at=_ts(hours=6), ocr_text=READABLE)
+    older = await _insert_capture(db, captured_at=_ts(days=90), ocr_text=READABLE)
 
     queue = _queue(tmp_home)
     await queue.backfill_unclassified()
 
-    assert queue._queue.get_nowait()[0] == older
-    assert queue._queue.get_nowait()[0] == newer
+    assert [queue._queue.get_nowait()[0] for _ in range(2)] == [newer, older]
 
 def test_build_prompt_includes_app_and_ocr():
     prompt = build_inference_prompt(
@@ -387,8 +388,8 @@ async def test_process_one_embed_failure_activity_survives(tmp_home, db):
 
 async def test_process_one_unreadable_reply_stores_no_activity(tmp_home, db):
     """An unreadable model reply must leave the capture unclassified (issue #294):
-    no blank other/idle activity row, nothing re-enqueued, and a later backfill
-    picks the capture up again.
+    no blank other/idle activity row, nothing re-enqueued, and only a backfill the
+    user asks for tries it again.
     """
     from brn_daemon.db import get_db_path
 
@@ -601,3 +602,125 @@ def test_parse_accepts_small_model_habits():
         '"productivity_state": "Focused"}')
     assert result is not None
     assert (result.tags, result.task_category, result.productivity_state) == (["python", "tests"], "work", "focused")
+
+
+# ── catch_up ─────────────────────────────────────────────────────────────────
+
+GOOD = '{"summary": "Coding", "task_category": "work", "productivity_state": "focused"}'
+
+
+class _Provider:
+    """A chat function that can be down, or reject captures by their text."""
+
+    def __init__(self, down: bool = False):
+        self.down = down
+        self.asked: list[str] = []
+
+    async def __call__(self, messages):
+        text = messages[1]["content"]
+        self.asked.append(text)
+        if self.down:
+            raise ConnectionError("provider down")
+        if "forbidden" in text:
+            exc = ValueError("filtered due to content policy")
+            exc.status_code = 400
+            raise exc
+        return GOOD
+
+
+@pytest.fixture
+async def running(tmp_home, db):
+    """Start a queue with its catch-up, as the daemon does; stopped after the test."""
+    from brn_daemon.db import get_db_path
+    tasks = []
+
+    def start(provider):
+        q = InferenceQueue(chat_fn=provider, db_path_fn=get_db_path)
+        tasks.extend([asyncio.create_task(q.run()), asyncio.create_task(q.catch_up())])
+        return q
+
+    yield start
+    for t in tasks:
+        t.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
+
+
+async def _until(check) -> None:
+    async with asyncio.timeout(10):
+        while not await check():
+            await asyncio.sleep(0.01)
+
+
+async def _classified(conn) -> int:
+    return (await (await conn.execute("SELECT COUNT(*) FROM activities")).fetchone())[0]
+
+
+async def test_catch_up_clears_a_backlog_larger_than_a_batch(running, db):
+    from brn_daemon.inference import CATCH_UP_BATCH
+    n = CATCH_UP_BATCH * 2 + 3
+    for i in range(n):
+        await _insert_capture(db, captured_at=_ts(days=40, minutes=i), ocr_text=READABLE)
+    provider = _Provider()
+    running(provider)
+
+    async def done():
+        return await _classified(db) == n
+    await _until(done)
+    assert len(provider.asked) == n
+
+
+async def test_catch_up_tries_one_capture_while_the_provider_is_down(running, db, monkeypatch):
+    for i in range(30):
+        await _insert_capture(db, captured_at=_ts(hours=2, minutes=i), ocr_text=READABLE)
+    provider = _Provider(down=True)
+    q = running(provider)
+
+    async def first_batch():
+        return len(provider.asked) == 20
+    await _until(first_batch)
+    await asyncio.sleep(0.1)
+    assert len(provider.asked) == 20  # then it rests
+    q._wake_catch_up.set()
+
+    async def probed():
+        return len(provider.asked) == 21
+    await _until(probed)
+    await asyncio.sleep(0.1)
+    assert len(provider.asked) == 21
+
+    provider.down = False
+    q._wake_catch_up.set()
+
+    async def done():
+        return await _classified(db) == 30
+    await _until(done)
+
+
+async def test_a_rejected_capture_is_sent_once_until_the_provider_changes(running, db, caplog):
+    await _insert_capture(db, captured_at=_ts(hours=1), ocr_text="forbidden " + READABLE)
+    await _insert_capture(db, captured_at=_ts(hours=2), ocr_text=READABLE)
+    provider = _Provider()
+    q = running(provider)
+
+    async def settled():
+        return await _classified(db) == 1 and len(provider.asked) == 2
+    await _until(settled)
+    q._wake_catch_up.set()
+    await asyncio.sleep(0.1)
+    assert len(provider.asked) == 2
+    rejected = [r for r in caplog.records if "rejected by the provider" in r.message]
+    assert len(rejected) == 1 and rejected[0].exc_info is None  # one line, no traceback
+
+    await q.retry_rejected()
+
+    async def asked_again():
+        return len(provider.asked) == 3
+    await _until(asked_again)
+
+
+async def test_a_queued_capture_is_not_queued_twice(tmp_home, db):
+    capture_id = await _insert_capture(db, captured_at=_ts(hours=1), ocr_text=READABLE)
+    queue = _queue(tmp_home)
+    await queue.enqueue(capture_id, "", "", READABLE)
+    await queue.backfill_unclassified()
+    assert queue.queue_depth == 1

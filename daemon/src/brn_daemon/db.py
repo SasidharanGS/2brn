@@ -447,5 +447,14 @@ async def _v5_chat_sources(conn: aiosqlite.Connection) -> None:
     await conn.execute("ALTER TABLE chat_messages ADD COLUMN sources TEXT")
 
 
-MIGRATIONS = [_v1_baseline, _v2_monitor_name, _v3_chat_history, _v4_chat_period, _v5_chat_sources]
+async def _v6_classify_failed(conn: aiosqlite.Connection) -> None:
+    """Version 6: set on a capture the AI provider rejected, or answered unreadably (#358),
+    so the catch-up doesn't send it again. Cleared when the provider changes."""
+    await conn.execute("ALTER TABLE captures ADD COLUMN classify_failed INTEGER NOT NULL DEFAULT 0")
+
+
+MIGRATIONS = [
+    _v1_baseline, _v2_monitor_name, _v3_chat_history, _v4_chat_period, _v5_chat_sources,
+    _v6_classify_failed,
+]
 SCHEMA_VERSION = len(MIGRATIONS)

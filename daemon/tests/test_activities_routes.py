@@ -165,24 +165,19 @@ async def test_post_backfill_triggers_inference_backfill(activities_client):
     activities_client.ctx.inference_queue.backfill_unclassified = AsyncMock(
         return_value={"queued": 3, "remaining": 1}
     )
-    resp = await activities_client.post("/activities/backfill", json={"days": 3})
+    resp = await activities_client.post("/activities/backfill", json={})
     assert resp.status_code == 200
     assert resp.json() == {"ok": True, "queued": 3, "remaining": 1}
-    activities_client.ctx.inference_queue.backfill_unclassified.assert_awaited_once_with(days=3, include_sparse=False)
+    activities_client.ctx.inference_queue.backfill_unclassified.assert_awaited_once_with(include_sparse=False)
 
 
-async def test_post_backfill_defaults_to_seven_days(activities_client):
+async def test_post_backfill_needs_no_body(activities_client):
     activities_client.ctx.inference_queue.backfill_unclassified = AsyncMock(
         return_value={"queued": 0, "remaining": 0}
     )
     resp = await activities_client.post("/activities/backfill")
     assert resp.status_code == 200
-    activities_client.ctx.inference_queue.backfill_unclassified.assert_awaited_once_with(days=7, include_sparse=False)
-
-
-async def test_post_backfill_rejects_out_of_range_days(activities_client):
-    resp = await activities_client.post("/activities/backfill", json={"days": 0})
-    assert resp.status_code == 422
+    activities_client.ctx.inference_queue.backfill_unclassified.assert_awaited_once_with(include_sparse=False)
 
 
 async def test_post_backfill_forwards_include_sparse(activities_client):
@@ -190,10 +185,10 @@ async def test_post_backfill_forwards_include_sparse(activities_client):
         return_value={"queued": 0, "remaining": 0, "sparse_cloned": 5, "sparse_queued": 2, "sparse_deferred": 9}
     )
     resp = await activities_client.post(
-        "/activities/backfill", json={"days": 7, "include_sparse": True}
+        "/activities/backfill", json={"include_sparse": True}
     )
     assert resp.status_code == 200
     assert resp.json()["sparse_cloned"] == 5
     activities_client.ctx.inference_queue.backfill_unclassified.assert_awaited_once_with(
-        days=7, include_sparse=True
+        include_sparse=True
     )

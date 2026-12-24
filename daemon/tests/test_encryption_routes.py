@@ -4,6 +4,7 @@ The promise under test: no step leaves a screenshot that nothing can decrypt.
 """
 import asyncio
 import os
+import threading
 from pathlib import Path
 
 import aiosqlite
@@ -18,6 +19,7 @@ from brn_daemon.capture import save_screenshot
 from brn_daemon.db import get_brn_home, get_db_path, init_db
 from brn_daemon.encryption import (
     decrypt_bytes,
+    delete_encryption_state,
     encrypt_bytes,
     is_initialised,
     verify_password,
@@ -239,3 +241,89 @@ async def test_a_screenshot_being_saved_while_turning_on_is_encrypted_too(app, k
 
     assert _plaintext_screenshots() == []
     assert await _capture_paths() == [str(in_flight) + ".enc"]
+
+
+# ── Turned off while screenshots are still being encrypted ───────────────────
+
+async def _turn_off(app) -> None:
+    resp = await _call(app, "DELETE", {"password": "password-the-first"})
+    assert resp.status_code == 200
+    assert not is_initialised()
+    assert app.state.context.screenshot_key is None
+
+
+def _encrypted_screenshots() -> list[Path]:
+    return list((get_brn_home() / "screenshots").rglob("*.enc"))
+
+
+async def test_a_screenshot_saved_while_turning_off_is_decrypted_too(app, kr, monkeypatch):
+    ctx = app.state.context
+    key = await _enable(app)
+    before = await _saved_capture(key=key)
+    loop = asyncio.get_running_loop()
+    late: list[Path] = []
+
+    async def capture_tick() -> None:
+        async with ctx.capture_lock:
+            late.append(await _saved_capture(key=ctx.screenshot_key))
+
+    def decrypt_then_capture(key: bytes) -> tuple[int, int]:
+        result = real_decrypt(key)
+        if not late:  # the long pass has listed its files; capture saves one more
+            asyncio.run_coroutine_threadsafe(capture_tick(), loop).result(timeout=5)
+        return result
+
+    real_decrypt = settings_routes.decrypt_all_screenshots
+    monkeypatch.setattr(settings_routes, "decrypt_all_screenshots", decrypt_then_capture)
+    await _turn_off(app)
+
+    assert late[0].name.endswith(".jpg.enc")
+    assert _encrypted_screenshots() == []
+    assert await _capture_paths() == [str(p).removesuffix(".enc") for p in (before, late[0])]
+
+
+async def test_turning_off_waits_for_a_capture_being_saved(app, kr):
+    ctx = app.state.context
+    key = await _enable(app)
+    async with ctx.capture_lock:  # a capture tick is saving, with the key
+        turning_off = asyncio.create_task(_turn_off(app))
+        await asyncio.wait([turning_off], timeout=0.5)
+        in_flight = await _saved_capture(key=key)
+    await turning_off
+
+    assert _encrypted_screenshots() == []
+    assert await _capture_paths() == [str(in_flight).removesuffix(".enc")]
+
+
+async def test_turning_off_waits_for_the_encrypt_existing_pass(app, kr, monkeypatch):
+    before = await _saved_capture(key=None)
+    turned_off = threading.Event()
+
+    def encrypt_late(key: bytes) -> tuple[int, int]:
+        turned_off.wait(timeout=0.5)  # times out when turning off waits for this pass
+        return real_encrypt(key)
+
+    real_encrypt = settings_routes.encrypt_existing_screenshots
+    monkeypatch.setattr(settings_routes, "encrypt_existing_screenshots", encrypt_late)
+    resp = await _call(app, "POST", {"password": "password-the-first", "encrypt_existing": True})
+    assert resp.status_code == 200
+    await _turn_off(app)
+    turned_off.set()
+    await _background_jobs_done()
+
+    assert _encrypted_screenshots() == []
+    assert await _capture_paths() == [str(before)]
+
+
+async def test_turning_off_twice_never_removes_a_key_set_in_between(app, kr):
+    ctx = app.state.context
+    await _enable(app)
+    async with ctx.bulk_encryption_lock:  # the first request to turn it off is still running
+        second = asyncio.create_task(_call(app, "DELETE", {"password": "password-the-first"}))
+        await asyncio.wait([second], timeout=0.5)
+        delete_encryption_state()  # the first request finishes, and encryption is turned on again
+        key = await _enable(app, "password-the-second")
+
+    assert (await second).status_code == 401
+    assert ctx.screenshot_key == key
+    assert verify_password("password-the-second") == key

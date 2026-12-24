@@ -26,6 +26,8 @@ let daemon: ChildProcess | null = null
 let mainWindow: BrowserWindow | null = null
 let daemonRestartAttempts = 0
 const MAX_DAEMON_RESTARTS = 5
+// Must match NEWER_DATABASE_EXIT_CODE in daemon/src/brn_daemon/shutdown.py.
+const NEWER_DATABASE_EXIT_CODE = 78
 let healthPollTimer: ReturnType<typeof setInterval> | null = null
 
 function isDev(): boolean {
@@ -250,6 +252,15 @@ function startDaemon(): void {
 
   daemon.on('exit', (code) => {
     log('info', `exited with code ${code}`)
+    if (code === NEWER_DATABASE_EXIT_CODE) {
+      dialog.showErrorBox(
+        '2brn is out of date',
+        'Your 2brn data was last used by a newer version of 2brn, so this one can’t open it. ' +
+        'Nothing was changed. Download the latest 2brn from ' +
+        'https://github.com/SasidharanGS/2brn/releases and install it over this one.',
+      )
+      return
+    }
     if (daemonRestartAttempts < MAX_DAEMON_RESTARTS) {
       // Back off (10s, 20s, 40s, … capped at 5 min) so a transient failure (e.g. the
       // port still held by a daemon that's shutting down) gets retried for several

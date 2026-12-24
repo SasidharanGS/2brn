@@ -90,6 +90,11 @@ def get_db_path() -> Path:
     return get_brn_home() / "2brn.db"
 
 
+def get_db_backup_path() -> Path:
+    """The copy init_db() makes before an upgrade; the daily purge deletes it after a week."""
+    return get_brn_home() / "2brn.db.bak"
+
+
 @asynccontextmanager
 async def get_conn(path: str | Path | None = None):
     """Open an aiosqlite connection with foreign keys + a busy timeout enabled.
@@ -105,42 +110,64 @@ async def get_conn(path: str | Path | None = None):
         yield conn
 
 
+class NewerDatabaseError(RuntimeError):
+    """The database was last used by a newer 2brn than this one."""
+
+
 async def init_db() -> None:
+    """Create the database, or bring an existing one up to SCHEMA_VERSION.
+
+    The schema version lives in SQLite's PRAGMA user_version (0 on a new or a
+    pre-versioning database); MIGRATIONS[i] upgrades version i to i + 1. Every pending
+    migration and the new version commit together, so an interrupted upgrade leaves the
+    database as it was and the next start runs it again.
+
+    To change the schema, append a new function — never edit a shipped one.
+    """
     home = ensure_brn_home()
     (home / "screenshots").mkdir(exist_ok=True)
 
-    async with aiosqlite.connect(get_db_path()) as conn:
+    # autocommit=True leaves transactions to the BEGIN and COMMIT below: in sqlite3's
+    # default mode, a migration's executescript() or commit() would end ours early.
+    async with aiosqlite.connect(get_db_path(), autocommit=True) as conn:
         await conn.execute("PRAGMA journal_mode=WAL")
+        cur = await conn.execute("PRAGMA user_version")
+        version = (await cur.fetchone() or (0,))[0]
+        if version > SCHEMA_VERSION:
+            raise NewerDatabaseError(
+                f"Your 2brn data was last used by a newer version of 2brn (it is at version {version}; "
+                f"this 2brn reads up to {SCHEMA_VERSION}). Nothing was changed. Install the latest 2brn "
+                "from https://github.com/SasidharanGS/2brn/releases"
+            )
+        if version == SCHEMA_VERSION:
+            return
+
         # A database without a captures table is brand new (not an upgrade).
         cur = await conn.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='captures'"
         )
         is_new_db = await cur.fetchone() is None
-        await _migrate(conn)
+        if not is_new_db:
+            await _back_up(conn)
+
+        await conn.execute("BEGIN IMMEDIATE")
+        for step in MIGRATIONS[version:]:
+            await step(conn)
         if is_new_db:
             await conn.executemany(
                 "INSERT INTO app_exclusions (app_name) VALUES (?)",
                 [(name,) for name in default_excluded_apps()],
             )
-            await conn.commit()
+        await conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        await conn.execute("COMMIT")
 
 
-async def _migrate(conn: aiosqlite.Connection) -> None:
-    """Bring the schema up to SCHEMA_VERSION by running each pending migration.
-
-    The schema version lives in SQLite's PRAGMA user_version (0 on a new or a
-    pre-versioning database). MIGRATIONS[i] upgrades version i to i + 1; the
-    version is stamped after each step, so a later start resumes where it left
-    off and a database already at SCHEMA_VERSION is left untouched.
-
-    To change the schema, append a new function — never edit a shipped one.
-    """
-    cur = await conn.execute("PRAGMA user_version")
-    version = (await cur.fetchone() or (0,))[0]
-    for target, step in enumerate(MIGRATIONS[version:], start=version + 1):
-        await step(conn)
-        await conn.execute(f"PRAGMA user_version = {target}")
-        await conn.commit()
+async def _back_up(conn: aiosqlite.Connection) -> None:
+    """Copy the database to get_db_backup_path(), replacing the previous backup."""
+    path = get_db_backup_path()
+    path.unlink(missing_ok=True)
+    async with aiosqlite.connect(path) as backup:
+        await conn.backup(backup)
 
 
 async def _v1_baseline(conn: aiosqlite.Connection) -> None:

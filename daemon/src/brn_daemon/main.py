@@ -42,7 +42,7 @@ from brn_daemon.config import (
     load_config,
 )
 from brn_daemon.context import AppContext
-from brn_daemon.db import get_conn, get_db_path, init_db
+from brn_daemon.db import NewerDatabaseError, get_conn, get_db_path, init_db
 from brn_daemon.dedup import compute_phash
 from brn_daemon.embeddings import ChromaStore, EmbeddingService
 from brn_daemon.encryption import is_locked, load_encryption_state, verify_password
@@ -50,9 +50,10 @@ from brn_daemon.inference import InferenceQueue
 from brn_daemon.journal import JournalGenerator
 from brn_daemon.llm import make_chat_fn
 from brn_daemon.plugins import EventBus, EventNames, PluginOrchestrator
-from brn_daemon.purge import purge_old_captures, sweep_orphaned_screenshots
+from brn_daemon.purge import delete_old_db_backup, purge_old_captures, sweep_orphaned_screenshots
 from brn_daemon.repository import device_id_for_token, plugin_env_keys, touch_device
 from brn_daemon.search_model import SearchModel
+from brn_daemon.shutdown import NEWER_DATABASE_EXIT_CODE, set_exit_code
 from brn_daemon.user_data import finish_pending_wipe, wipe_brn_home
 
 
@@ -118,7 +119,11 @@ def _load_screenshot_key() -> bytes | None:
 async def lifespan(app: FastAPI):
     ctx: AppContext = app.state.context
     finish_pending_wipe()
-    await init_db()
+    try:
+        await init_db()
+    except NewerDatabaseError:
+        set_exit_code(NEWER_DATABASE_EXIT_CODE)
+        raise
 
     # Migrate plugin secrets from legacy "2brn" keychain service to "2brn-plugins"
     from brn_daemon.config import migrate_plugin_keychain_entries as _migrate_keychain
@@ -365,6 +370,7 @@ async def _purge_job(ctx: AppContext) -> None:
         await sweep_orphaned_screenshots()
     except Exception:
         logger.exception("Orphan screenshot sweep failed")
+    delete_old_db_backup()
 
 
 async def _reset_capture_count_job(ctx: AppContext) -> None:

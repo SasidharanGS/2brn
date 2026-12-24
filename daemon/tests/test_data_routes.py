@@ -273,6 +273,7 @@ async def test_wipe_then_restart_is_a_fresh_first_run(tmp_home):
     (tmp_home / "config.json").write_text("{}")
     (tmp_home / "api_token").write_text("old")
     (tmp_home / "chroma").mkdir()
+    (tmp_home / "2brn.db.bak").write_text("backup from an upgrade")
 
     wipe_brn_home()
     assert not tmp_home.exists()
@@ -282,6 +283,7 @@ async def test_wipe_then_restart_is_a_fresh_first_run(tmp_home):
         for table in ("journals", "blog_posts", "activities", "captures", "plugins"):
             cur = await conn.execute(f"SELECT COUNT(*) FROM {table}")
             assert (await cur.fetchone())[0] == 0, table
+    assert not (tmp_home / "2brn.db.bak").exists()
     assert sorted(p.name for p in tmp_home.iterdir() if not p.name.startswith("2brn.db")) == ["screenshots"]
 
 

@@ -1,9 +1,17 @@
 """Versioned schema migrations (PRAGMA user_version)."""
 
 import aiosqlite
+import pytest
 
 from brn_daemon import db
-from brn_daemon.db import SCHEMA_VERSION, get_db_path, init_db
+from brn_daemon.db import (
+    SCHEMA_VERSION,
+    NewerDatabaseError,
+    default_excluded_apps,
+    get_db_backup_path,
+    get_db_path,
+    init_db,
+)
 
 # A pre-versioning database as an early release left it: captures without
 # monitor_index, activities with ended_at and no ON DELETE CASCADE (and no
@@ -65,6 +73,12 @@ OLD_SCHEMA = """
     INSERT INTO journals (date, content) VALUES ('2026-01-05', 'A good day');
     INSERT INTO shared_notes (text, created_at) VALUES ('remember this', '2026-01-05T10:00:00');
 """
+
+
+def _use_migrations(patch: pytest.MonkeyPatch, migrations: list) -> None:
+    """Make init_db() behave like the 2brn release whose migrations these are."""
+    patch.setattr(db, "MIGRATIONS", migrations)
+    patch.setattr(db, "SCHEMA_VERSION", len(migrations))
 
 
 async def _user_version(conn: aiosqlite.Connection) -> int:
@@ -189,7 +203,7 @@ async def test_only_pending_migrations_run(tmp_home, monkeypatch):
         await conn.execute("ALTER TABLE journals ADD COLUMN mood TEXT")
 
     await init_db()  # database at SCHEMA_VERSION
-    monkeypatch.setattr(db, "MIGRATIONS", [*db.MIGRATIONS, _v_next])
+    _use_migrations(monkeypatch, [*db.MIGRATIONS, _v_next])
 
     await init_db()
     await init_db()
@@ -240,3 +254,97 @@ async def test_v2_db_gains_the_chat_tables(tmp_home):
         assert await _user_version(conn) == SCHEMA_VERSION
         cur = await conn.execute("SELECT COUNT(*) FROM chat_conversations")
         assert (await cur.fetchone())[0] == 0
+
+
+@pytest.mark.parametrize("version", range(1, SCHEMA_VERSION))
+async def test_every_released_version_upgrades_and_is_backed_up_first(tmp_path, monkeypatch, version):
+    expected = await _fresh_schema(tmp_path, monkeypatch)
+
+    monkeypatch.setenv("BRN_HOME", str(tmp_path / "old"))
+    with monkeypatch.context() as patch:
+        _use_migrations(patch, db.MIGRATIONS[:version])
+        await init_db()
+    async with aiosqlite.connect(get_db_path()) as conn:
+        assert await _user_version(conn) == version
+        old_schema = await _schema(conn)
+        await conn.execute(
+            "INSERT INTO captures (captured_at, app_name) VALUES ('2026-11-01T08:00:00', 'Browser')"
+        )
+        await conn.commit()
+    get_db_backup_path().write_bytes(b"the backup from an earlier upgrade")
+
+    await init_db()
+
+    for path, stamp, schema in (
+        (get_db_path(), SCHEMA_VERSION, expected),
+        (get_db_backup_path(), version, old_schema),
+    ):
+        async with aiosqlite.connect(path) as conn:
+            assert await _user_version(conn) == stamp
+            assert await _schema(conn) == schema
+            cur = await conn.execute("SELECT app_name FROM captures")
+            assert await cur.fetchall() == [("Browser",)]
+
+
+async def _interrupted_step(conn: aiosqlite.Connection) -> None:
+    """Changes the schema in every way a migration does, then stops half-way."""
+    await conn.executescript("CREATE TABLE half_done (id INTEGER); DROP TABLE journals;")
+    await conn.execute("ALTER TABLE captures ADD COLUMN half_done TEXT")
+    await conn.commit()
+    raise RuntimeError("interrupted")
+
+
+async def test_an_interrupted_upgrade_changes_nothing_and_runs_again(tmp_path, monkeypatch):
+    expected = await _fresh_schema(tmp_path, monkeypatch)
+
+    monkeypatch.setenv("BRN_HOME", str(tmp_path / "old"))
+    get_db_path().parent.mkdir(parents=True)
+    async with aiosqlite.connect(get_db_path()) as conn:
+        await conn.executescript(OLD_SCHEMA)
+        before = [line async for line in conn.iterdump()]
+
+    with monkeypatch.context() as patch:
+        _use_migrations(patch, [*db.MIGRATIONS, _interrupted_step])
+        with pytest.raises(RuntimeError, match="interrupted"):
+            await init_db()
+
+    for path in (get_db_path(), get_db_backup_path()):
+        async with aiosqlite.connect(path) as conn:
+            assert await _user_version(conn) == 0
+            assert [line async for line in conn.iterdump()] == before
+
+    await init_db()
+
+    async with aiosqlite.connect(get_db_path()) as conn:
+        assert await _user_version(conn) == SCHEMA_VERSION
+        assert await _schema(conn) == expected
+        cur = await conn.execute("SELECT content FROM journals")
+        assert await cur.fetchall() == [("A good day",)]
+
+
+async def test_an_interrupted_first_start_still_gets_the_default_exclusions(tmp_home, monkeypatch):
+    with monkeypatch.context() as patch:
+        _use_migrations(patch, [*db.MIGRATIONS, _interrupted_step])
+        with pytest.raises(RuntimeError, match="interrupted"):
+            await init_db()
+
+    await init_db()
+
+    async with aiosqlite.connect(get_db_path()) as conn:
+        cur = await conn.execute("SELECT app_name FROM app_exclusions ORDER BY id")
+        assert [name for (name,) in await cur.fetchall()] == list(default_excluded_apps())
+    assert not get_db_backup_path().exists(), "there was nothing to back up"
+
+
+async def test_a_newer_database_is_refused_and_left_alone(tmp_home):
+    await init_db()
+    async with aiosqlite.connect(get_db_path()) as conn:
+        await conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION + 1}")
+        await conn.commit()
+
+    with pytest.raises(NewerDatabaseError, match="Install the latest 2brn"):
+        await init_db()
+
+    async with aiosqlite.connect(get_db_path()) as conn:
+        assert await _user_version(conn) == SCHEMA_VERSION + 1
+    assert not get_db_backup_path().exists()

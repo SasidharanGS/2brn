@@ -1,8 +1,13 @@
+import os
+import time
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import aiosqlite
+import pytest
 
-from brn_daemon.db import get_brn_home, get_db_path, init_db
+from brn_daemon.db import get_brn_home, get_db_backup_path, get_db_path, init_db
+from brn_daemon.main import _purge_job
 from brn_daemon.purge import purge_old_captures
 
 
@@ -153,3 +158,16 @@ async def test_sweep_handles_missing_screenshots_dir(tmp_home):
 
     await init_db()
     assert await sweep_orphaned_screenshots() == 0
+
+
+@pytest.mark.parametrize(("age_days", "kept"), [(6, True), (8, False)])
+async def test_the_daily_purge_deletes_a_week_old_database_backup(tmp_home, age_days, kept):
+    await init_db()
+    backup = get_db_backup_path()
+    backup.write_bytes(b"backup")
+    made_at = time.time() - age_days * 24 * 3600
+    os.utime(backup, (made_at, made_at))
+
+    await _purge_job(SimpleNamespace(chroma_store=None))  # type: ignore[arg-type]
+
+    assert backup.exists() is kept

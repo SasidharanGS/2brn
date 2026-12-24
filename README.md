@@ -327,6 +327,11 @@ and exactly what it sends to your AI provider. The short version:
 - **Settings → Data → Delete all my data** (type `DELETE` to confirm) stops
   capture, deletes everything under `~/.2brn/` and removes 2brn's keychain
   entries. 2brn then restarts as a fresh install.
+- **Upgrades** copy the database to `~/.2brn/2brn.db.bak` before changing it, and
+  delete the copy after a week. To go back to it, quit 2brn, delete `2brn.db`,
+  `2brn.db-wal` and `2brn.db-shm`, rename `2brn.db.bak` to `2brn.db`, and install the
+  2brn version you had before: an older 2brn can't use a database that a newer one
+  has upgraded.
 
 ## Auto-start
 

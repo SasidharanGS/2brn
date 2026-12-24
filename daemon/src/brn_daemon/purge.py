@@ -5,13 +5,15 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
-from brn_daemon.db import get_brn_home, get_conn
+from brn_daemon.db import get_brn_home, get_conn, get_db_backup_path
 
 logger = logging.getLogger(__name__)
 
 _SQLITE_MAX_VARS = 500  # stay well under SQLite's 999-variable limit
 
 _SCREENSHOT_SUFFIXES = (".jpg", ".jpg.enc")
+
+DB_BACKUP_MAX_AGE_SECONDS = 7 * 24 * 3600
 
 
 def _batches(lst: list, size: int):
@@ -145,3 +147,12 @@ async def sweep_orphaned_screenshots(min_age_seconds: int = 3600) -> int:
     if deleted:
         logger.info("Swept %d orphaned screenshot files", deleted)
     return deleted
+
+
+def delete_old_db_backup() -> None:
+    """Delete the copy made before a database upgrade once it is a week old: it still
+    holds captures that the retention purge has since deleted."""
+    backup = get_db_backup_path()
+    if backup.exists() and time.time() - backup.stat().st_mtime > DB_BACKUP_MAX_AGE_SECONDS:
+        backup.unlink()
+        logger.info("Deleted the week-old database backup")

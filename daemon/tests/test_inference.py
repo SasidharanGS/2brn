@@ -1,7 +1,10 @@
 import asyncio
 import json
+import logging
+from functools import partial
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import litellm
 import pytest
 
 from brn_daemon.inference import (
@@ -716,6 +719,65 @@ async def test_a_rejected_capture_is_sent_once_until_the_provider_changes(runnin
     async def asked_again():
         return len(provider.asked) == 3
     await _until(asked_again)
+
+
+def _refusal() -> litellm.BadRequestError:
+    return litellm.BadRequestError("private provider message", model="m", llm_provider="openai")
+
+
+async def test_a_rejection_survives_a_restart(tmp_home, db, caplog):
+    from brn_daemon.llm import chat_complete
+
+    capture_id = await _insert_capture(db, captured_at=_ts(hours=2), ocr_text=READABLE)
+    queue = _queue(tmp_home)
+    queue.set_chat_fn(partial(chat_complete, provider_type="openai", base_url="", api_key="k",
+                              model="m", extra_headers={}))
+    with patch("brn_daemon.llm.litellm.acompletion", AsyncMock(side_effect=_refusal())) as provider, \
+         patch("brn_daemon.llm.asyncio.sleep", AsyncMock()) as sleep:
+        await queue._process_one(capture_id, "Code", "w", READABLE)
+    assert (provider.await_count, sleep.await_count) == (1, 0)
+    assert queue.failed_capture_ids == [capture_id]
+    [warning] = [r for r in caplog.records
+                 if r.name.startswith("brn_daemon.") and r.levelno >= logging.WARNING]
+    assert warning.levelno == logging.WARNING and warning.exc_info is None
+    assert f"#{capture_id}" in warning.getMessage()
+
+    restarted = _queue(tmp_home)
+    assert await restarted._queue_unclassified(20) == (0, 0)  # the catch-up leaves it alone
+    assert (await restarted.backfill_unclassified())["queued"] == 1  # asked for by the user
+
+
+async def test_a_capture_deleted_while_it_is_being_rejected(tmp_home, db, caplog):
+    capture_id = await _insert_capture(db, captured_at=_ts(hours=2), ocr_text=READABLE)
+
+    async def reject_after_delete(_messages):
+        await db.execute("DELETE FROM captures WHERE id = ?", (capture_id,))
+        await db.commit()
+        raise _refusal()
+
+    queue = _queue(tmp_home)
+    queue.set_chat_fn(reject_after_delete)
+    await queue._process_one(capture_id, "Code", "w", READABLE)
+    assert f"Capture #{capture_id}: rejected by the provider" in caplog.text
+    assert not any(r.exc_info for r in caplog.records)
+    assert await (await db.execute("SELECT 1 FROM captures")).fetchone() is None
+
+
+@pytest.mark.parametrize("error", [
+    litellm.RateLimitError("temporary", model="m", llm_provider="openai"),  # 429
+    litellm.ServiceUnavailableError("temporary", model="m", llm_provider="openai"),  # 503
+    litellm.Timeout("temporary", model="m", llm_provider="openai"),
+    TimeoutError(),
+], ids=lambda e: type(e).__name__)
+async def test_a_temporary_failure_is_tried_again(tmp_home, db, error):
+    capture_id = await _insert_capture(db, captured_at=_ts(hours=2), ocr_text=READABLE)
+    queue = _queue(tmp_home)
+    queue.set_chat_fn(AsyncMock(side_effect=error))
+    await queue._process_one(capture_id, "Code", "w", READABLE)
+
+    restarted = _queue(tmp_home)
+    assert await restarted._queue_unclassified(20) == (1, 1)
+    assert restarted._queue.get_nowait()[0] == capture_id
 
 
 async def test_a_queued_capture_is_not_queued_twice(tmp_home, db):

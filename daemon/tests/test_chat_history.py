@@ -89,7 +89,7 @@ async def test_failed_reply_is_saved_as_an_error(make_client):
     cid = str(uuid.uuid4())
     async with make_client(_fails) as client:
         resp = await client.post("/chat", json={"question": "hello?", "conversation_id": cid})
-        assert _events(resp.text) == [{"error": "Sorry, the model is offline."}]
+        assert _events(resp.text)[1:] == [{"error": "Sorry, the model is offline."}]
         conv = (await client.get(f"/chat/conversations/{cid}")).json()
         listed = (await client.get("/chat/conversations")).json()
     assert [(m["role"], m["error"]) for m in conv["messages"]] == [("user", False), ("assistant", True)]
@@ -120,6 +120,7 @@ async def test_reply_cut_off_by_a_disconnect_is_kept(make_client):
         body = chat_routes.ChatRequest(question="long one?", conversation_id=uuid.UUID(cid))
         response = await chat_routes.chat_endpoint(body, app.state.context)
         stream = response.body_iterator
+        assert "reading" in await stream.__anext__()
         assert "Half an " in await stream.__anext__()
         task = asyncio.ensure_future(stream.__anext__())
         await asyncio.sleep(0)
@@ -194,6 +195,7 @@ async def test_a_stopped_reply_saved_late_does_not_follow_its_replacement(make_c
     async with make_client(slow) as client:
         ctx = client._transport.app.state.context
         first = await chat_routes.chat_endpoint(chat_routes.ChatRequest(question="q", conversation_id=cid), ctx)
+        assert "reading" in await first.body_iterator.__anext__()
         assert "Half an " in await first.body_iterator.__anext__()
 
         ctx.chat_service = _service(_answer)
@@ -212,7 +214,8 @@ async def test_a_reply_stopped_between_chunks_is_kept(make_client):
     async with make_client(_answer) as client:
         response = await chat_routes.chat_endpoint(
             chat_routes.ChatRequest(question="q", conversation_id=cid), client._transport.app.state.context)
-        await response.body_iterator.__anext__()
+        assert "reading" in await response.body_iterator.__anext__()
+        assert "Mostly " in await response.body_iterator.__anext__()
         await response.body_iterator.aclose()
         await asyncio.gather(*chat_routes._background_saves)
         conv = await repository.get_chat_conversation(str(cid))

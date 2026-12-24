@@ -1,10 +1,11 @@
-import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
-import { render, screen, fireEvent, within, waitFor } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest'
+import { act, render, screen, fireEvent, within, waitFor } from '@testing-library/react'
 import { MemoryRouter, Routes, Route, Link } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { KitProvider } from '../../ui-kit'
 import { DateProvider } from '../../context/DateContext'
 import { ChatSessionProvider } from '../../context/ChatContext'
+import ReactMarkdown from 'react-markdown'
 import type { Skin } from '../../theme/ThemeContext'
 import Chat from '../Chat'
 
@@ -19,6 +20,11 @@ vi.mock('../../api/client', () => ({
   },
   ApiError: class extends Error { constructor(public status: number) { super() } },
   ChatStreamError: class extends Error {},
+}))
+
+// The real renderer, counted.
+vi.mock('react-markdown', async original => ({
+  default: vi.fn((await original<typeof import('react-markdown')>()).default),
 }))
 
 import { api, ApiError } from '../../api/client'
@@ -69,7 +75,6 @@ function heldStream(chunks: string[]) {
 describe('Chat (unified screen)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    Element.prototype.scrollIntoView = vi.fn() // not implemented by jsdom
     ;(api.listChatConversations as Mock).mockResolvedValue([SAVED])
   })
 
@@ -226,6 +231,92 @@ describe('Chat (unified screen)', () => {
       renderApp()
       fireEvent.click(screen.getByRole('button', { name: /how focused was i today/i }))
       expect(await screen.findByRole('button', { name: /1 source · searched 5 dec/i })).toBeInTheDocument()
+    })
+  })
+
+  describe('while answering', () => {
+    afterEach(() => vi.restoreAllMocks())
+
+    const period = { start: '2026-12-05T00:00:00', end: '2026-12-06T00:00:00', named: true }
+
+    /** A stream driven from the test, one step at a time. */
+    function steppedStream() {
+      let step!: (next: string | null) => void
+      let opts!: { onReading: (r: unknown) => void }
+      ;(api.chatStream as Mock).mockImplementation(async function* (_q: string, o: typeof opts) {
+        opts = o
+        for (;;) {
+          const next = await new Promise<string | null>(r => { step = r })
+          if (next === null) return
+          yield next
+        }
+      })
+      return { write: (text: string | null) => act(async () => step(text)), reading: (r: unknown) => act(() => opts.onReading(r)) }
+    }
+
+    it.each<Skin>(['modern', 'minimal'])('says what it is reading until the first words in %s skin', async skin => {
+      const stream = steppedStream()
+      renderApp(skin)
+      fireEvent.click(screen.getByRole('button', { name: /how focused was i today/i }))
+      expect(screen.getByRole('status')).toHaveTextContent('Searching…')
+      stream.reading({ entries: 24, notes: 0, period })
+      expect(screen.getByRole('status')).toHaveTextContent('Reading 24 entries from 5 Dec…')
+
+      await stream.write('Mostly focused.')
+      expect(await screen.findByText('Mostly focused.')).toBeInTheDocument()
+      expect(screen.queryByRole('status')).not.toBeInTheDocument()
+      await stream.write(null)
+    })
+
+    it('follows the answer until you scroll up, and a new question jumps back there', async () => {
+      let height = 1000
+      vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(() => height)
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(400)
+      const stream = steppedStream()
+      const { container } = renderApp()
+      const view = container.querySelector('.k-chat-scroll')!
+      const scrollTo = (top: number) => { view.scrollTop = top; fireEvent.scroll(view) }
+
+      fireEvent.click(screen.getByRole('button', { name: /how focused was i today/i }))
+      height = 1200
+      await stream.write('One')
+      await screen.findByText('One')
+      expect(view.scrollTop).toBe(1200)
+
+      scrollTo(790) // 10px up from the bottom
+      height = 1400
+      await stream.write(' two')
+      await screen.findByText('One two')
+      expect(view.scrollTop).toBe(790)
+
+      scrollTo(960) // back near the bottom
+      height = 1600
+      await stream.write(' three')
+      await screen.findByText('One two three')
+      expect(view.scrollTop).toBe(1600)
+
+      height = 2600 // a panel opens: the text rewraps, and the browser keeps its place
+      scrollTo(1700)
+      await stream.write(' four')
+      await screen.findByText('One two three four')
+      expect(view.scrollTop).toBe(2600)
+
+      scrollTo(0)
+      await stream.write(null)
+      fireEvent.click(await screen.findByRole('button', { name: 'regenerate' }))
+      expect(view.scrollTop).toBe(2600)
+      await stream.write(null)
+    })
+
+    it('typing does not parse earlier answers again', async () => {
+      heldStream(['An answer.']).release()
+      renderApp()
+      fireEvent.click(screen.getByRole('button', { name: /how focused was i today/i }))
+      await screen.findByRole('button', { name: 'regenerate' })
+      ;(ReactMarkdown as unknown as Mock).mockClear()
+      fireEvent.change(screen.getByPlaceholderText(/Ask your second brain/i), { target: { value: 'next' } })
+      expect(screen.getByDisplayValue('next')).toBeInTheDocument()
+      expect(ReactMarkdown).not.toHaveBeenCalled()
     })
   })
 

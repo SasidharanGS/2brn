@@ -391,6 +391,13 @@ export interface ChatEvidence {
   period: ChatPeriod | null
 }
 
+/** What the model is reading before it answers. Notes come from any date. */
+export interface ChatReading {
+  entries: number
+  notes: number
+  period: ChatPeriod | null
+}
+
 export interface ChatStoredMessage extends ChatEvidence {
   id: number
   role: 'user' | 'assistant'

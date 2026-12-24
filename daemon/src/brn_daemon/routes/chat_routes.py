@@ -145,6 +145,11 @@ async def chat_endpoint(body: ChatRequest, ctx: AppContext = Depends(get_context
             )
             entries = prepared.entries
             citations = CitationNumbers(len(entries) if conversation_id is not None else 0)
+            if conversation_id is not None:
+                # A local model reads for many seconds before its first word.
+                notes = sum(e.kind == "note" for e in entries)
+                reading = {"entries": len(entries) - notes, "notes": notes, "period": period_record}
+                yield "data: " + json.dumps({"reading": reading}) + "\n\n"
             async for chunk in service.stream(prepared):
                 text = citations.feed(chunk)
                 if text:

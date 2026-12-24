@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { api, ChatStreamError } from '../api/client'
 import { queryKeys } from '../api/queryKeys'
-import type { ChatEvidence } from '../api/types'
+import type { ChatEvidence, ChatReading } from '../api/types'
 import { useAppDate } from './DateContext'
 import { toChatHistory } from '../lib/chatHistory'
 
@@ -14,6 +14,8 @@ export interface ChatMessage {
   streaming?: boolean
   /** A failed or cut-off reply — shown, but never sent back as conversation history. */
   error?: boolean
+  /** What the model is reading, until its first words. */
+  reading?: ChatReading
   /** What a finished answer was based on. */
   evidence?: ChatEvidence
 }
@@ -134,6 +136,7 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
         conversationId: sentIn,
         regenerate,
         signal: controller.signal,
+        onReading: reading => setAssistant({ reading }),
         onEvidence: evidence => setAssistant({ evidence }),
       })) {
         streamAccRef.current += chunk

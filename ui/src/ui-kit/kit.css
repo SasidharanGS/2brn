@@ -550,6 +550,8 @@
 }
 .k-bubble[data-role='user'] { background: var(--accent-glow-2); border-color: var(--k-accent-soft); }
 
+.k-chat-waiting { font-size: var(--k-text-body); color: var(--k-muted); text-transform: var(--k-text-transform); }
+
 /* Sources under an answer (#383): a quiet line that opens into the cited entries */
 .k-sources { margin-top: var(--k-space-sm); font-size: var(--k-text-meta); color: var(--k-muted); }
 .k-bubble .k-sources { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--k-rule); }

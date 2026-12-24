@@ -3,7 +3,7 @@ import type {
   InsightsSummary, InsightsPeriod, SessionsResponse,
   AppSettings, SettingsUpdateRequest, ProviderCheck, AppExclusion, BackfillResponse, UserInstruction, LogLine, DebugStatus,
   Plugin, PluginRule, PluginTool, RuleExecution, PluginCreate, PluginUpdate, RuleCreate, RuleUpdate,
-  DeviceRecord, CreatedDevice, ConnectionInfo, ChatConversationSummary, ChatConversation, ChatEvidence,
+  DeviceRecord, CreatedDevice, ConnectionInfo, ChatConversationSummary, ChatConversation, ChatEvidence, ChatReading,
 } from './types'
 import type { ChatTurn } from '../lib/chatHistory'
 
@@ -33,6 +33,7 @@ export interface ChatStreamOptions {
   regenerate?: boolean
   /** Aborting stops the answer; the daemon keeps what it had written. */
   signal?: AbortSignal
+  onReading?: (reading: ChatReading) => void
   onEvidence?: (evidence: ChatEvidence) => void
 }
 
@@ -232,8 +233,9 @@ export const api = {
     return res.blob()
   },
 
-  /** Streams the answer's text; `onEvidence` gets what it was based on, at the end. */
-  chatStream: async function* (question: string, { date, categories, history, conversationId, regenerate, signal, onEvidence }: ChatStreamOptions) {
+  /** Streams the answer's text; `onReading` gets what the model
+   *  is reading, before the first words, and `onEvidence` what it cited, at the end. */
+  chatStream: async function* (question: string, { date, categories, history, conversationId, regenerate, signal, onReading, onEvidence }: ChatStreamOptions) {
     const res = await authedFetch('/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -262,13 +264,14 @@ export const api = {
         if (line.startsWith('data: ')) {
           const data = line.slice(6)
           if (data === '[DONE]') return
-          let parsed: { chunk?: string; error?: string; evidence?: ChatEvidence }
+          let parsed: { chunk?: string; error?: string; reading?: ChatReading; evidence?: ChatEvidence }
           try {
             parsed = JSON.parse(data)
           } catch { continue /* skip malformed */ }
           // The daemon reports failures as `error` events; surface them as an exception so
           // the caller shows them as a failed reply (never as answer text).
           if (parsed.error) throw new ChatStreamError(String(parsed.error))
+          if (parsed.reading) onReading?.(parsed.reading)
           if (parsed.evidence) onEvidence?.(parsed.evidence)
           if (parsed.chunk) yield parsed.chunk
         }

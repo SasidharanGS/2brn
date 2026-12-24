@@ -83,6 +83,18 @@ def shows_private_window(windows: Iterable[tuple[str, str]], excluded_apps: Coll
     )
 
 
+OWN_APP_NAME = "2brn"  # electron-builder's productName, which every OS reports for the app
+
+
+def is_own_window(app_name: str) -> bool:
+    """True when a frame would be labelled as 2brn itself. Such frames aren't captured,
+    or chat ends up quoting 2brn's own screens (#381).
+
+    Checked against the frame's label only, unlike an excluded app: a 2brn window left
+    open behind other apps must not stop capture on that monitor."""
+    return app_name.casefold() == OWN_APP_NAME
+
+
 @dataclass(frozen=True)
 class Frame:
     """One monitor's grab for the current tick."""

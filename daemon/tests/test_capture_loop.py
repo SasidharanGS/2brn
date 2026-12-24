@@ -263,3 +263,44 @@ async def test_record_stores_the_monitor_name(tmp_home, db):
 
     cur = await db.execute("SELECT monitor_index, monitor_name FROM captures ORDER BY id")
     assert [tuple(r) for r in await cur.fetchall()] == [(2, "LG ULTRAFINE"), (1, None)]
+
+
+# ── 2brn's own window isn't captured (#381) ─────────────────────────────────
+
+
+async def test_only_monitors_labelled_with_another_app_reach_the_keep_policy(tmp_home, monkeypatch):
+    """Monitor 1 shows 2brn; monitor 2 shows an editor with a 2brn window behind it."""
+    from brn_daemon import main as main_mod
+    from brn_daemon.capture_policy import CapturePolicy
+    from brn_daemon.config import load_config
+    from brn_daemon.context import AppContext
+    from brn_daemon.db import init_db
+
+    await init_db()
+    left = {"left": 0, "top": 0, "width": 64, "height": 64}
+    right = {"left": 64, "top": 0, "width": 64, "height": 64}
+    labels = {0: ("2brn", "2brn"), 64: ("Code", "main.py")}
+    offered: list = []
+
+    def select(self, frames, phashes, now):
+        offered.extend(frames)
+        raise asyncio.CancelledError  # one tick is enough
+
+    monkeypatch.setattr(main_mod, "_grab_or_hold", AsyncMock(
+        return_value=([], [(1, _IMG, left), (2, _IMG, right)])
+    ))
+    monkeypatch.setattr(main_mod, "get_app_for_monitor", lambda rect, windows: labels[rect["left"]])
+    monkeypatch.setattr(main_mod, "windows_on_monitor", lambda rect, windows: [("2brn", "2brn")])
+    monkeypatch.setattr(main_mod, "monitor_names", lambda rects: [None for _ in rects])
+    monkeypatch.setattr(CapturePolicy, "select", select)
+
+    await asyncio.wait_for(main_mod._capture_loop(AppContext(), load_config(), MagicMock()), timeout=10)
+
+    assert [(f.monitor_index, f.app_name) for f in offered] == [(2, "Code")]
+
+
+def test_own_window_is_matched_by_exact_name_in_any_case():
+    from brn_daemon.capture_policy import is_own_window
+
+    assert is_own_window("2brn") and is_own_window("2BRN")
+    assert not is_own_window("2brn notes") and not is_own_window("")

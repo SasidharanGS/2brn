@@ -1,6 +1,8 @@
 """Stopping the daemon from inside it, cleanly and the same way on every OS."""
 import asyncio
 import sys
+from collections.abc import AsyncGenerator
+from contextlib import aclosing
 
 import uvicorn
 
@@ -12,15 +14,40 @@ NEWER_DATABASE_EXIT_CODE = 78
 # daemon's only entry point (the desktop app, the LaunchAgent and the docs all use it).
 _server: uvicorn.Server | None = None
 _exit_code = 1
+_ending: set[asyncio.Task] = set()  # the tasks inside end_on_shutdown()
+
+
+class _Server(uvicorn.Server):
+    async def shutdown(self, sockets=None) -> None:
+        for task in tuple(_ending):
+            task.cancel()
+        await super().shutdown(sockets)
+
+
+async def end_on_shutdown(stream: AsyncGenerator[str, None]) -> AsyncGenerator[str, None]:
+    """A streamed response that ends when the daemon stops. uvicorn waits for open
+    responses, and a chat reply can take minutes: quitting the app would hang."""
+    task = asyncio.current_task()
+    assert task is not None
+    _ending.add(task)
+    try:
+        async with aclosing(stream):
+            async for piece in stream:
+                yield piece
+    finally:
+        _ending.discard(task)
 
 
 def serve(config: uvicorn.Config) -> None:
     """Run the daemon's HTTP server until request_shutdown() or a signal stops it."""
     global _server
-    _server = uvicorn.Server(config)
-    _server.run()
-    if not _server.started:
-        sys.exit(_exit_code)
+    _server = _Server(config)
+    try:
+        _server.run()
+    except SystemExit:
+        if _server.started:
+            raise
+        sys.exit(_exit_code)  # not uvicorn's own code, which doesn't say why
 
 
 def set_exit_code(code: int) -> None:

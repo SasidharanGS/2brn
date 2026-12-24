@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { queryKeys } from '../api/queryKeys'
+import { ChatSources } from '../components/shared/ChatSources'
 import { useChatSession, CHAT_CATEGORIES, SUGGESTED_PROMPTS } from '../hooks/useChatSession'
 import { formatConversationTime } from '../lib/chatHistory'
 import { SectionLabel, CategoryChip, ChatMessage, PromptPill, ChatComposer, Icon, useKit } from '../ui-kit'
@@ -132,7 +133,11 @@ export default function Chat() {
             </div>
           ) : (
             <div className="k-chat-msgs">
-              {messages.map(m => <ChatMessage key={m.id} msg={m} />)}
+              {messages.map(m => (
+                <ChatMessage key={m.id} msg={m}>
+                  {m.evidence && !m.streaming && <ChatSources evidence={m.evidence} />}
+                </ChatMessage>
+              ))}
               <div ref={bottomRef} />
             </div>
           )}

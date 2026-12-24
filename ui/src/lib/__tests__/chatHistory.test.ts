@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_HISTORY_CHARS, MAX_HISTORY_MESSAGES, formatConversationTime, toChatHistory } from '../chatHistory'
+import { MAX_HISTORY_CHARS, MAX_HISTORY_MESSAGES, formatConversationTime, formatPeriod, toChatHistory } from '../chatHistory'
 
 describe('toChatHistory', () => {
   it('sends finished turns in order, without UI-only fields', () => {
@@ -56,5 +56,21 @@ describe('formatConversationTime', () => {
 
   it('returns an empty string for an unreadable timestamp', () => {
     expect(formatConversationTime('not a date', now)).toBe('')
+  })
+})
+
+describe('formatPeriod', () => {
+  const now = new Date(2026, 11, 24)
+  const fmt = (start: string, end: string) => formatPeriod({ start, end }, now)
+
+  it('treats the end as exclusive', () => {
+    expect(fmt('2026-12-23T00:00:00', '2026-12-24T00:00:00')).toBe('23 dec')
+    expect(fmt('2026-12-14T00:00:00', '2026-12-21T00:00:00')).toBe('14 dec – 20 dec')
+    expect(fmt('2025-12-30T00:00:00', '2025-12-31T00:00:00')).toBe('30 dec 2025')
+  })
+
+  it('adds hours for part of a day', () => {
+    expect(fmt('2026-12-23T12:00:00', '2026-12-23T17:00:00')).toMatch(/^23 dec, 12.00.* – 0?5.00|^23 dec, 12:00 – 17:00/)
+    expect(fmt('2026-12-23T18:00:00', '2026-12-24T05:00:00')).toMatch(/^23 dec .* – 24 dec .*/)
   })
 })

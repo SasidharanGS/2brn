@@ -380,7 +380,35 @@ export interface ChatConversationSummary {
   preview: string
 }
 
-export interface ChatStoredMessage {
+/** The dates an answer was drawn from, in local time (no offset); `end` is exclusive. */
+export interface ChatPeriod {
+  start: string
+  end: string
+  /** Chosen by a question rather than the calendar. */
+  named: boolean
+}
+
+/** An entry an answer cited (#383); its place in the list is its number in the text. */
+export interface ChatSource {
+  kind: 'activity' | 'note'
+  /** The app, or the note's title. */
+  title: string
+  text: string
+  /** Category and state, or the note's notebook. */
+  detail: string
+  /** Local time, no offset; null for undated notes. */
+  start: string | null
+  end: string | null
+  capture_id: number | null
+}
+
+export interface ChatEvidence {
+  sources: ChatSource[]
+  /** null when every date was searched. */
+  period: ChatPeriod | null
+}
+
+export interface ChatStoredMessage extends ChatEvidence {
   id: number
   role: 'user' | 'assistant'
   content: string

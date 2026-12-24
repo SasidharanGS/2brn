@@ -42,3 +42,35 @@ export function formatConversationTime(iso: string, now: Date = new Date()): str
     .toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) })
     .toLowerCase()
 }
+
+const day = (d: Date, now: Date) =>
+  d.toLocaleDateString('en-GB', {
+    day: 'numeric', month: 'short', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
+  }).toLowerCase()
+const clock = (d: Date) => d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+
+/**
+ * The dates an answer was drawn from: "23 dec", "14 dec – 20 dec", or with hours when it
+ * covers part of a day ("23 dec, 12:00 – 17:00").
+ */
+export function formatPeriod(period: { start: string; end: string }, now: Date = new Date()): string {
+  const start = new Date(period.start)
+  const end = new Date(period.end)
+  const atMidnight = (d: Date) => d.getHours() === 0 && d.getMinutes() === 0
+  const last = new Date(end.getTime() - 1) // `end` is exclusive: midnight belongs to the day before
+  const sameDay = start.toDateString() === last.toDateString()
+  if (atMidnight(start) && atMidnight(end)) {
+    return sameDay ? day(start, now) : `${day(start, now)} – ${day(last, now)}`
+  }
+  return sameDay
+    ? `${day(start, now)}, ${clock(start)} – ${clock(end)}`
+    : `${day(start, now)} ${clock(start)} – ${day(end, now)} ${clock(end)}`
+}
+
+/** When a cited entry happened: "23 dec, 09:12 – 09:40", or one time for a single moment. */
+export function formatSourceTime(source: { start: string | null; end: string | null }, now: Date = new Date()): string {
+  if (!source.start) return ''
+  if (source.end) return formatPeriod({ start: source.start, end: source.end }, now)
+  const start = new Date(source.start)
+  return `${day(start, now)}, ${clock(start)}`
+}

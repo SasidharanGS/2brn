@@ -540,6 +540,50 @@
 }
 .k-bubble[data-role='user'] { background: var(--accent-glow-2); border-color: var(--k-accent-soft); }
 
+/* Sources under an answer (#383): a quiet line that opens into the cited entries */
+.k-sources { margin-top: var(--k-space-sm); font-size: var(--k-text-meta); color: var(--k-muted); }
+.k-bubble .k-sources { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--k-rule); }
+.k-sources-toggle {
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; cursor: pointer;
+  background: none; border: none; color: inherit; font: inherit; text-align: left;
+  transition: color 0.2s ease;
+}
+.k-sources-toggle:hover { color: var(--k-fg); }
+.k-sources-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; }
+.k-source {
+  display: grid; grid-template-columns: 136px minmax(0, 1fr); gap: 12px;
+  padding: 10px 0; border-top: 1px solid var(--k-rule);
+}
+.k-source[data-kind='note'] { grid-template-columns: minmax(0, 1fr); }
+.k-source-title { color: var(--k-fg); font-size: var(--k-text-sm); overflow-wrap: anywhere; }
+.k-source-meta { margin-top: 2px; text-transform: var(--k-text-transform); }
+.k-source-text {
+  margin: 4px 0 0; color: var(--k-fg); opacity: 0.8; line-height: 1.5; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
+}
+.k-source-shot {
+  display: flex; align-items: center; justify-content: center; width: 136px; aspect-ratio: 16 / 10;
+  padding: 0; overflow: hidden; background: var(--k-surface); color: var(--k-muted);
+  border: 1px solid var(--k-rule); border-radius: var(--k-radius-sm);
+}
+button.k-source-shot { cursor: zoom-in; transition: border-color 0.2s ease; }
+button.k-source-shot:hover { border-color: var(--k-muted); }
+.k-source-shot img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.k-source-noshot { padding: 6px; text-align: center; line-height: 1.35; font-size: var(--k-text-label); }
+
+/* A screenshot at full size, over everything */
+.k-lightbox {
+  position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; gap: 10px;
+  align-items: center; justify-content: center; padding: 48px 24px 24px;
+  background: rgba(0, 0, 0, 0.86); cursor: zoom-out; -webkit-app-region: no-drag;
+}
+.k-lightbox img { max-width: 100%; min-height: 0; flex: 0 1 auto; object-fit: contain; cursor: default; }
+.k-lightbox figcaption { color: rgba(255, 255, 255, 0.75); font-size: 12px; text-align: center; }
+.k-lightbox-close {
+  position: absolute; top: 40px; right: 16px; display: flex; padding: 8px; cursor: pointer;
+  background: rgba(0, 0, 0, 0.5); border: 1px solid rgba(255, 255, 255, 0.3); border-radius: var(--k-radius-sm); color: #fff;
+}
+
 /* Modern chat composer controls */
 .k-composer-input {
   flex: 1; min-width: 0; border-radius: var(--k-radius-sm);

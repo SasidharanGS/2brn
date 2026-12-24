@@ -14,11 +14,13 @@ vi.mock('../../api/client', () => ({
     listChatConversations: vi.fn(),
     getChatConversation: vi.fn(),
     deleteChatConversation: vi.fn(),
+    getCaptureImage: vi.fn(),
   },
+  ApiError: class extends Error { constructor(public status: number) { super() } },
   ChatStreamError: class extends Error {},
 }))
 
-import { api } from '../../api/client'
+import { api, ApiError } from '../../api/client'
 
 const SAVED = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -96,9 +98,8 @@ describe('Chat (unified screen)', () => {
 
     expect(await screen.findByText('Mostly focused.')).toBeInTheDocument()
     expect(screen.getByText('how focused was i today?')).toBeInTheDocument()
-    // The stream was never aborted, and it carried the conversation id for saving.
-    const [, , , signal, , conversationId] = (api.chatStream as Mock).mock.calls[0]
-    expect(signal).toBeUndefined()
+    // It carried the conversation id for saving.
+    const [, { conversationId }] = (api.chatStream as Mock).mock.calls[0]
     expect(conversationId).toMatch(/^[0-9a-f-]{36}$/)
   })
 
@@ -106,8 +107,8 @@ describe('Chat (unified screen)', () => {
     ;(api.getChatConversation as Mock).mockResolvedValue({
       ...SAVED,
       messages: [
-        { id: 1, role: 'user', content: 'what did i work on yesterday?', error: false, created_at: SAVED.created_at },
-        { id: 2, role: 'assistant', content: 'You worked on the release notes.', error: false, created_at: SAVED.updated_at },
+        { id: 1, role: 'user', content: 'what did i work on yesterday?', error: false, created_at: SAVED.created_at, sources: [], period: null },
+        { id: 2, role: 'assistant', content: 'You worked on the release notes.', error: false, created_at: SAVED.updated_at, sources: [], period: null },
       ],
     })
     renderApp()
@@ -126,8 +127,8 @@ describe('Chat (unified screen)', () => {
     ;(api.getChatConversation as Mock).mockResolvedValue({
       ...SAVED,
       messages: [
-        { id: 1, role: 'user', content: 'q1', error: false, created_at: SAVED.created_at },
-        { id: 2, role: 'assistant', content: 'a1', error: false, created_at: SAVED.updated_at },
+        { id: 1, role: 'user', content: 'q1', error: false, created_at: SAVED.created_at, sources: [], period: null },
+        { id: 2, role: 'assistant', content: 'a1', error: false, created_at: SAVED.updated_at, sources: [], period: null },
       ],
     })
     heldStream(['ok']).release()
@@ -139,7 +140,7 @@ describe('Chat (unified screen)', () => {
     fireEvent.change(screen.getByPlaceholderText(/Ask your second brain/i), { target: { value: 'and then?' } })
     fireEvent.click(screen.getByRole('button', { name: /send/i }))
     await screen.findByText('ok')
-    const [question, , , , history, conversationId] = (api.chatStream as Mock).mock.calls[0]
+    const [question, { history, conversationId }] = (api.chatStream as Mock).mock.calls[0]
     expect(question).toBe('and then?')
     expect(history).toEqual([{ role: 'user', content: 'q1' }, { role: 'assistant', content: 'a1' }])
     expect(conversationId).toBe(SAVED.id)
@@ -153,5 +154,77 @@ describe('Chat (unified screen)', () => {
     expect(api.deleteChatConversation).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: /^delete$/i }))
     expect(api.deleteChatConversation).toHaveBeenCalledWith(SAVED.id)
+  })
+
+  describe('sources', () => {
+    const activity = {
+      kind: 'activity', title: 'Code', text: 'Wrote the parser', detail: 'work, focused',
+      start: '2026-12-05T09:12:00', end: '2026-12-05T09:40:00', capture_id: 7,
+    }
+    const note = { kind: 'note', title: 'Plan', text: 'Ship it', detail: '', start: null, end: null, capture_id: null }
+    const period = { start: '2026-12-05T00:00:00', end: '2026-12-06T00:00:00', named: true }
+
+    async function openAnswer(sources: unknown[]) {
+      ;(api.getChatConversation as Mock).mockResolvedValue({
+        ...SAVED,
+        messages: [{ id: 2, role: 'assistant', content: 'You coded [1].', error: false, created_at: SAVED.updated_at, sources, period }],
+      })
+      renderApp()
+      fireEvent.click(screen.getByRole('button', { name: 'history' }))
+      fireEvent.click(await screen.findByText(SAVED.title))
+      await screen.findByText('You coded [1].')
+    }
+
+    beforeEach(() => {
+      URL.createObjectURL = vi.fn(() => 'blob:shot')
+      URL.revokeObjectURL = vi.fn()
+      ;(api.getCaptureImage as Mock).mockResolvedValue(new Blob(['jpg']))
+    })
+
+    it('stay collapsed, and load no screenshot, until opened', async () => {
+      await openAnswer([activity, note])
+      const toggle = screen.getByRole('button', { name: /2 sources · searched 5 dec/i })
+      expect(toggle).toHaveAttribute('aria-expanded', 'false')
+      expect(api.getCaptureImage).not.toHaveBeenCalled()
+
+      fireEvent.click(toggle)
+      expect(screen.getByText('[1] Code')).toBeInTheDocument()
+      expect(screen.getByText('[2] Plan')).toBeInTheDocument()
+      expect(await screen.findByRole('button', { name: /enlarge screenshot: Code/i })).toBeInTheDocument()
+      expect((api.getCaptureImage as Mock).mock.calls).toEqual([[7]]) // the note has none
+    })
+
+    it('open a screenshot full size, and close it with Escape', async () => {
+      await openAnswer([activity])
+      fireEvent.click(screen.getByRole('button', { name: /1 source/i }))
+      fireEvent.click(await screen.findByRole('button', { name: /enlarge screenshot/i }))
+      expect(screen.getByRole('dialog', { name: /screenshot: Code/i })).toBeInTheDocument()
+      fireEvent.keyDown(window, { key: 'Escape' })
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+
+    it('keep their text when the screenshot was purged', async () => {
+      ;(api.getCaptureImage as Mock).mockRejectedValue(new ApiError(404, ''))
+      await openAnswer([activity])
+      fireEvent.click(screen.getByRole('button', { name: /1 source/i }))
+      expect(await screen.findByText('Screenshot no longer saved')).toBeInTheDocument()
+      expect(screen.getByText('Wrote the parser')).toBeInTheDocument()
+    })
+
+    it('say only which dates were searched when nothing was cited', async () => {
+      await openAnswer([])
+      expect(screen.getByText('searched 5 dec')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /source/i })).not.toBeInTheDocument()
+    })
+
+    it('appear when a streamed answer ends', async () => {
+      ;(api.chatStream as Mock).mockImplementation(async function* (_q: string, opts: { onEvidence: (e: unknown) => void }) {
+        yield 'You coded [1].'
+        opts.onEvidence({ sources: [activity], period })
+      })
+      renderApp()
+      fireEvent.click(screen.getByRole('button', { name: /how focused was i today/i }))
+      expect(await screen.findByRole('button', { name: /1 source · searched 5 dec/i })).toBeInTheDocument()
+    })
   })
 })

@@ -40,13 +40,6 @@
   --ink-3: color-mix(in oklab, var(--fg) calc(62% * var(--ramp-strength)), var(--bg));
   --ink-4: color-mix(in oklab, var(--fg) calc(88% * var(--ramp-strength)), var(--bg));
 
-  /* State → ramp aliases (idle → deep work) */
-  --state-idle: var(--ink-0);
-  --state-low:  var(--ink-1);  /* chilling / distracted / procrastinating */
-  --state-mid:  var(--ink-2);  /* communication / in-meeting */
-  --state-high: var(--ink-3);  /* productive */
-  --state-peak: var(--ink-4);  /* focused / deep work */
-
   /* Font stack flips with the skin: body reads var(--font-sans) (index.css). */
   --font-sans: 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif;
   /* Monospace ONLY for technical readouts (capturing footer, debug logs). */
@@ -54,13 +47,13 @@
 
   /* ── Typography (Inter; 300 default, 400 for emphasis — never 500+) ── */
   --text-2xs: 0.65rem;  --text-xs: 0.7rem;   --text-sm: 0.75rem;  --text-base: 0.8rem;
-  --text-md: 0.85rem;   --text-lg: 0.95rem;  --text-xl: 1.05rem;  --text-2xl: 1.4rem;
+  --text-md: 0.85rem;   --text-lg: 0.95rem;  --text-xl: 1.05rem;
   --text-display: clamp(1.4rem, 3vw, 2.2rem);
   --text-hero:    clamp(2rem, 2.6vw, 2.9rem);
   --tracking-tight: -0.02em; --tracking-name: 0.02em; --tracking-snug: 0.05em;
-  --tracking-wide: 0.1em;    --tracking-wider: 0.15em; --tracking-nav: 0.2em;
+  --tracking-wide: 0.1em;    --tracking-wider: 0.15em;
   --tracking-label: 0.25em;
-  --leading-tight: 1.2; --leading-snug: 1.5; --leading-normal: 1.6;
+  --leading-tight: 1.2; --leading-normal: 1.6;
   --leading-relaxed: 1.7; --leading-loose: 1.75;
   --measure: 560px; /* reading width for prose */
 
@@ -152,20 +145,6 @@
 :root[data-skin='minimal'] .m-rail-btn:hover { color: var(--fg); border-color: var(--muted); }
 :root[data-skin='minimal'] .m-rail-btn.active { color: var(--fg); border-color: var(--muted); }
 
-:root[data-skin='minimal'] .m-ghost {
-  color: var(--muted);
-  border: 1px solid var(--rule);
-  transition: color 0.2s ease, border-color 0.2s ease;
-}
-:root[data-skin='minimal'] .m-ghost:hover { color: var(--fg); border-color: var(--fg); }
-:root[data-skin='minimal'] .m-ghost.accent:hover { color: var(--accent); border-color: var(--accent); }
-
-:root[data-skin='minimal'] .m-quiet {
-  color: var(--muted);
-  transition: color 0.2s ease;
-}
-:root[data-skin='minimal'] .m-quiet:hover { color: var(--fg); }
-
 /* ── Electron window dragging: the full-width title bar (as in modern) and the
      status strip act as grab regions ── */
 :root[data-skin='minimal'] .m-titlebar { -webkit-app-region: drag; }
@@ -179,24 +158,6 @@ html.macos[data-skin='minimal'] .m-titlebar::before {
   -webkit-app-region: no-drag;
 }
 
-/* ── Screen-level interactive states ── */
-:root[data-skin='minimal'] .m-navcard {
-  border: 1px solid var(--rule);
-  transition: border-color 0.2s ease;
-}
-:root[data-skin='minimal'] .m-navcard:hover { border-color: var(--accent); }
-
-/* Home ask box — the row's border turns accent on focus; the solid accent
-   "ask" button darkens to --accent-strong on hover. */
-:root[data-skin='minimal'] .m-ask-form { transition: border-color 0.2s ease; }
-:root[data-skin='minimal'] .m-ask-form:focus-within { border-color: var(--accent); }
-:root[data-skin='minimal'] .m-ask-btn {
-  background: var(--accent);
-  color: var(--bg);
-  transition: background 0.2s ease;
-}
-:root[data-skin='minimal'] .m-ask-btn:hover { background: var(--accent-strong); }
-
 /* inline button that fills --fg on hover (chat composer send) */
 :root[data-skin='minimal'] .m-fill-btn {
   background: none;
@@ -204,16 +165,6 @@ html.macos[data-skin='minimal'] .m-titlebar::before {
   transition: color 0.2s ease, background 0.2s ease;
 }
 :root[data-skin='minimal'] .m-fill-btn:hover { background: var(--fg); color: var(--bg); }
-
-/* suggested-prompt pill (1px rule, the 3px pill radius) */
-:root[data-skin='minimal'] .m-pill-btn {
-  background: none;
-  color: var(--muted);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius-pill);
-  transition: color 0.2s ease, border-color 0.2s ease;
-}
-:root[data-skin='minimal'] .m-pill-btn:hover { color: var(--fg); border-color: var(--muted); }
 
 /* ── Markdown prose (journal / blog / chat replies) ──
    Hierarchy comes from size + spacing + tracking, weights 300/400 only.
@@ -307,19 +258,9 @@ html.macos[data-skin='minimal'] .m-titlebar::before {
   margin: 0 0 var(--space-sm);
 }
 
-/* ── Responsive: 2-up grids, panel hiding, icon rail ──────────────────────────
+/* ── Responsive: panel hiding, icon rail ─────────────────────────────────────
    Desktop-first. Navigation stays usable at every width (icon rail, not hidden).
    Inline padding/gap on the sidebar + nav items needs !important to override. */
-:root[data-skin='minimal'] .m-grid2 {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-sm);
-}
-
-/* ≤820: two-up grids stack before the sidebar collapses, so cards keep their width. */
-@media (max-width: 820px) {
-  :root[data-skin='minimal'] .m-grid2 { grid-template-columns: 1fr; }
-}
 
 /* ≤640: sidebar collapses to a 60px icon rail — labels, wordmark accent, and the
    capturing label hide; nav + rail icons center. */

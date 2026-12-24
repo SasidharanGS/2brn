@@ -37,16 +37,6 @@
   --amber-bg:   rgba(251, 191, 36, 0.12);
   --red:        #f87171;
   --red-bg:     rgba(248, 113, 113, 0.12);
-  --blue:       #60a5fa;
-  --blue-bg:    rgba(96, 165, 250, 0.12);
-  --purple:     #c084fc;
-  --purple-bg:  rgba(192, 132, 252, 0.12);
-  --teal:       #2dd4bf;
-  --teal-bg:    rgba(45, 212, 191, 0.12);
-  --pink:       #f472b6;
-  --pink-bg:    rgba(244, 114, 182, 0.12);
-  --orange:     #fb923c;
-  --orange-bg:  rgba(251, 146, 60, 0.12);
 
   /* Chart tooltip */
   --tooltip-bg:    #1e1e2a;
@@ -96,16 +86,6 @@
   --amber-bg:   rgba(217, 119, 6, 0.10);
   --red:        #dc2626;
   --red-bg:     rgba(220, 38, 38, 0.10);
-  --blue:       #2563eb;
-  --blue-bg:    rgba(37, 99, 235, 0.10);
-  --purple:     #9333ea;
-  --purple-bg:  rgba(147, 51, 234, 0.10);
-  --teal:       #0d9488;
-  --teal-bg:    rgba(13, 148, 136, 0.10);
-  --pink:       #db2777;
-  --pink-bg:    rgba(219, 39, 119, 0.10);
-  --orange:     #ea580c;
-  --orange-bg:  rgba(234, 88, 12, 0.10);
 
   /* Chart tooltip */
   --tooltip-bg:    #1a1a24;
@@ -218,30 +198,3 @@ html.macos .top-bar::before {
   50%       { opacity: 0.3; }
 }
 .pulse { animation: status-pulse 2.4s ease-in-out infinite; }
-
-/* Skeleton shimmer */
-@keyframes shimmer {
-  0%   { background-position: -600px 0; }
-  100% { background-position:  600px 0; }
-}
-.skeleton {
-  background: linear-gradient(
-    90deg,
-    var(--bg-surface) 25%,
-    var(--bg-surface-2) 50%,
-    var(--bg-surface) 75%
-  );
-   background-size: 1200px 100%;
-   animation: shimmer 1.8s infinite linear;
-   border-radius: 8px;
-}
-
-.nav-tile {
-  background: var(--bg-surface);
-  border-color: var(--border);
-  transition: background 150ms, border-color 150ms, transform 150ms, box-shadow 150ms;
-}
-.nav-tile:hover {
-  background: var(--bg-surface-2);
-  border-color: var(--border-2);
-}

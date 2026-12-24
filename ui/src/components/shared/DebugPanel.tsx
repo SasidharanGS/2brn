@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react'
+import React, { useState, useLayoutEffect, useRef, useCallback } from 'react'
 import { useDebugLogs, useDebugStatus } from '../../hooks/useDebugData'
 import type { LogLine } from '../../api/types'
 import { SectionLabel } from '../../ui-kit'
@@ -13,62 +13,18 @@ type LevelFilter = 'INFO' | 'WARNING' | 'ERROR'
 const MIN_WIDTH = 220
 const MAX_WIDTH = 700
 const DEFAULT_WIDTH = 320
-const MAX_LOG_ROWS = 200
-
-/* ── Helpers for imperative log rendering ─────────────────────── */
-
-/** Content-based fingerprint: two lines are the same iff ts+level+msg match. */
-function logFingerprint(line: LogLine): string {
-  return `${line.ts}|${line.level}|${line.msg}`
-}
-
-/** Check whether the user has an active text selection inside a container. */
-function hasSelectionIn(container: HTMLElement): boolean {
-  const sel = window.getSelection()
-  if (!sel || sel.isCollapsed || sel.rangeCount === 0) return false
-  return container.contains(sel.anchorNode)
-}
-
-/** Create a DOM element for a single log row (styled by .k-debug-* in kit.css). */
-function createLogRowEl(line: LogLine): HTMLDivElement {
-  const row = document.createElement('div')
-  row.className = 'k-debug-line'
-
-  const tsSpan = document.createElement('span')
-  tsSpan.className = 'k-debug-ts'
-  tsSpan.textContent = line.ts
-
-  const levelSpan = document.createElement('span')
-  levelSpan.className = 'k-debug-lvl'
-  levelSpan.dataset.level = line.level
-  levelSpan.textContent = line.level.slice(0, 3)
-
-  const msgSpan = document.createElement('span')
-  msgSpan.className = 'k-debug-msg'
-  msgSpan.textContent = line.msg
-
-  row.appendChild(tsSpan)
-  row.appendChild(levelSpan)
-  row.appendChild(msgSpan)
-  return row
-}
 
 export default function DebugPanel({ onClose }: Props) {
   const [tab, setTab] = useState<Tab>('logs')
   const [filters, setFilters] = useState<Set<LevelFilter>>(
     new Set(['INFO', 'WARNING', 'ERROR'])
   )
-  const [cleared, setCleared] = useState(false)
+  /** Key of the newest line when 'clear' was pressed: only later lines show. */
+  const [clearedAt, setClearedAt] = useState<string | null>(null)
   const [width, setWidth] = useState(DEFAULT_WIDTH)
   const isDragging = useRef(false)
   const startX = useRef(0)
   const startWidth = useRef(DEFAULT_WIDTH)
-  const scrollRef = useRef<HTMLDivElement>(null)
-  const userScrolledUp = useRef(false)
-  /** Ordered fingerprints of every line we've appended to the DOM. */
-  const renderedFingerprintsRef = useRef<string[]>([])
-  const clearedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  useEffect(() => () => { if (clearedTimerRef.current) clearTimeout(clearedTimerRef.current) }, [])
 
   const handleDragMouseDown = useCallback((e: React.MouseEvent) => {
     e.preventDefault()
@@ -98,110 +54,11 @@ export default function DebugPanel({ onClose }: Props) {
   // Always on while the panel is open: the header dot shows daemon health on both tabs.
   const statusData = useDebugStatus(true)
 
-  // ── Imperatively sync log rows into the DOM ───────────────────
-  // React re-rendering destroys all DOM nodes and kills the browser's
-  // text selection.  Instead we manage the row elements ourselves:
-  //   • Compare fingerprints to find genuinely new tail lines
-  //   • appendChild only those new lines (existing nodes untouched)
-  //   • Prune old rows from the top, skipping any that hold a selection
-  //   • Adjust scrollTop so the user's view doesn't jump
-  useEffect(() => {
-    const container = scrollRef.current
-    if (!container) return
-
-    if (cleared) {
-      container.innerHTML = ''
-      renderedFingerprintsRef.current = []
-      return
-    }
-
-    const allLines: LogLine[] = logsData?.lines ?? []
-    const visibleLines = allLines.filter(l => filters.has(l.level as LevelFilter))
-    const incomingFps = visibleLines.map(logFingerprint)
-
-    // ── Find overlap ──────────────────────────────────────────
-    // The server returns a sliding window of the last N lines.
-    // We need to find where the incoming batch overlaps with what
-    // we've already rendered, then only append the new tail.
-    const rendered = renderedFingerprintsRef.current
-    let newStartIdx = 0 // index into incomingFps where new lines begin
-
-    if (rendered.length > 0) {
-      // Find the last rendered fingerprint in the incoming batch
-      const lastRendered = rendered[rendered.length - 1]
-      // Search backward from the end of incoming for efficiency
-      let matchIdx = -1
-      for (let i = incomingFps.length - 1; i >= 0; i--) {
-        if (incomingFps[i] === lastRendered) {
-          matchIdx = i
-          break
-        }
-      }
-      if (matchIdx >= 0) {
-        // Everything after matchIdx is new
-        newStartIdx = matchIdx + 1
-      } else {
-        // No overlap at all — server window jumped past our buffer.
-        // Wipe and re-render everything.
-        container.innerHTML = ''
-        rendered.length = 0
-        newStartIdx = 0
-      }
-    }
-
-    if (newStartIdx >= incomingFps.length) {
-      // Nothing new — skip entirely
-      return
-    }
-
-    // ── Measure state before mutating ─────────────────────────
-    const selectionActive = hasSelectionIn(container)
-    const scrollBefore = container.scrollTop
-    const scrollHeightBefore = container.scrollHeight
-
-    // ── Append new rows ───────────────────────────────────────
-    for (let i = newStartIdx; i < visibleLines.length; i++) {
-      const el = createLogRowEl(visibleLines[i])
-      container.appendChild(el)
-      rendered.push(incomingFps[i])
-    }
-
-    // ── Prune old rows from top ───────────────────────────────
-    while (container.children.length > MAX_LOG_ROWS) {
-      const first = container.firstElementChild
-      if (!first) break
-      // Don't remove rows that are part of the user's selection
-      if (selectionActive) {
-        const sel = window.getSelection()
-        if (sel && (first.contains(sel.anchorNode) || first.contains(sel.focusNode))) {
-          break
-        }
-      }
-      container.removeChild(first)
-      rendered.shift()
-    }
-
-    // ── Scroll anchoring ──────────────────────────────────────
-    const scrollHeightAfter = container.scrollHeight
-    const heightDelta = scrollHeightAfter - scrollHeightBefore
-
-    if (selectionActive) {
-      // Keep the selected text at the same visual position.
-      // New rows were appended at the bottom → scrollHeight grew.
-      // If we also pruned from the top → content shifted up.
-      // Adjust scrollTop to compensate for both.
-      container.scrollTop = scrollBefore + heightDelta
-    } else if (!userScrolledUp.current) {
-      container.scrollTop = container.scrollHeight
-    }
-  }, [logsData, cleared, filters])
-
-  function handleScroll() {
-    const el = scrollRef.current
-    if (!el) return
-    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 8
-    userScrolledUp.current = !atBottom
-  }
+  const lines = withKeys(logsData?.lines ?? [])
+  // Not found (never cleared, or scrolled out of the daemon's window) means show all.
+  const visible = lines
+    .slice(lines.findIndex(l => l.key === clearedAt) + 1)
+    .filter(l => filters.has(l.level as LevelFilter))
 
   function toggleFilter(f: LevelFilter) {
     setFilters(prev => {
@@ -242,11 +99,7 @@ export default function DebugPanel({ onClose }: Props) {
       </div>
 
       {/* Body */}
-      {tab === 'logs' && (
-        // Log rows are imperatively managed — see useEffect above.
-        // React never touches the children of this div.
-        <div ref={scrollRef} onScroll={handleScroll} className="k-debug-body" />
-      )}
+      {tab === 'logs' && <LogList lines={visible} />}
 
       {tab === 'status' && (
         <div className="k-debug-body">
@@ -297,11 +150,7 @@ export default function DebugPanel({ onClose }: Props) {
           ))}
           <button
             type="button"
-            onClick={() => {
-              setCleared(true)
-              if (clearedTimerRef.current) clearTimeout(clearedTimerRef.current)
-              clearedTimerRef.current = setTimeout(() => setCleared(false), 2100)
-            }}
+            onClick={() => setClearedAt(lines.at(-1)?.key ?? null)}
             className="k-debug-quiet"
           >
             clear
@@ -313,6 +162,48 @@ export default function DebugPanel({ onClose }: Props) {
 }
 
 // ── Small helpers ────────────────────────────────────────────────────────────
+
+type KeyedLine = LogLine & { key: string }
+
+/** Give each line a key that survives polling, so React keeps its row (and any
+ *  selected text). Identical lines in the same second are told apart by number. */
+function withKeys(lines: LogLine[]): KeyedLine[] {
+  const seen = new Map<string, number>()
+  return lines.map(line => {
+    const id = `${line.ts}|${line.level}|${line.msg}`
+    const n = seen.get(id) ?? 0
+    seen.set(id, n + 1)
+    return { ...line, key: `${id}|${n}` }
+  })
+}
+
+/** The log rows. Stays at the newest line unless the user has scrolled up. */
+function LogList({ lines }: { lines: KeyedLine[] }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const atBottom = useRef(true)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (el && atBottom.current) el.scrollTop = el.scrollHeight
+  })
+  return (
+    <div
+      ref={ref}
+      onScroll={e => {
+        const el = e.currentTarget
+        atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 8
+      }}
+      className="k-debug-body"
+    >
+      {lines.map(line => (
+        <div key={line.key} className="k-debug-line">
+          <span className="k-debug-ts">{line.ts}</span>
+          <span className="k-debug-lvl" data-level={line.level}>{line.level.slice(0, 3)}</span>
+          <span className="k-debug-msg">{line.msg}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
 
 function StatusSection({ label, children }: { label: string; children: React.ReactNode }) {
   return (

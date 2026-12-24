@@ -2,8 +2,8 @@
    Pseudo-states (focus-within / hover) that inline styles can't express. Every
    value flows from the `--k-*` token contract; the few genuinely-divergent
    behaviours (minimal trades elevation for an accent border) are scoped by
-   [data-skin]. Classes are `k-` prefixed to avoid colliding with the modern
-   (`nav-tile`, Tailwind) or minimal (`m-*`) class namespaces.                  */
+   [data-skin]. Classes are `k-` prefixed to avoid colliding with Tailwind
+   (modern) or the minimal (`m-*`) class namespace.                             */
 
 .k-askbox {
   display: flex;

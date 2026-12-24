@@ -1,5 +1,3 @@
-import type React from 'react'
-
 // Centralised colour helpers — single source of truth for all category and state chips.
 
 export const CATEGORY_CHIP: Record<string, { bg: string; text: string; dot: string }> = {
@@ -45,9 +43,4 @@ export function catVar(cat: string | null | undefined): string {
 
 export function stateVar(state: string | null | undefined): string {
   return `var(--k-state-${state && STATE_TOKENS.has(state) ? state : 'idle'})`
-}
-
-/** Inline style object for a coloured dot */
-export function dotStyle(cat: string | null | undefined): React.CSSProperties {
-  return { background: categoryChip(cat).dot }
 }

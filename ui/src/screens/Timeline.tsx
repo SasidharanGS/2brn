@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { catVar, stateVar } from '../utils/design'
 import { fmtDur } from '../utils/time'
 import { activityTitle, fmtHour } from '../utils/timeline'
@@ -145,18 +145,22 @@ function SessionLanes({ sessions }: { sessions: SessionsResponse }) {
 }
 
 // ── Hour rail tick: shaded by the hour's most productive state ────────────────
-function HourTick({ hour, has, color, count, isActive, isHover, onClick, onEnter, onLeave }: {
+// It keeps its own hover, so pointing at the rail redraws one tick, not the list.
+// Its width has room for the hovered line (44px), the gap and the hour: a rail that
+// grew on hover would lay out every row again.
+function HourTick({ hour, has, color, count, isActive, onClick }: {
   hour: number; has: boolean; color: string; count: number
-  isActive: boolean; isHover: boolean; onClick: () => void; onEnter: () => void; onLeave: () => void
+  isActive: boolean; onClick: () => void
 }) {
+  const [isHover, setIsHover] = useState(false)
   const lit = isActive || isHover
   const lineColor = lit ? 'var(--k-accent)' : has ? color : 'var(--k-rule)'
   const lineW = isHover ? 44 : has ? Math.min(16 + count * 6, 34) : 12
   return (
-    <button type="button" onClick={onClick} onMouseEnter={onEnter} onMouseLeave={onLeave} title={fmtHour(hour)}
-      style={{ display: 'flex', alignItems: 'center', gap: 10, height: 26, width: '100%', background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}>
+    <button type="button" onClick={onClick} onMouseEnter={() => setIsHover(true)} onMouseLeave={() => setIsHover(false)} title={fmtHour(hour)}
+      style={{ display: 'flex', alignItems: 'center', gap: 10, height: 26, width: '100%', minWidth: 'calc(56px + 8 * (1ch + 0.05em))', fontSize: 10, fontFamily: 'var(--k-font-mono)', background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}>
       <span aria-hidden="true" style={{ height: lit || has ? 2 : 1, width: lineW, background: lineColor, flex: '0 0 auto', borderRadius: 1, transition: 'width 0.18s ease, background 0.18s ease, height 0.18s ease' }} />
-      <span style={{ fontSize: 10, letterSpacing: '0.05em', whiteSpace: 'nowrap', pointerEvents: 'none', fontFamily: 'var(--k-font-mono)', color: isActive ? 'var(--k-fg)' : 'var(--k-dim)', opacity: lit ? 1 : 0, transition: 'opacity 0.18s ease' }}>
+      <span style={{ letterSpacing: '0.05em', whiteSpace: 'nowrap', pointerEvents: 'none', color: isActive ? 'var(--k-fg)' : 'var(--k-dim)', opacity: lit ? 1 : 0, transition: 'opacity 0.18s ease' }}>
         {fmtHour(hour)}
       </span>
     </button>
@@ -166,10 +170,10 @@ function HourTick({ hour, has, color, count, isActive, isHover, onClick, onEnter
 // ── Activity row: click to expand ─────────────────────────────────────────────
 // The title is the summary (or app · window when there is none). Expanding wraps
 // it to full length and, under a summary, names the app and window it came from.
-function TimelineRow({ act, selected, onToggle }: { act: ActivityRecord; selected: boolean; onToggle: () => void }) {
+const TimelineRow = memo(function TimelineRow({ act, selected, onToggle }: { act: ActivityRecord; selected: boolean; onToggle: (act: ActivityRecord) => void }) {
   const source = act.summary?.trim() ? [act.app_name, act.window_title].filter(Boolean).join(' · ') : ''
   return (
-    <button type="button" className="k-tl-row" aria-expanded={selected} onClick={onToggle}>
+    <button type="button" className="k-tl-row" aria-expanded={selected} onClick={() => onToggle(act)}>
       <div className="k-tl-row-main">
         <span className="k-tl-row-time">{fmtClock(act.started_at)}</span>
         <span aria-hidden="true" className="k-dot" style={tint(catVar(act.task_category))} />
@@ -186,16 +190,18 @@ function TimelineRow({ act, selected, onToggle }: { act: ActivityRecord; selecte
       </div>
     </button>
   )
-}
+})
 
 export default function Timeline() {
   const {
-    selectedDate, activities, captures, sessions, loading,
+    selectedDate, activities, sessions, loading,
     filtered, presentCategories, presentStates,
     selected, setSelected, categoryFilter, setCategoryFilter,
     stateFilter, setStateFilter, search, setSearch, hasFilters, clearFilters,
   } = useTimelineFeed()
-  const { byHour, activeHours, railHours, activeHour, hoverHour, setHoverHour, goToHour, scrollRef, setHourRef } = useHourScroll(filtered)
+  const { byHour, activeHours, railHours, activeHour, goToHour, scrollRef, setHourRef } = useHourScroll(filtered)
+
+  const toggleRow = useCallback((act: ActivityRecord) => setSelected(cur => (cur?.id === act.id ? null : act)), [setSelected])
 
   // The hour's most productive state colours its rail tick.
   const hourColor = (h: number) => {
@@ -213,9 +219,11 @@ export default function Timeline() {
     />
   )
 
-  const subtitle = hasFilters
-    ? `${filtered.length} of ${activities.length} activities · ${captures.length} captures`
-    : `${captures.length} captures · ${activities.length} activities`
+  const captures = sessions && `${sessions.capture_count} captures`
+  const subtitle = (hasFilters
+    ? [`${filtered.length} of ${activities.length} activities`, captures]
+    : [captures, `${activities.length} activities`]
+  ).filter(Boolean).join(' · ')
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: 'var(--k-page-pad)', boxSizing: 'border-box' }}>
@@ -246,8 +254,7 @@ export default function Timeline() {
             {railHours.map(h => (
               <HourTick key={h} hour={h} has={byHour.has(h)} count={byHour.get(h)?.length ?? 0}
                 color={hourColor(h)}
-                isActive={activeHour === h} isHover={hoverHour === h}
-                onClick={() => goToHour(h)} onEnter={() => setHoverHour(h)} onLeave={() => setHoverHour(null)} />
+                isActive={activeHour === h} onClick={() => goToHour(h)} />
             ))}
           </div>
           <div ref={scrollRef} style={{ flex: 1, minHeight: 0, overflowY: 'auto', paddingRight: 'var(--k-space-sm)' }}>
@@ -259,7 +266,7 @@ export default function Timeline() {
                 </div>
                 <div className="k-tl-list">
                   {byHour.get(h)!.map(act => (
-                    <TimelineRow key={act.id} act={act} selected={selected?.id === act.id} onToggle={() => setSelected(selected?.id === act.id ? null : act)} />
+                    <TimelineRow key={act.id} act={act} selected={selected?.id === act.id} onToggle={toggleRow} />
                   ))}
                 </div>
               </section>

@@ -1,5 +1,5 @@
 import type {
-  DaemonStatus, CaptureRecord, ActivityRecord, JournalEntry, BlogPost,
+  DaemonStatus, ActivityRecord, JournalEntry, BlogPost,
   InsightsSummary, InsightsPeriod, SessionsResponse,
   AppSettings, SettingsUpdateRequest, ProviderCheck, AppExclusion, BackfillResponse, UserInstruction, LogLine, DebugStatus,
   Plugin, PluginRule, PluginTool, RuleExecution, PluginCreate, PluginUpdate, RuleCreate, RuleUpdate,
@@ -113,7 +113,6 @@ async function patch<T>(path: string, body?: unknown): Promise<T> {
 
 export const api = {
   getStatus: () => get<DaemonStatus>('/status'),
-  getCaptures: (date: string) => get<CaptureRecord[]>(`/captures?date=${date}`),
   getActivities: (params: { date?: string; task_category?: string; productivity_state?: string }) => {
     const q = new URLSearchParams(
       Object.entries(params).filter(([, v]) => v) as [string, string][]
@@ -122,8 +121,6 @@ export const api = {
   },
   /** Distinct dates (YYYY-MM-DD) with activity in `month` (YYYY-MM) — calendar dots. */
   getActivityDates: (month: string) => get<string[]>(`/activities/dates?month=${month}`),
-  overrideActivity: (id: number, task_category: string, productivity_state: string) =>
-    patch<ActivityRecord>(`/activities/${id}/override`, { task_category, productivity_state }),
   getSessions: (date: string) => get<SessionsResponse>(`/sessions?date=${date}`),
   getJournal: (date: string) => get<JournalEntry>(`/journal/${date}`).catch((e: unknown) => {
     if (e instanceof ApiError && e.status === 404) return null

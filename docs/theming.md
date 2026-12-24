@@ -36,8 +36,7 @@ ui/src/
 │   │                          Settings) — one component each, built on the ui-kit
 │   ├── modern/Shell.tsx    ← modern chrome (sidebar/top bar)
 │   └── minimal/            ← minimal chrome only: Shell, chrome/ (Sidebar, TopBar,
-│                              CalendarPanel, DebugPanel), Icon, minimalDesign.ts,
-│                              primitives.tsx
+│                              CalendarPanel, DebugPanel), Icon, minimalDesign.ts
 ├── components/shared/      ← genuinely shared bits (ErrorBoundary, MarkdownRenderer, …)
 └── theme/
     ├── ThemeContext.tsx    ← { skin, mode } → data-skin / data-theme on <html>
@@ -50,7 +49,7 @@ ui/src/
 ### The `--k-*` token contract
 
 `theme/tokens.css` defines **one semantic vocabulary** (`--k-bg`, `--k-fg`,
-`--k-radius`, `--k-text-transform`, `--k-card-shadow`, `--k-page-pad`, …) that
+`--k-radius`, `--k-text-transform`, `--k-page-pad`, …) that
 every ui-kit primitive consumes — mostly through inline styles
 (`style={{ padding: 'var(--k-page-pad)' }}`), with `kit.css` covering the
 focus/hover states inline styles can't reach. Each skin *maps the contract onto
@@ -60,11 +59,11 @@ its own palette and scale*:
   `index.css` variables (`--k-bg: var(--bg-base)`, `--k-radius: 12px`, …).
 - **minimal** remaps the same tokens under `:root[data-skin='minimal']` to its
   own `minimal.css` variables — square corners (`--k-radius: 0`), no elevation
-  (`--k-card-shadow: none`, `--k-glow: none`), lowercase (`--k-text-transform:
+  (`--k-glow: none`), lowercase (`--k-text-transform:
   lowercase`), lighter weights, an airier spacing scale, and a monochrome
   palette.
 
-Structural treatment (radius, casing, card border/shadow, density, type scale)
+Structural treatment (radius, casing, density, type scale)
 is therefore expressed **as tokens**, not as forked screens. The kit reads
 **only** `--k-*`; skins keep their existing `--text`/`--fg`/… variables
 untouched.
@@ -74,9 +73,7 @@ untouched.
 Pure-style differences flow through the token contract. The handful of
 *structural* differences — e.g. emoji glyphs (modern) vs. line-drawn SVG icons
 (minimal) — are branched explicitly inside a primitive via `useKit().skin`
-(`KitProvider` supplies it). The minimal-only Tailwind scales used by the
-minimal **chrome** are namespaced with an `m-` prefix in `tailwind.config.js`
-(`text-m-base`, `tracking-m-label`, …) so the default scales are untouched.
+(`KitProvider` supplies it).
 
 ## The minimal design language (short version)
 

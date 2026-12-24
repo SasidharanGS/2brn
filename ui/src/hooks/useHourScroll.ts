@@ -10,7 +10,6 @@ import { groupActivitiesByHour } from '../utils/timeline'
  */
 export function useHourScroll(filtered: ActivityRecord[]) {
   const [activeHour, setActiveHour] = useState<number | null>(null)
-  const [hoverHour, setHoverHour] = useState<number | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const hourRefs = useRef<Record<number, HTMLElement | null>>({})
 
@@ -59,7 +58,6 @@ export function useHourScroll(filtered: ActivityRecord[]) {
 
   return {
     byHour, activeHours, railHours,
-    activeHour, hoverHour, setHoverHour,
-    goToHour, scrollRef, setHourRef,
+    activeHour, goToHour, scrollRef, setHourRef,
   }
 }

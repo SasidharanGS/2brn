@@ -86,10 +86,10 @@ pnpm lint
 pnpm exec tsc --noEmit
 pnpm test
 pnpm build</code></pre>
-          <p class="muted">CI: pnpm 10, Node 20, <code>ELECTRON_SKIP_BINARY_DOWNLOAD=1</code>.</p>
+          <p class="muted">CI: pnpm 10, Node 22, <code>ELECTRON_SKIP_BINARY_DOWNLOAD=1</code>.</p>
         </div>
       </div>
-      <p class="prose" style="margin-top:1rem"><code>.github/workflows/ci.yml</code> runs both jobs on every push and PR. Pre-commit hooks (<code>.pre-commit-config.yaml</code>: ruff, tsc) install with <code>cd daemon &amp;&amp; uv run pre-commit install</code>.</p>
+      <p class="prose" style="margin-top:1rem"><code>.github/workflows/ci.yml</code> runs both jobs on every PR and on <code>main</code>. PRs that change the packaging or the dependencies also build the packaged app and smoke-test it on macOS, Windows and Linux (<code>.github/workflows/package.yml</code>). Pre-commit hooks (<code>.pre-commit-config.yaml</code>: ruff, tsc) install with <code>cd daemon &amp;&amp; uv run pre-commit install</code>.</p>
       <p class="muted">Visual regression helper: <code>pnpm screenshots</code> captures every screen × skin × mode against a stubbed daemon.</p>
     </section>
 

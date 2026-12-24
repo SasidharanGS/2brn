@@ -22,7 +22,7 @@ one your change touches.
 ## Prerequisites
 
 - **Python 3.12+** with [uv](https://docs.astral.sh/uv/)
-- **Node.js 20+** with [pnpm](https://pnpm.io/)
+- **Node.js 22+** with [pnpm](https://pnpm.io/)
 
 ## Getting started
 

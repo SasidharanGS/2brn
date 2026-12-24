@@ -1,4 +1,5 @@
-// Smoke-test a packaged 2brn app: launch it, check it starts its bundled daemon,
+// Smoke-test a packaged 2brn app: run OCR and the search model with its bundled Python
+// (smoke-test-models.py), launch it, check it starts its bundled daemon,
 // force-quit it and launch it again (the new launch must take over the daemon the
 // crashed one left behind; on Windows the daemon stops with the app), quit it, and
 // check nothing was left running (or, on macOS, written into the signed bundle). On
@@ -19,6 +20,7 @@ import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const STATUS_URL = 'http://127.0.0.1:7842/status'
 const SHUTDOWN_URL = 'http://127.0.0.1:7842/shutdown'
@@ -56,6 +58,14 @@ if (platform === 'linux') {
   for (const file of ['metadata.json', 'extension.js', 'windows.js']) {
     if (!fs.existsSync(path.join(extension, file))) fail(`the GNOME extension's ${file} is not in the package`)
   }
+}
+
+// The daemon loads its models on first use, so it starts even if the package broke them.
+// -I: only the packaged libraries. -B: don't write into the app.
+try {
+  execFileSync(bundledPython, ['-I', '-B', fileURLToPath(new URL('smoke-test-models.py', import.meta.url))], { stdio: 'inherit' })
+} catch {
+  fail('OCR or the search model does not work in the packaged Python')
 }
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))

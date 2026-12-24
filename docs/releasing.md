@@ -41,10 +41,12 @@ The workflow stops with an error if they don't match.
 
 4. **Watch the build** under the repo's **Actions** tab → *Release* (or run
    `gh run watch`). It takes several minutes. Before drafting anything, the workflow
-   launches each built app on a clean runner of its OS and checks that it starts its
-   bundled daemon and quits cleanly, leaving nothing running. On macOS it also checks
-   the signature is still valid (`ui/scripts/smoke-test.mjs`). If any platform's build
-   fails, no release is drafted.
+   runs OCR and the search model with each built app's own Python, then launches the app
+   on a clean runner of its OS and checks that it starts its bundled daemon and quits
+   cleanly, leaving nothing running. On macOS it also checks the signature is still
+   valid (`ui/scripts/smoke-test.mjs`). If any platform's build fails, no release is
+   drafted. Pull requests that change the packaging or the dependencies already run the
+   same build and test ([`package.yml`](../.github/workflows/package.yml)).
 5. **Review the draft** under **Releases**. It contains:
    - `2brn-<version>-arm64.dmg`: macOS, Apple Silicon only (no Intel build, see #212)
    - `2brn-<version>-x64-setup.exe`: Windows installer

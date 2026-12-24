@@ -3,7 +3,7 @@ name: Release
 # Pushing a version tag builds 2brn for macOS, Windows and Linux, smoke-tests each
 # build on its own OS, and opens one *draft* GitHub Release with all the installers.
 # Nothing is public until the release is reviewed and published by hand. See
-# docs/releasing.md.
+# docs/releasing.md. The build itself is package.yml, which pull requests run too.
 #
 #   v0.2.0        → draft release
 #   v0.2.0-rc.1   → draft pre-release (for testing a build before the real one)
@@ -13,10 +13,6 @@ on:
 
 permissions:
   contents: write # create the release and upload its assets
-
-defaults:
-  run:
-    shell: bash # the same shell on every OS, Windows included (Git Bash)
 
 jobs:
   version:
@@ -41,82 +37,9 @@ jobs:
           fi
 
   build:
-    name: Build and smoke-test (${{ matrix.name }})
+    name: Build
     needs: version
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # Apple Silicon only: onnxruntime and cryptography publish no Intel macOS
-          # builds for the bundled daemon (#212).
-          - name: macOS
-            os: macos-15
-            target: --mac
-            unpacked: release/mac-arm64/2brn.app
-            installer: release/*.dmg
-          - name: Windows
-            os: windows-latest
-            target: --win
-            unpacked: release/win-unpacked
-            installer: release/*-setup.exe
-          - name: Linux
-            os: ubuntu-latest
-            target: --linux
-            unpacked: release/linux-unpacked
-            installer: release/*.AppImage
-    # Each platform builds on its own OS: the bundled Python and its dependencies
-    # are native code.
-    runs-on: ${{ matrix.os }}
-
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v6
-        with:
-          version: 10
-
-      - name: Set up Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: "20"
-          cache: pnpm
-          cache-dependency-path: ui/pnpm-lock.yaml
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-        working-directory: ui
-
-      # uv builds the self-contained Python that the app ships (scripts/bundle-daemon.mjs).
-      - name: Set up uv
-        uses: astral-sh/setup-uv@v3
-
-      # --publish never: electron-builder would otherwise try to upload on a tag build.
-      # The release is created by the last job instead, as a draft.
-      - name: Build the app
-        run: pnpm build && pnpm bundle:daemon && pnpm exec electron-builder ${{ matrix.target }} --publish never
-        working-directory: ui
-
-      # Launch the packaged app on this clean machine and check it starts its bundled
-      # daemon and quits cleanly (and, on macOS, keeps its signature intact). A broken
-      # build stops here, before any release is drafted. Linux has no display on CI,
-      # so it runs under a virtual one.
-      - name: Smoke-test the packaged app
-        working-directory: ui
-        run: |
-          if [ "$RUNNER_OS" = "Linux" ]; then
-            sudo apt-get install -y -qq xvfb >/dev/null
-            xvfb-run -a pnpm smoke-test ${{ matrix.unpacked }}
-          else
-            pnpm smoke-test ${{ matrix.unpacked }}
-          fi
-
-      - name: Keep the installer for the release
-        uses: actions/upload-artifact@v4
-        with:
-          name: installer-${{ matrix.name }}
-          path: ui/${{ matrix.installer }}
-          if-no-files-found: error
+    uses: ./.github/workflows/package.yml
 
   release:
     name: Draft the release

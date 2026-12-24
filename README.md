@@ -270,7 +270,7 @@ the phone self-heals back to its pairing screen. Full contract:
 
 If you use [Joplin](https://joplinapp.org/), 2brn can embed your notes into the
 same semantic index as your screen activity (read-only; it never writes to
-Joplin). Enable it in **Settings → Joplin integration**. Mirroring journals
+Joplin). Enable it in **Settings → Integrations**, then restart the daemon. Mirroring journals
 *back* to Joplin is now done as a plugin rule rather than core code — see
 [`docs/integrations.md`](docs/integrations.md).
 

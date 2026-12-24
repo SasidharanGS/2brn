@@ -149,7 +149,7 @@ Secrets are **not** stored in SQLite. The plugin row holds only key names (e.g. 
 
 This is the only Joplin coupling left in the core daemon. It is **off by default** and pure consumer-side — it reads from Joplin, never writes.
 
-**Toggle:** Settings → Joplin integration → "Enable note embedding".
+**Toggle:** Settings → Integrations → "Joplin sync". The switch and the database path are saved in that section and apply on the next daemon restart.
 **Config keys:** `joplin_enabled` (bool, default `false`), `joplin_db_path` (string, default empty → `~/.config/joplin-desktop/database.sqlite`).
 
 **File:** `daemon/src/brn_daemon/joplin_watcher.py` (gated on `cfg.joplin_enabled` in `main.py`).

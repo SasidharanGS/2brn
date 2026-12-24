@@ -124,7 +124,7 @@ function PluginDetail({ plugin, onDeleted }: { plugin: Plugin; onDeleted: () => 
             {plugin.last_health_ok === false && <span title={plugin.last_health_error ?? 'unknown error'} style={{ fontSize: 'var(--k-text-label)', color: 'var(--k-health-err)', whiteSpace: 'nowrap' }}>error</span>}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--k-space-sm)', flex: '0 0 auto' }}>
-            <Switch on={plugin.enabled} onToggle={() => togglePluginMut.mutate()} />
+            <Switch label={plugin.name} on={plugin.enabled} onToggle={() => togglePluginMut.mutate()} />
             <QuietButton onClick={() => setShowAdvanced(v => !v)}>{showAdvanced ? 'hide' : 'config'}</QuietButton>
           </div>
         </div>
@@ -187,7 +187,7 @@ function RuleCard({ rule, onEdit }: { rule: PluginRule; onEdit: () => void }) {
   return (
     <div style={{ border: '1px solid var(--k-rule)', borderRadius: 'var(--k-radius)', padding: 'var(--k-space-md)', display: 'flex', flexDirection: 'column', gap: 'var(--k-space-sm)', opacity: rule.enabled ? 1 : 0.55 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--k-space-sm)' }}>
-        <Switch on={rule.enabled} onToggle={() => toggleMut.mutate()} />
+        <Switch label={rule.title} on={rule.enabled} onToggle={() => toggleMut.mutate()} />
         <span style={{ flex: 1, minWidth: 0, fontSize: 'var(--k-text-title)', color: 'var(--k-fg)', fontWeight: 'var(--k-emphasis-weight)' as CSSProperties['fontWeight'], overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{rule.title}</span>
         {rule.parse_status === 'ok' && <Badge tone="ok">{rule.trigger || 'ready'}</Badge>}
         {rule.parse_status === 'error' && <span title={rule.parse_error ?? undefined} style={{ fontSize: 'var(--k-text-label)', color: 'var(--k-health-err)', whiteSpace: 'nowrap' }}>parse error</span>}

@@ -50,7 +50,7 @@ export default function UpdateCheck() {
           : <Button onClick={() => { void check() }} disabled={checking}>{checking ? 'Checking…' : 'Check for updates'}</Button>}
       </SettingRow>
       <SettingRow label="Check automatically at launch" hint="Off by default. Checking asks GitHub for the latest release, which shares your IP address with GitHub.">
-        <Switch on={autoCheck} onToggle={toggleAutoCheck} />
+        <Switch label="Check automatically at launch" on={autoCheck} onToggle={toggleAutoCheck} />
       </SettingRow>
     </>
   )

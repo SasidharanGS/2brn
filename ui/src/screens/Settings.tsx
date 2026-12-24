@@ -39,21 +39,21 @@ export default function Settings() {
 
         <Section title="Capture">
           <SettingRow label={settings.paused ? 'Capture paused' : 'Capture active'} hint="Toggle background screen capture.">
-            <Switch on={!settings.paused} onToggle={() => s.togglePause.mutate(!settings.paused)} disabled={s.togglePause.isPending} />
+            <Switch label="Capture" on={!settings.paused} onToggle={() => s.togglePause.mutate(!settings.paused)} disabled={s.togglePause.isPending} />
           </SettingRow>
           <LaunchAtLogin />
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--k-space-md)' }}>
             <Field label="Heartbeat interval" hint="Seconds between forced captures.">
-              <Input id="cap-interval" type="number" min={1} step={1} value={tuning.interval} onChange={e => setTuningField('interval', e.target.value)} />
+              <Input type="number" min={1} step={1} value={tuning.interval} onChange={e => setTuningField('interval', e.target.value)} />
             </Field>
             <Field label="Change cooldown" hint="Min seconds between change captures.">
-              <Input id="cap-cooldown" type="number" min={0} step={0.5} value={tuning.cooldown} onChange={e => setTuningField('cooldown', e.target.value)} />
+              <Input type="number" min={0} step={0.5} value={tuning.cooldown} onChange={e => setTuningField('cooldown', e.target.value)} />
             </Field>
             <Field label="Max idle tick" hint="Sampling backoff ceiling, seconds.">
-              <Input id="cap-idle-tick" type="number" min={1} step={1} value={tuning.idleTick} onChange={e => setTuningField('idleTick', e.target.value)} />
+              <Input type="number" min={1} step={1} value={tuning.idleTick} onChange={e => setTuningField('idleTick', e.target.value)} />
             </Field>
             <Field label="Similarity threshold" hint="phash duplicate cutoff (0.5–1.0).">
-              <Input id="cap-threshold" type="number" min={0.51} max={1} step={0.01} value={tuning.threshold} onChange={e => setTuningField('threshold', e.target.value)} />
+              <Input type="number" min={0.51} max={1} step={0.01} value={tuning.threshold} onChange={e => setTuningField('threshold', e.target.value)} />
             </Field>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--k-space-sm)' }}>
@@ -194,7 +194,7 @@ export default function Settings() {
             </Button>
           </SettingRow>
           <SettingRow label="Include screens without readable text" hint="Videos, images — ~1 LLM call per window title.">
-            <Switch on={s.includeSparse} onToggle={() => s.setIncludeSparse(!s.includeSparse)} />
+            <Switch label="Include screens without readable text" on={s.includeSparse} onToggle={() => s.setIncludeSparse(!s.includeSparse)} />
           </SettingRow>
           {s.backfillResult && <p className="k-field-hint" style={{ marginTop: 0 }}>{s.backfillResult}</p>}
           <div style={{ borderTop: '1px solid var(--k-rule)', paddingTop: 'var(--k-space-md)' }}>
@@ -222,14 +222,21 @@ export default function Settings() {
 
         <Section title="Integrations">
           <SettingRow label="Joplin sync" hint="Embed your notes into the same semantic index as screen activity. Reads the local Joplin SQLite DB every 60s — purely additive, no writes to Joplin. To send things back, add the Joplin MCP server in Plugins.">
-            <Switch on={form.joplinEnabled} onToggle={() => setField('joplinEnabled', !form.joplinEnabled)} />
+            <Switch label="Joplin sync" on={settings.joplin_enabled} onToggle={() => s.saveJoplin.mutate({ joplin_enabled: !settings.joplin_enabled })} />
           </SettingRow>
-          {form.joplinEnabled && (
+          {settings.joplin_enabled && (
             <Field label="Joplin database path" hint="Leave blank for the default ~/.config/joplin-desktop/database.sqlite">
-              <Input type="text" value={form.joplinDbPath} onChange={e => setField('joplinDbPath', e.target.value)} placeholder="/Users/me/.config/joplin-desktop/database.sqlite" spellCheck={false} style={{ fontFamily: 'var(--k-font-mono)' }} />
+              <Input type="text" value={s.joplinPath} onChange={e => s.setJoplinPath(e.target.value)} placeholder="/Users/me/.config/joplin-desktop/database.sqlite" spellCheck={false} style={{ fontFamily: 'var(--k-font-mono)' }} />
             </Field>
           )}
-          <p className="k-field-hint" style={{ marginTop: 0 }}>Saved with the provider settings above.</p>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--k-space-sm)' }}>
+            <span className="k-field-hint" style={{ marginTop: 0 }}>Applied on the next daemon restart</span>
+            {settings.joplin_enabled && (
+              <Button variant="primary" onClick={() => s.saveJoplin.mutate({ joplin_db_path: s.joplinPath.trim() })} disabled={s.saveJoplin.isPending}>
+                {s.saveJoplin.isPending ? 'Saving…' : 'Save database path'}
+              </Button>
+            )}
+          </div>
         </Section>
 
         <Section title="Daemon">

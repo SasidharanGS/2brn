@@ -30,7 +30,7 @@ export default function LaunchAtLogin() {
 
   return (
     <SettingRow label="Launch 2brn at login" hint="Start capturing automatically when you log in.">
-      <Switch on={enabled} onToggle={toggle} disabled={saving} />
+      <Switch label="Launch 2brn at login" on={enabled} onToggle={toggle} disabled={saving} />
     </SettingRow>
   )
 }

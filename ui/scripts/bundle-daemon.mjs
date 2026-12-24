@@ -52,12 +52,12 @@ try {
   run('uv', [...pip, '--no-deps', daemon])
 
   // Trim what the app never runs (#348), before precompiling so no .pyc is left behind:
-  // pip (python-build-standalone ships it; packages go in with uv), LiteLLM's proxy
-  // admin web UI, and the test suites that ship inside wheels.
+  // pip (python-build-standalone ships it; packages go in with uv), and the test suites
+  // that ship inside wheels.
   const sitePackages = windows
     ? path.join(lib, 'site-packages')
     : path.join(lib, `python${PYTHON}`, 'site-packages')
-  const trimmed = [path.join(sitePackages, 'litellm', 'proxy', '_experimental', 'out')]
+  const trimmed = []
   for (const entry of fs.readdirSync(sitePackages, { withFileTypes: true })) {
     if (entry.name === 'pip' || /^pip-.*\.dist-info$/.test(entry.name)) trimmed.push(path.join(sitePackages, entry.name))
   }
@@ -71,7 +71,7 @@ try {
   }
   findTests(sitePackages)
   for (const p of trimmed) fs.rmSync(p, { recursive: true, force: true })
-  console.log(`Trimmed ${trimmed.length} paths (pip, LiteLLM admin UI, test suites)`)
+  console.log(`Trimmed ${trimmed.length} paths (pip, test suites)`)
 
   // 3. Precompile bytecode. The app runs Python with PYTHONDONTWRITEBYTECODE, because
   // writing into the signed bundle would break its signature, so without this every

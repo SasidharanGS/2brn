@@ -21,6 +21,13 @@ from pathlib import Path
 from brn_daemon.chat_citations import strip_citations
 from brn_daemon.db import get_conn, screenshot_path
 
+# Captures still waiting for an activity: readable text, and not refused by the provider.
+# length(trim(...)) >= 20 mirrors is_text_sparse as a coarse pre-filter; callers check the
+# text with is_text_sparse, which stays the authority.
+UNCLASSIFIED_SQL = """FROM captures c LEFT JOIN activities a ON a.capture_id = c.id
+    WHERE a.id IS NULL AND c.classify_failed = 0
+      AND length(trim(COALESCE(c.ocr_text, ''))) >= 20"""
+
 
 def _hash_token(token: str) -> str:
     """SHA-256 hex of a bearer token.

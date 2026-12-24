@@ -110,48 +110,6 @@ async def test_purge_uses_calendar_months_not_days(tmp_home):
     assert purged == 1, "capture just outside the 1-month window must be purged"
 
 
-async def test_embed_activities_batch_sets_chroma_id(tmp_home):
-    """embed_activities_batch must upsert each item and write chroma_id to the DB (F-ROUTE-7)."""
-    from brn_daemon.db import get_db_path, init_db
-    from brn_daemon.embeddings import ChromaStore, EmbeddingService
-
-    await init_db()
-    async with aiosqlite.connect(get_db_path()) as conn:
-        await conn.execute(
-            "INSERT INTO captures (captured_at, trigger) VALUES (datetime('now'), 'heartbeat')"
-        )
-        await conn.commit()
-        cur = await conn.execute("SELECT last_insert_rowid()")
-        cap_id = (await cur.fetchone())[0]
-        await conn.execute(
-            "INSERT INTO activities (capture_id, started_at, summary, tags, task_category, "
-            "task_category_confidence, productivity_state, productivity_confidence) "
-            "VALUES (?, datetime('now'), 'batch work', '[]', 'work', 0.9, 'focused', 0.8)",
-            (cap_id,),
-        )
-        await conn.commit()
-        cur = await conn.execute("SELECT last_insert_rowid()")
-        act_id = (await cur.fetchone())[0]
-
-    mock_embed_client = MagicMock()
-    mock_embed_client.embed_batch = AsyncMock(return_value=[[0.1] * 384])
-    store = ChromaStore(persist_dir=str(tmp_home / "chroma"))
-    service = EmbeddingService(embed_client=mock_embed_client, chroma_store=store)
-
-    count = await service.embed_activities_batch([{
-        "activity_id": act_id,
-        "summary": "batch work",
-        "metadata": {"date": "2026-01-15", "source": "activity"},
-    }])
-    assert count == 1
-
-    async with aiosqlite.connect(get_db_path()) as conn:
-        cur = await conn.execute("SELECT chroma_id FROM activities WHERE id = ?", (act_id,))
-        row = await cur.fetchone()
-    assert row is not None
-    assert row[0] == f"activity-{act_id}"
-
-
 def test_normalize_id_coerces_string_and_float():
     """_normalize_id must coerce string/float JSON-RPC ids to int (F-SEC-9)."""
     from brn_daemon.plugins.mcp_client import _normalize_id

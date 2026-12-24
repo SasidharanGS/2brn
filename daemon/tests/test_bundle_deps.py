@@ -17,7 +17,7 @@ class Block(importlib.abc.MetaPathFinder):
 sys.meta_path.insert(0, Block())
 
 from PIL import Image
-import brn_daemon.main  # builds the app (imports every route, LiteLLM, chromadb)
+import brn_daemon.main  # builds the app (imports every route, openai, chromadb)
 from brn_daemon import dedup, embeddings, ocr, search_model
 
 img = Image.new("RGB", (64, 64), "white")

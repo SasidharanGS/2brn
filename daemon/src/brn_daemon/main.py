@@ -50,7 +50,7 @@ from brn_daemon.embeddings import ChromaStore, EmbeddingService
 from brn_daemon.encryption import is_locked, load_encryption_state, verify_password
 from brn_daemon.inference import InferenceQueue
 from brn_daemon.journal import JournalGenerator
-from brn_daemon.llm import describe_error, is_rejection, make_chat_fn
+from brn_daemon.llm import ChatClient, describe_error, is_rejection
 from brn_daemon.plugins import EventBus, EventNames, PluginOrchestrator
 from brn_daemon.purge import delete_old_db_backup, purge_old_captures, sweep_orphaned_screenshots
 from brn_daemon.repository import device_id_for_token, plugin_env_keys, touch_device
@@ -84,11 +84,10 @@ def _configure_logging() -> None:
             datefmt="%Y-%m-%d %H:%M:%S",
         ))
     logging.basicConfig(level=logging.INFO, handlers=[_stderr_handler], force=True)
-    # These write to stderr through handlers of their own, which would miss the log file.
-    for name in ("LiteLLM", "RapidOCR"):
-        library = logging.getLogger(name)
-        library.handlers.clear()
-        library.propagate = True
+    # RapidOCR writes to stderr through a handler of its own, which would miss the log file.
+    rapidocr = logging.getLogger("RapidOCR")
+    rapidocr.handlers.clear()
+    rapidocr.propagate = True
 
 
 def _open_log_file() -> RotatingFileHandler:
@@ -174,7 +173,8 @@ async def lifespan(app: FastAPI):
     else:
         logger.warning("Local API authentication: DISABLED (could not create token file)")
 
-    chat_fn, stream_fn = make_chat_fn()
+    chat_client = ChatClient()
+    ctx.chat_client = chat_client
     embed_client = SearchModel()
     ctx.embed_client = embed_client
     chroma = ChromaStore()
@@ -185,16 +185,16 @@ async def lifespan(app: FastAPI):
     ctx.event_bus = event_bus
 
     inference_queue = InferenceQueue(
-        chat_fn=chat_fn,
+        chat_fn=chat_client.complete,
         db_path_fn=get_db_path,
         embedding_service=embedding_service,
         event_bus=event_bus,
     )
     ctx.inference_queue = inference_queue
-    journal_gen = JournalGenerator(chat_fn=chat_fn)
-    blog_gen = BlogGenerator(chat_fn=chat_fn)
+    journal_gen = JournalGenerator(chat_fn=chat_client.complete)
+    blog_gen = BlogGenerator(chat_fn=chat_client.complete)
     ctx.blog_generator = blog_gen
-    chat_service = ChatService(chat_fn=chat_fn, stream_fn=stream_fn, embed_client=embed_client, chroma_store=chroma)
+    chat_service = ChatService(chat_fn=chat_client.complete, stream_fn=chat_client.stream, embed_client=embed_client, chroma_store=chroma)
     ctx.journal_generator = journal_gen
     ctx.chat_service = chat_service
 
@@ -233,7 +233,7 @@ async def lifespan(app: FastAPI):
     scheduler.start()
     ctx.scheduler = scheduler
 
-    orchestrator = PluginOrchestrator(event_bus=event_bus, scheduler=scheduler, chat_fn=chat_fn)
+    orchestrator = PluginOrchestrator(event_bus=event_bus, scheduler=scheduler, chat_fn=chat_client.complete)
     await orchestrator.start()
     ctx.plugin_orchestrator = orchestrator
 

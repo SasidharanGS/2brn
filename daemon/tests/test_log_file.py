@@ -78,10 +78,9 @@ def test_uvicorn_errors_reach_the_file_but_requests_do_not(log_path):
     assert "GET /status" not in text
 
 
-@pytest.mark.parametrize("library", ["LiteLLM", "RapidOCR"])
-def test_libraries_that_print_to_stderr_log_to_the_file_instead(log_path, library):
+def test_rapidocr_logs_to_the_file_instead_of_stderr(log_path):
     main._open_log_file()
-    log = logging.getLogger(library)
+    log = logging.getLogger("RapidOCR")
     assert log.handlers == []
     log.error("from the library")
     assert log_path.read_text(encoding="utf-8").count("from the library") == 1
@@ -122,7 +121,7 @@ async def test_delete_all_my_data_closes_the_file_before_the_wipe(log_path, monk
 
     monkeypatch.setattr(main, "_capture_loop", AsyncMock())
     # After 21:00 the daemon writes today's journal when it starts.
-    monkeypatch.setattr(main, "make_chat_fn", lambda: (AsyncMock(return_value="An entry"), None))
+    monkeypatch.setattr(main.ChatClient, "complete", AsyncMock(return_value="An entry"))
     app = main.create_app()
     async with main.lifespan(app):
         assert log_path.exists()

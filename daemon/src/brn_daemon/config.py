@@ -88,7 +88,6 @@ class Config:
     # it — still gated by the per-machine bearer token. OFF by default; the bind
     # change takes effect on the next daemon restart.
     lan_access: bool = False
-    excluded_apps: list[str] = field(default_factory=list)
     # Optional internal Joplin note-embedding watcher (off by default for OSS users).
     # When True, JoplinWatcher polls joplin_db_path and embeds notes into note_memories.
     joplin_enabled: bool = False
@@ -166,7 +165,6 @@ def load_config() -> Config:
             purge_months=data.get("purge_months", 12),
             paused=data.get("paused", False),
             lan_access=data.get("lan_access", False),
-            excluded_apps=data.get("excluded_apps", []),
             joplin_enabled=data.get("joplin_enabled", False),
             joplin_db_path=data.get("joplin_db_path", ""),
             journal_schedule=_parse_schedule(data.get("journal_schedule", {})),
@@ -194,7 +192,6 @@ def save_config(cfg: Config) -> None:
         "purge_months": cfg.purge_months,
         "paused": cfg.paused,
         "lan_access": cfg.lan_access,
-        "excluded_apps": cfg.excluded_apps,
         "joplin_enabled": cfg.joplin_enabled,
         "joplin_db_path": cfg.joplin_db_path,
         "journal_schedule": {"hour": cfg.journal_schedule.hour, "minute": cfg.journal_schedule.minute},
@@ -287,26 +284,6 @@ def delete_screenshot_password() -> None:
     except Exception:
         # already gone — fine
         pass
-
-
-def get_gateway_token() -> str | None:
-    try:
-        import keyring
-        val = keyring.get_password(KEYCHAIN_SERVICE, KEYCHAIN_USERNAME)
-        if val:
-            return val
-    except Exception:
-        pass
-    return os.environ.get("BRN_GATEWAY_TOKEN")
-
-
-def set_gateway_token(token: str) -> None:
-    try:
-        import keyring
-        keyring.set_password(KEYCHAIN_SERVICE, KEYCHAIN_USERNAME, token)
-    except Exception as exc:
-        logger.exception("Failed to save gateway token to keychain")
-        raise RuntimeError(f"Could not save token to keychain: {exc}") from exc
 
 
 def _plugin_env_keychain_key(plugin_name: str, env_key: str) -> str:

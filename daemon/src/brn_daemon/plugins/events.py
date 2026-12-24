@@ -35,13 +35,6 @@ class EventBus:
     def subscribe(self, event_name: str, handler: Handler) -> None:
         self._subs.setdefault(event_name, []).append(handler)
 
-    def unsubscribe(self, event_name: str, handler: Handler) -> None:
-        if event_name in self._subs:
-            try:
-                self._subs[event_name].remove(handler)
-            except ValueError:
-                pass
-
     async def emit(self, event_name: str, payload: dict[str, Any]) -> None:
         """Fire an event. Handler exceptions are logged but do not stop other handlers."""
         handlers = list(self._subs.get(event_name, ()))

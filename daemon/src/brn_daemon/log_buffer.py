@@ -6,8 +6,6 @@ from brn_daemon.diagnostics import safe_message
 
 
 class LogBuffer:
-    MAX_LINES = 500
-
     def __init__(self, max_lines: int = 500) -> None:
         self._buf: deque[dict] = deque(maxlen=max_lines)
 
@@ -49,7 +47,7 @@ class LogBufferHandler(logging.Handler):
         self._buf = buf
 
     # Loggers whose INFO/DEBUG messages are internal chatter we don't want
-    _SUPPRESSED_INFO_LOGGERS = {"LiteLLM", "litellm", "httpx", "httpcore", "openai"}
+    _SUPPRESSED_INFO_LOGGERS = {"httpx", "httpcore", "openai"}
 
     def emit(self, record: logging.LogRecord) -> None:
         try:

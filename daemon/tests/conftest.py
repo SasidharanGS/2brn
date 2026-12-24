@@ -1,3 +1,5 @@
+import logging
+
 import aiosqlite
 import keyring
 import pytest
@@ -40,7 +42,13 @@ def memory_keyring():
 @pytest.fixture
 def tmp_home(tmp_path, monkeypatch):
     monkeypatch.setenv("BRN_HOME", str(tmp_path))
-    return tmp_path
+    root = logging.getLogger()
+    handlers = root.handlers[:]
+    yield tmp_path
+    # A test that starts the daemon's lifespan leaves its log file open.
+    for handler in set(root.handlers) - set(handlers):
+        handler.close()
+    root.handlers[:] = handlers
 
 @pytest.fixture
 async def db(tmp_home):

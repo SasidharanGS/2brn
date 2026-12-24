@@ -1,5 +1,4 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, session, shell } from 'electron'
-import { spawn, ChildProcess } from 'child_process'
 import * as fs from 'fs'
 import * as path from 'path'
 import * as http from 'http'
@@ -8,7 +7,7 @@ import { installSupport } from './support'
 import { installTray } from './tray'
 import { hasTrayArea } from './trayArea'
 import { installSetup } from './setup'
-import { stopGracefully } from './stopProcess'
+import { Daemon, withToolFolders } from './daemon'
 import { isAutostartEnabled, setAutostart } from './autostart'
 import { pipeline } from 'stream/promises'
 import { pathToFileURL } from 'url'
@@ -22,12 +21,7 @@ function log(level: 'info' | 'warn' | 'error', msg: string): void {
   else if (level === 'warn') console.warn(prefix, msg)
   else console.log(prefix, msg)
 }
-let daemon: ChildProcess | null = null
 let mainWindow: BrowserWindow | null = null
-let daemonRestartAttempts = 0
-const MAX_DAEMON_RESTARTS = 5
-// Must match NEWER_DATABASE_EXIT_CODE in daemon/src/brn_daemon/shutdown.py.
-const NEWER_DATABASE_EXIT_CODE = 78
 let healthPollTimer: ReturnType<typeof setInterval> | null = null
 
 function isDev(): boolean {
@@ -208,11 +202,11 @@ async function shutdownRunningDaemon(): Promise<void> {
  *  is used as it is. */
 async function ensureDaemon(): Promise<void> {
   const running = await probeDaemon()
-  if (!running) return startDaemon()
+  if (!running) return daemon.start()
   if (running.managed_by_app) {
     log('info', `replacing daemon ${running.daemon_version} left running by an earlier launch`)
     await shutdownRunningDaemon()
-    return startDaemon()
+    return daemon.start()
   }
   log('info', `using the daemon already running on port ${DAEMON_PORT} (started outside the app, e.g. launchd)`)
   if (running.daemon_version !== app.getVersion()) {
@@ -220,76 +214,45 @@ async function ensureDaemon(): Promise<void> {
   }
 }
 
-function startDaemon(): void {
-  const daemonCwd = getDaemonCwd()
-  const resolved = resolvePython(daemonCwd)
-  if (!resolved) {
-    // Packaged app missing its bundled Python: spawning anything would just crash-loop.
-    dialog.showErrorBox(
-      '2brn can’t start its background service',
-      'Part of the 2brn app is missing. Download 2brn again from ' +
-      'https://github.com/SasidharanGS/2brn/releases and replace the app in Applications.',
-    )
-    return
-  }
-  const { cmd, args: daemonArgs, extraEnv } = resolved
-  log('info', `spawning: ${cmd} ${daemonArgs.join(' ')} (cwd: ${daemonCwd})`)
-
-  daemon = spawn(cmd, daemonArgs, {
-    cwd: daemonCwd,
-    // BRN_MANAGED_BY_APP marks it as this app's (see ensureDaemon).
-    env: { ...process.env, ...extraEnv, BRN_MANAGED_BY_APP: '1' },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  })
-
-  daemon.stdout?.on('data', (data: Buffer) => {
-    log('info', data.toString().trim())
-  })
-
-  daemon.stderr?.on('data', (data: Buffer) => {
-    log('error', data.toString().trim())
-  })
-
-  daemon.on('exit', (code) => {
-    log('info', `exited with code ${code}`)
-    if (code === NEWER_DATABASE_EXIT_CODE) {
+const daemon = new Daemon({
+  command: () => {
+    const cwd = getDaemonCwd()
+    const resolved = resolvePython(cwd)
+    if (!resolved) {
+      // Packaged app missing its bundled Python: spawning anything would just crash-loop.
       dialog.showErrorBox(
-        '2brn is out of date',
-        'Your 2brn data was last used by a newer version of 2brn, so this one can’t open it. ' +
-        'Nothing was changed. Download the latest 2brn from ' +
-        'https://github.com/SasidharanGS/2brn/releases and install it over this one.',
+        '2brn can’t start its background service',
+        'Part of the 2brn app is missing. Download 2brn again from ' +
+        'https://github.com/SasidharanGS/2brn/releases and replace the app in Applications.',
       )
-      return
+      return null
     }
-    if (daemonRestartAttempts < MAX_DAEMON_RESTARTS) {
-      // Back off (10s, 20s, 40s, … capped at 5 min) so a transient failure (e.g. the
-      // port still held by a daemon that's shutting down) gets retried for several
-      // minutes instead of burning the budget in under a minute.
-      const delay = Math.min(10_000 * 2 ** daemonRestartAttempts, 5 * 60_000)
-      daemonRestartAttempts++
-      log('info', `restarting in ${delay / 1000}s (attempt ${daemonRestartAttempts}/${MAX_DAEMON_RESTARTS})`)
-      setTimeout(startDaemon, delay)
-    } else {
-      log('error', 'daemon exited and exceeded the restart budget — leaving it down')
-    }
-  })
-}
+    const { cmd, args, extraEnv } = resolved
+    // BRN_MANAGED_BY_APP marks it as this app's (see ensureDaemon).
+    const env = { ...withToolFolders(process.env, process.platform), ...extraEnv, BRN_MANAGED_BY_APP: '1' }
+    return { cmd, args, cwd, env }
+  },
+  requestShutdown: requestDaemonShutdown,
+  showError: (title, message) => dialog.showErrorBox(title, message),
+  log,
+  logFile: path.join(brnHome(), 'daemon.log'),
+})
 
 function pollDaemonHealth(): void {
   // The renderer shows daemon status from its own /status poll (react-query); the
   // only thing the main process needs from health is to refresh the auto-restart
-  // budget so a daemon that's been healthy for a while gets a fresh 3 attempts if
-  // it later crashes (see daemon.on('exit')).
+  // budget so a daemon that's been healthy for a while gets the full number of
+  // attempts if it later crashes (see daemon.ts).
   // Runs whether or not the window is open: the app keeps capturing in the background.
   healthPollTimer = setInterval(() => {
     const req = http.get(
       { hostname: DAEMON_HOST, port: DAEMON_PORT, path: '/status', timeout: 3000 },
       (res) => {
-        if (res.statusCode === 200) daemonRestartAttempts = 0
+        if (res.statusCode === 200) daemon.healthy()
         res.resume() // consume response to free the socket
       }
     )
-    req.on('error', () => { /* the exit handler owns restarts; nothing to do here */ })
+    req.on('error', () => { /* daemon.ts owns restarts; nothing to do here */ })
     req.end()
   }, 5000)
 }
@@ -352,7 +315,7 @@ ipcMain.handle('get-api-token', () => readApiToken())
 ipcMain.handle('get-platform', () => process.platform)
 ipcMain.handle('get-theme', () => nativeTheme.shouldUseDarkColors ? 'dark' : 'light')
 
-ipcMain.handle('daemon-owned', () => daemon !== null)
+ipcMain.handle('daemon-owned', () => daemon.owned)
 
 // Launch at login, stored by the OS, not in 2brn's config: a login item on macOS and
 // Windows, an autostart entry on Linux (autostart.ts). Only offered in the packaged
@@ -378,26 +341,9 @@ ipcMain.handle('set-launch-at-login', (_event, enabled: boolean) => {
 // autostart entry pointing at the copy that's running.
 if (app.isPackaged && linux && isAutostartEnabled(configDir)) setAutostart(configDir, true, appCommand)
 
-// How long a stopping daemon gets to run its shutdown code before it's killed.
-const DAEMON_STOP_TIMEOUT_MS = 10_000
-
-/** Stop the daemon this app spawned (no-op if it runs externally) and wait for it to
- *  exit. It's asked over POST /shutdown, so its shutdown code runs on every OS, and
- *  killed only if it refuses or hasn't exited within DAEMON_STOP_TIMEOUT_MS. */
-function stopDaemon(): Promise<void> {
-  const owned = daemon
-  if (!owned) return Promise.resolve()
-  daemon = null
-  owned.removeAllListeners('exit')
-  return stopGracefully(owned, requestDaemonShutdown, DAEMON_STOP_TIMEOUT_MS,
-    why => log('warn', `killing the daemon: ${why}`))
-}
-
 ipcMain.handle('restart-daemon', async () => {
-  if (!daemon) return { ok: false, reason: 'not-owned' }
-  await stopDaemon()
-  daemonRestartAttempts = 0
-  startDaemon()
+  if (!daemon.owned) return { ok: false, reason: 'not-owned' }
+  await daemon.restart()
   return { ok: true }
 })
 
@@ -454,7 +400,7 @@ app.whenReady().then(async () => {
   if (!isFirstInstance) return
   applyContentSecurityPolicy()
   installSupport({ host: DAEMON_HOST, port: DAEMON_PORT, readApiToken })
-  installSetup(stopDaemon)
+  installSetup(() => daemon.stop())
   createWindow()
   installTray({ host: DAEMON_HOST, port: DAEMON_PORT, readApiToken, openWindow: showWindow })
   pollDaemonHealth()
@@ -491,14 +437,14 @@ app.on('window-all-closed', async () => {
 // Quit (from the tray, the menu or a signal) stops the daemon cleanly first: hold the
 // quit until it has exited, then quit for real (the daemon is gone by then).
 app.on('before-quit', (event) => {
-  if (!daemon) return
+  if (!daemon.running) return
   event.preventDefault()
-  void stopDaemon().finally(() => app.quit())
+  void daemon.stop().finally(() => app.quit())
 })
 
 app.on('quit', () => {
   if (healthPollTimer) clearInterval(healthPollTimer)
-  daemon?.kill()
+  daemon.kill()
 })
 
 // Stop the spawned daemon on external termination (kill, OS shutdown), not just on a

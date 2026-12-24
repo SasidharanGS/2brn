@@ -25,7 +25,8 @@ def _engine() -> RapidOCR:
     # RapidOCR's defaults suit photographed documents; these suit screens.
     return RapidOCR(
         params={
-            "Global.log_level": "warning",
+            # It warns about every screen without text, which is normal.
+            "Global.log_level": "error",
             # Nearly all screen text is upright, and the angle classifier turns some
             # small lines upside down, so they come out as gibberish. The price: a
             # label that reads bottom to top (a chart's y axis) does instead.

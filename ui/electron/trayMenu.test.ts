@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { trayItems, trayTooltip } from './trayMenu'
+import { isRecording, trayItems, trayTooltip } from './trayMenu'
 
 const labels = (items: ReturnType<typeof trayItems>) =>
   items.map(i => (i.kind === 'separator' ? '—' : i.label))
@@ -69,6 +69,19 @@ describe('trayItems', () => {
   it('maps every action item to an action', () => {
     const actions = trayItems({ paused: false, resumeAt: null }).flatMap(i => (i.kind === 'action' ? [i.action] : []))
     expect(actions).toEqual(['pause', 'pause-hour', 'open', 'quit'])
+  })
+})
+
+// Which glyph the icon shows.
+describe('isRecording', () => {
+  it.each([
+    [{ paused: false, resumeAt: null, locked: false, unavailable: null }, true],
+    [{ paused: true, resumeAt: null }, false],
+    [{ paused: false, resumeAt: null, locked: true }, false],
+    [{ paused: false, resumeAt: null, unavailable: 'wayland' }, false],
+    [null, false], // the background service isn't answering, or hasn't yet
+  ])('%o → %s', (state, expected) => {
+    expect(isRecording(state)).toBe(expected)
   })
 })
 

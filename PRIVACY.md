@@ -21,6 +21,7 @@ Everything lives on your computer:
 | Your chats: your questions, the replies, and the entries each reply cites | `~/.2brn/2brn.db` |
 | A search index of your activities and notes | `~/.2brn/chroma/` |
 | Settings, excluded apps, your instructions, plugins, paired phones | `~/.2brn/config.json`, `~/.2brn/2brn.db` |
+| A log of what 2brn did and what went wrong: no screen text, window titles or AI replies; 20 MB at most | `~/.2brn/daemon.log` and up to three older copies |
 | The app's own preferences (theme) | `~/Library/Application Support/2brn/` |
 | **Secrets**: AI provider API keys, the screenshot password, plugin secrets | the **macOS Keychain**, never in a file |
 

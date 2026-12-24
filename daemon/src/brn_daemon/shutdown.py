@@ -5,13 +5,13 @@ import sys
 import uvicorn
 
 # Tells the desktop app why the daemon didn't start, so it can tell the user instead of
-# retrying (NEWER_DATABASE_EXIT_CODE in ui/electron/main.ts).
+# retrying (NEWER_DATABASE_EXIT_CODE in ui/electron/daemon.ts).
 NEWER_DATABASE_EXIT_CODE = 78
 
 # The server running this daemon, set by serve(). ``python -m brn_daemon.main`` is the
 # daemon's only entry point (the desktop app, the LaunchAgent and the docs all use it).
 _server: uvicorn.Server | None = None
-_exit_code = 0
+_exit_code = 1
 
 
 def serve(config: uvicorn.Config) -> None:
@@ -19,12 +19,12 @@ def serve(config: uvicorn.Config) -> None:
     global _server
     _server = uvicorn.Server(config)
     _server.run()
-    if _exit_code:
+    if not _server.started:
         sys.exit(_exit_code)
 
 
 def set_exit_code(code: int) -> None:
-    """The process's exit code once the server stops (uvicorn hides why start-up failed)."""
+    """The process's exit code if start-up fails (uvicorn hides why it did)."""
     global _exit_code
     _exit_code = code
 

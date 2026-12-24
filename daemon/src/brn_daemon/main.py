@@ -7,12 +7,14 @@ import time
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from datetime import date as dt_date
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")  # daemon/.env
 
+import uvicorn
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -42,7 +44,7 @@ from brn_daemon.config import (
 )
 from brn_daemon.content_generator import is_entry_missing
 from brn_daemon.context import AppContext
-from brn_daemon.db import NewerDatabaseError, get_conn, get_db_path, init_db
+from brn_daemon.db import NewerDatabaseError, ensure_brn_home, get_conn, get_db_path, init_db
 from brn_daemon.dedup import compute_phash
 from brn_daemon.embeddings import ChromaStore, EmbeddingService
 from brn_daemon.encryption import is_locked, load_encryption_state, verify_password
@@ -70,16 +72,43 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(obj)
 
 
+_stderr_handler = logging.StreamHandler()
+
+
 def _configure_logging() -> None:
-    handler = logging.StreamHandler()
     if _os.environ.get("BRN_LOG_JSON") == "1":
-        handler.setFormatter(JsonFormatter())
+        _stderr_handler.setFormatter(JsonFormatter())
     else:
-        handler.setFormatter(logging.Formatter(
+        _stderr_handler.setFormatter(logging.Formatter(
             "%(asctime)s %(levelname)-8s %(name)s — %(message)s",
-            datefmt="%H:%M:%S",
+            datefmt="%Y-%m-%d %H:%M:%S",
         ))
-    logging.basicConfig(level=logging.INFO, handlers=[handler], force=True)
+    logging.basicConfig(level=logging.INFO, handlers=[_stderr_handler], force=True)
+    # These write to stderr through handlers of their own, which would miss the log file.
+    for name in ("LiteLLM", "RapidOCR"):
+        library = logging.getLogger(name)
+        library.handlers.clear()
+        library.propagate = True
+
+
+def _open_log_file() -> RotatingFileHandler:
+    """Log to ~/.2brn/daemon.log (20 MB at most, with its three older files) instead of
+    stderr, whose size nothing limits. Until then, start-up errors go to stderr."""
+    path = ensure_brn_home() / "daemon.log"
+    log_file = RotatingFileHandler(path, maxBytes=5_000_000, backupCount=3, encoding="utf-8")
+    log_file.setFormatter(_stderr_handler.formatter)
+    logger.info("Logging to %s", path)
+    root = logging.getLogger()
+    root.addHandler(log_file)
+    root.removeHandler(_stderr_handler)
+    return log_file
+
+
+def _close_log_file(log_file: RotatingFileHandler) -> None:
+    root = logging.getLogger()
+    root.addHandler(_stderr_handler)
+    root.removeHandler(log_file)
+    log_file.close()
 
 
 _configure_logging()
@@ -119,6 +148,7 @@ def _load_screenshot_key() -> bytes | None:
 async def lifespan(app: FastAPI):
     ctx: AppContext = app.state.context
     finish_pending_wipe()
+    log_file = _open_log_file()
     try:
         await init_db()
     except NewerDatabaseError:
@@ -254,6 +284,7 @@ async def lifespan(app: FastAPI):
             # to ~/.2brn while it's removed. The supervisor (Electron or launchd)
             # restarts the daemon, which then starts fresh — the first-run state.
             await asyncio.gather(capture_task, inference_task, catch_up_task, return_exceptions=True)
+            _close_log_file(log_file)  # Windows can't delete an open file
             wipe_brn_home()
 
 
@@ -614,9 +645,19 @@ def create_app() -> FastAPI:
 app = create_app()
 
 
-if __name__ == "__main__":
-    import uvicorn
+def server_config(host: str) -> uvicorn.Config:
+    return uvicorn.Config(
+        "brn_daemon.main:app", host=host, port=7842,
+        # Open requests get 5 s to finish on shutdown, leaving the lifespan shutdown time
+        # to run before the desktop app gives up waiting (10 s).
+        timeout_graceful_shutdown=5,
+        # uvicorn's own logging setup would keep its errors out of our log. Requests aren't
+        # logged: the app asks for /status every few seconds, all day.
+        log_config=None, access_log=False,
+    )
 
+
+if __name__ == "__main__":
     from brn_daemon.config import load_config
 
     # Opt-in LAN access for the mobile companion (off by default). The per-machine
@@ -632,8 +673,7 @@ if __name__ == "__main__":
 
     _connection_info.BOUND_HOST = host
     # Run through shutdown.serve so POST /shutdown and "Delete all my data" can stop the
-    # server cleanly on every OS. Open requests get 5 s to finish on shutdown, leaving
-    # the lifespan shutdown time to run before the desktop app gives up waiting (10 s).
+    # server cleanly on every OS.
     from brn_daemon.shutdown import serve
 
-    serve(uvicorn.Config("brn_daemon.main:app", host=host, port=7842, timeout_graceful_shutdown=5))
+    serve(server_config(host))

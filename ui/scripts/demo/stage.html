@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>2brn demo stage</title>
+<!-- What the recorder films: a caption, and below it either a mock desktop or the real app
+     in an iframe. record-demo.mjs moves everything by calling stage.render() per frame. -->
+<style>
+  :root { --paper: #f3f1ea; --ink: #1a1a24; --soft: #6a6878; --indigo: #4f46e5; }
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1920px; height: 1080px; overflow: hidden; background: var(--paper); color: var(--ink); font-family: 'Geist Variable', sans-serif; position: relative; }
+  #caption { position: absolute; left: 150px; right: 150px; top: 58px; font-size: 62px; line-height: 1.1; font-weight: 600; letter-spacing: -0.032em; white-space: nowrap; }
+  #frame { position: absolute; left: 150px; top: 170px; width: 1620px; height: 940px; border-radius: 22px 22px 0 0; overflow: hidden; background: #0e0e12; }
+  .layer { position: absolute; inset: 0; }
+  #app, #cursor-plane { transform-origin: 0 0; width: 1240px; height: 696px; position: absolute; left: 0; top: 0; }
+  iframe { border: 0; width: 1240px; height: 696px; display: block; }
+  #cursor { position: absolute; left: 0; top: 0; width: 26px; transform-origin: 0 0; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.5)); }
+  #ring { position: absolute; left: -18px; top: -18px; width: 36px; height: 36px; border-radius: 50%; border: 2px solid #a5b4fc; opacity: 0; }
+
+  #big { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 30px; background: var(--paper); }
+  #big h1 { font-size: 116px; line-height: 1; font-weight: 640; letter-spacing: -0.045em; }
+  #big h1 b { color: var(--indigo); font-weight: inherit; }
+  #big p { font-size: 46px; line-height: 1.35; color: var(--soft); letter-spacing: -0.015em; }
+  #big p strong { color: var(--ink); font-weight: 560; }
+
+  /* The mock desktop, drawn at 1620 x 940 */
+  #desk { background: #c9d2cf; }
+  .win { position: absolute; background: #fff; border-radius: 14px; box-shadow: 0 0 0 2px rgb(20 30 30 / 0.1); overflow: hidden; color: #23252b; }
+  .bar { height: 46px; background: #ecedef; display: flex; align-items: center; gap: 9px; padding: 0 18px; font-size: 19px; color: #6b6f78; }
+  .bar i { width: 13px; height: 13px; border-radius: 50%; background: #c6c9ce; }
+  .bar span { margin-left: 14px; }
+  .doc { padding: 52px 74px; }
+  .doc h2 { font-size: 50px; letter-spacing: -0.03em; line-height: 1.1; margin-bottom: 26px; }
+  .doc p { font-size: 27px; line-height: 1.5; margin-bottom: 18px; }
+  .t { position: relative; }
+  .t::before { content: ''; position: absolute; inset: 0 -8px; border-radius: 5px; background: rgb(79 70 229 / 0.2); transform: scaleX(var(--read, 0)); transform-origin: 0 50%; }
+  table { border-collapse: collapse; width: 100%; font-size: 27px; font-variant-numeric: tabular-nums; }
+  td { border: 1px solid #dcdee2; padding: 15px 20px; }
+  tr:first-child td { background: #f2f4f3; font-weight: 600; }
+  td:not(:first-child) { text-align: right; }
+  .plate { height: 210px; margin-bottom: 30px; border-radius: 10px; background: #5b4636; display: flex; align-items: flex-end; justify-content: center; gap: 46px; overflow: hidden; }
+  .glass { width: 96px; height: 150px; border-radius: 6px 6px 0 0; background: linear-gradient(#e8d9c3 0 18%, #2c1a10 18%); }
+  #flash { background: #fff; pointer-events: none; }
+  #note { position: absolute; right: 60px; bottom: 80px; width: 780px; padding: 28px 34px; border-radius: 18px; background: #15151c; color: #f0f0f5; }
+  #note .when { font: 500 23px 'Geist Mono Variable', monospace; color: #a5b4fc; margin-bottom: 10px; }
+  #note .what { font-size: 34px; line-height: 1.25; letter-spacing: -0.02em; font-weight: 520; }
+</style>
+<body>
+  <div id="caption"></div>
+  <div id="frame">
+    <div id="desk" class="layer"><div id="windows"></div><div id="flash" class="layer"></div><div id="note"><div class="when"></div><div class="what"></div></div></div>
+    <div id="app"><iframe></iframe></div>
+    <div id="cursor-plane"><div id="cursor"><div id="ring"></div>
+      <svg viewBox="0 0 26 38"><path d="M2 2v28l7-6 4.5 11 5-2-4.5-11H23z" fill="#fff" stroke="#111" stroke-width="2" stroke-linejoin="round"/></svg></div></div>
+  </div>
+  <div id="big"></div>
+<script type="module">
+  import '@fontsource-variable/geist'
+  import '@fontsource-variable/geist-mono'
+
+  const win = (title, style, body) => `<div class="win" style="${style}"><div class="bar"><i></i><i></i><i></i><span>${title}</span></div>${body}</div>`
+  const line = text => `<span class="t">${text}</span>`
+  const row = (...cells) => `<tr>${cells.map(c => `<td>${line(c)}</td>`).join('')}</tr>`
+
+  // Three screens the pretend user looks at, and what 2brn writes down for each.
+  const SCREENS = {
+    article: {
+      when: 'Tuesday 14:12', what: 'Read “Cold brew, minus the wait”, about making cold brew in two hours',
+      html: win('Cold brew, minus the wait', 'left:150px;top:56px;width:1180px;height:960px', `<div class="doc">
+        <div class="plate"><div class="glass"></div><div class="glass"></div><div class="glass"></div></div>
+        <h2>${line('Cold brew, minus the wait')}</h2>
+        <p>${line('A night in the fridge is the usual way. It isn’t the only one.')}</p>
+        <p>${line('Grind coarse, keep the water cold, and shake it gently')}<br>${line('for two hours. The result is just as smooth.')}</p>
+        <p>${line('Start with one part coffee to eight parts water.')}</p></div>`),
+    },
+    plan: {
+      when: 'Thursday 09:41', what: 'Drafted the launch plan for the autumn menu',
+      html: win('Autumn menu: launch plan', 'left:210px;top:48px;width:1060px;height:960px', `<div class="doc">
+        <h2>${line('Autumn menu: launch plan')}</h2>
+        <p>${line('Five new drinks, on the board from 19 October.')}</p>
+        <p>${line('1. Maple latte')}<br>${line('2. Spiced pear tea')}<br>${line('3. Two-hour cold brew, one part coffee to eight water')}<br>${line('4. Toasted oat mocha')}<br>${line('5. Apple cider, hot')}</p>
+        <p>${line('Tasting evening for regulars the week before.')}</p>
+        <p>${line('Still to do: prices, menu board, bakery delivery.')}</p></div>`),
+    },
+    prices: {
+      when: 'Thursday 11:32', what: 'Worked out costs and prices for five new drinks',
+      html: win('Autumn drinks: costs', 'left:120px;top:70px;width:1240px;height:640px', `<div class="doc" style="padding:40px 50px"><table>
+        ${row('Drink', 'Cost', 'Price', 'Margin')}${row('Maple latte', '1.20', '4.00', '70%')}${row('Spiced pear tea', '0.70', '3.50', '80%')}
+        ${row('Two-hour cold brew', '0.90', '3.60', '75%')}${row('Toasted oat mocha', '1.26', '4.20', '70%')}${row('Apple cider, hot', '0.80', '3.20', '75%')}</table></div>`),
+    },
+  }
+
+  const $ = id => document.getElementById(id)
+  const seen = new WeakMap()
+  let screen = null
+
+  window.stage = {
+    async load(url) {
+      const frame = document.querySelector('iframe')
+      await new Promise(done => { frame.onload = done; frame.src = url })
+      await document.fonts.ready
+    },
+    app: () => document.querySelector('iframe').contentDocument,
+
+    render(s) {
+      if (s.screen !== screen) {
+        screen = s.screen
+        const shown = SCREENS[screen]
+        $('windows').innerHTML = shown?.html ?? ''
+        document.querySelector('#note .when').textContent = shown?.when ?? ''
+        document.querySelector('#note .what').textContent = shown?.what ?? ''
+      }
+      const lines = [...document.querySelectorAll('.t')]
+      lines.forEach((l, i) => l.style.setProperty('--read', Math.max(0, Math.min(1, s.read * (lines.length + 3) / 3 - i / 3))))
+      $('desk').style.opacity = s.desk
+      $('flash').style.opacity = s.flash
+      $('note').style.opacity = s.note
+      $('note').style.transform = `translateY(${(1 - s.note) * 40}px)`
+
+      if ($('caption').textContent !== s.caption) $('caption').textContent = s.caption
+      $('caption').style.opacity = s.captionIn
+      $('caption').style.transform = `translateY(${(1 - s.captionIn) * 14}px)`
+      $('frame').style.transform = `translateY(${(1 - s.frame) * 960}px)`
+
+      const view = `scale(${s.zoom}) translate(${-s.x}px, ${-s.y}px)`
+      $('app').style.transform = $('cursor-plane').style.transform = view
+      $('app').style.opacity = s.app
+      $('cursor').style.opacity = s.cursor
+      $('cursor').style.transform = `translate(${s.cx}px, ${s.cy}px) scale(${1.5 / s.zoom})`
+      $('ring').style.opacity = s.click ? 1 - s.click : 0
+      $('ring').style.transform = `scale(${0.4 + s.click})`
+
+      if ($('big').innerHTML !== s.big) $('big').innerHTML = s.big
+      $('big').style.opacity = s.bigIn
+    },
+
+    /** Moves the app's own CSS transitions on by `ms`: they run on real time, the film doesn't. */
+    animate(ms) {
+      for (const a of this.app().getAnimations()) {
+        const time = seen.has(a) ? seen.get(a) + ms : 0
+        seen.set(a, time)
+        if (time >= a.effect.getComputedTiming().endTime) { a.finish(); continue }
+        a.pause()
+        a.currentTime = time
+      }
+    },
+  }
+</script>

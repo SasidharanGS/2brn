@@ -43,6 +43,8 @@ ui/dist/
 *.pptx
 *.ppt
 !docs/screenshots/*.png
+!docs/demo/2brn-demo.gif
+docs/demo/stills/
 
 # ── Legacy Dendron vault (fully migrated to Joplin 2026-04-19) ─────────────────
 notes/

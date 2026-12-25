@@ -10,6 +10,8 @@ export interface AppRoute {
   screen: ScreenName
   end?: boolean
   hasCalendar: boolean
+  /** In the sidebar's "more" group, which starts closed. */
+  inMore?: boolean
 }
 
 export const ROUTES: AppRoute[] = [
@@ -20,7 +22,7 @@ export const ROUTES: AppRoute[] = [
   { to: '/timeline',      screen: 'timeline',                hasCalendar: true  },
   { to: '/insights',      screen: 'insights',                hasCalendar: true  },
   { to: '/instructions',  screen: 'instructions',            hasCalendar: false },
-  { to: '/plugins',       screen: 'plugins',                 hasCalendar: false },
-  { to: '/devices',       screen: 'devices',                 hasCalendar: false },
-  { to: '/settings',      screen: 'settings',                hasCalendar: false },
+  { to: '/plugins',       screen: 'plugins',                 hasCalendar: false, inMore: true },
+  { to: '/devices',       screen: 'devices',                 hasCalendar: false, inMore: true },
+  { to: '/settings',      screen: 'settings',                hasCalendar: false, inMore: true },
 ]

@@ -25,6 +25,7 @@ html.macos .k-titlebar::before { content: ''; position: absolute; inset: 0 auto 
   display: flex; align-items: center; gap: 0.625rem; padding: 0.5rem 0.75rem; border-radius: var(--k-radius-sm); user-select: none;
   color: var(--k-muted); font-size: 14px; text-decoration: none; text-transform: capitalize; transition: color 0.15s ease, background 0.15s ease;
 }
+.k-nav-group:not([hidden]) { display: flex; flex-direction: column; gap: 0.125rem; }
 .k-nav:hover, .k-panel-btn:hover { color: var(--k-fg); }
 .k-nav.active { background: var(--k-accent-soft); color: var(--k-fg); font-weight: 500; }
 .k-nav .k-icon { width: 18px; text-align: center; font-size: 15px; }

@@ -4,7 +4,7 @@ import CalendarPanel from '../components/shared/CalendarPanel'
 import DaemonStatus from '../components/shared/DaemonStatus'
 import DebugPanel from '../components/shared/DebugPanel'
 import { useTopBarStats } from '../hooks/useTopBarStats'
-import { ROUTES } from '../theme/routes'
+import { ROUTES, type AppRoute } from '../theme/routes'
 import { useTheme, type ThemeMode } from '../theme/ThemeContext'
 import { TileIcon, type IconName } from '../ui-kit'
 import { catVar, stateVar, tint } from '../utils/design'
@@ -49,6 +49,33 @@ function PanelButton({ icon, label, open, onClick }: { icon: IconName; label: st
   )
 }
 
+function NavItem({ to, screen, end }: AppRoute) {
+  return (
+    <NavLink to={to} end={end} className="k-nav" aria-label={screen}>
+      <TileIcon name={screen} /><span className="k-nav-label" aria-hidden="true">{screen}</span>
+    </NavLink>
+  )
+}
+
+const MORE = ROUTES.filter(r => r.inMore)
+
+/** The screens you need less often. Opens by itself when you're on one of them. */
+function MoreGroup() {
+  const { pathname } = useLocation()
+  const inside = MORE.some(r => r.to === pathname)
+  const [choice, setChoice] = useState({ inside, open: inside })
+  // Going in or out of the group forgets a click made before, but going out leaves it open
+  const open = choice.inside === inside ? choice.open : inside || choice.open
+  return (
+    <>
+      <button type="button" className="k-nav" aria-expanded={open} aria-controls="nav-more" aria-label="more" onClick={() => setChoice({ inside, open: !open })}>
+        <TileIcon name={open ? 'chevronD' : 'chevronR'} /><span className="k-nav-label" aria-hidden="true">more</span>
+      </button>
+      <div id="nav-more" className="k-nav-group" hidden={!open}>{MORE.map(r => <NavItem key={r.to} {...r} />)}</div>
+    </>
+  )
+}
+
 /** The window around every screen: title bar, sidebar, status strip, calendar and debug panels. */
 export default function Shell({ calendarApplies, children }: { calendarApplies: boolean; children: ReactNode }) {
   const [calendarOpen, setCalendarOpen] = useState(true)
@@ -59,11 +86,8 @@ export default function Shell({ calendarApplies, children }: { calendarApplies: 
       <div className="k-shell-body">
         <aside className="k-sidebar">
           <nav>
-            {ROUTES.map(({ to, screen, end }) => (
-              <NavLink key={to} to={to} end={end} className="k-nav" aria-label={screen}>
-                <TileIcon name={screen} /><span className="k-nav-label" aria-hidden="true">{screen}</span>
-              </NavLink>
-            ))}
+            {ROUTES.filter(r => !r.inMore).map(r => <NavItem key={r.to} {...r} />)}
+            <MoreGroup />
           </nav>
           {calendarApplies && <PanelButton icon="calendar" label="calendar" open={calendarOpen} onClick={() => setCalendarOpen(o => !o)} />}
           <PanelButton icon="dot" label="debug" open={debugOpen} onClick={() => setDebugOpen(o => !o)} />

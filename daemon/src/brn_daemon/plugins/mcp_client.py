@@ -16,6 +16,7 @@ import json
 import logging
 import os
 import platform
+import shutil
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -56,6 +57,21 @@ def _build_subprocess_env(plugin_env: dict[str, str]) -> dict[str, str]:
     allowed = _BASE_ENV_KEYS | (_WINDOWS_ENV_KEYS if platform.system() == "Windows" else set())
     base = {k: v for k, v in os.environ.items() if k in allowed}
     return {**base, **plugin_env}
+
+
+async def _end_process_tree(pid: int) -> None:
+    """Windows: end a process and all it started. npx.cmd runs the plugin a few processes
+    down, and ending only the first one would leave the plugin running."""
+    taskkill = await asyncio.create_subprocess_exec(
+        "taskkill",
+        "/PID",
+        str(pid),
+        "/T",
+        "/F",
+        stdout=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.DEVNULL,
+    )
+    await taskkill.wait()
 
 
 # JSON-RPC error code for "method not found" / generic invalid response.
@@ -131,7 +147,8 @@ class MCPClient:
         full_env = _build_subprocess_env(self.env)
         try:
             self._proc = await asyncio.create_subprocess_exec(
-                self.command,
+                # On Windows, starting "npx" by name misses npx.cmd; which() finds it.
+                shutil.which(self.command) or self.command,
                 *self.args,
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
@@ -171,7 +188,10 @@ class MCPClient:
     async def stop(self) -> None:
         if self._proc and self._proc.returncode is None:
             try:
-                self._proc.terminate()
+                if platform.system() == "Windows":
+                    await _end_process_tree(self._proc.pid)
+                else:
+                    self._proc.terminate()
                 try:
                     await asyncio.wait_for(self._proc.wait(), timeout=2.0)
                 except TimeoutError:

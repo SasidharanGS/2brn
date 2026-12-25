@@ -1,3 +1,5 @@
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -112,3 +114,35 @@ async def test_subprocess_env_whitelist_excludes_secrets():
     assert result["PLUGIN_TOKEN"] == "tok"
     assert "PATH" in result
     assert "_BRN_TEST_SENTINEL" not in result
+
+
+def _is_running(pid: int) -> bool:
+    if sys.platform == "win32":
+        tasks = subprocess.run(["tasklist", "/FI", f"PID eq {pid}"], capture_output=True, text=True)
+        return str(pid) in tasks.stdout
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+async def test_a_command_that_is_a_script_on_the_path_starts_and_stops(tmp_path, monkeypatch):
+    """npx is npx.cmd on Windows, which starting "npx" by name doesn't find (#453)."""
+    if sys.platform == "win32":
+        script = tmp_path / "fake-npx.cmd"
+        script.write_text(f'@"{sys.executable}" %*\n')
+    else:
+        script = tmp_path / "fake-npx"
+        script.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
+        script.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)
+    client = MCPClient(command="fake-npx", args=[FAKE_SERVER, str(tmp_path / "pid")])
+    try:
+        await client.start()
+        assert await client.list_tools()
+        server_pid = int((tmp_path / "pid").read_text())
+        assert _is_running(server_pid)
+    finally:
+        await client.stop()
+    assert not _is_running(server_pid)  # the script is gone, and so is what it started

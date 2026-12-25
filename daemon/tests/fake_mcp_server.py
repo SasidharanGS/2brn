@@ -9,10 +9,14 @@ Supports:
 
 Notifications are accepted but not responded to.
 
+With a file name as its argument, it writes its process ID there and doesn't stop by itself
+when its input closes, like some real servers.
+
 Run: python -m tests.fake_mcp_server
 """
 
 import json
+import os
 import sys
 import time
 
@@ -31,6 +35,9 @@ def _err(req_id, code, message):
 
 
 def main() -> None:
+    if len(sys.argv) > 1:
+        with open(sys.argv[1], "w") as f:
+            f.write(str(os.getpid()))
     for line in sys.stdin:
         line = line.strip()
         if not line:
@@ -96,6 +103,8 @@ def main() -> None:
                 _err(req_id, -32601, f"unknown tool: {name}")
         else:
             _err(req_id, -32601, f"method not found: {method}")
+    if len(sys.argv) > 1:
+        time.sleep(30)
 
 
 if __name__ == "__main__":

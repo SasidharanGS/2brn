@@ -213,3 +213,29 @@ def test_windows_on_monitor_skips_the_menu_bar_desktop_and_invisible_windows(on_
     transparent = {**_make_window("Ghost", "", 0, 0, 500, 500), "kCGWindowAlpha": 0}
     elsewhere = _make_window("Mail", "Inbox", 2000, 0, 800, 600)  # on another monitor
     assert windows_on_monitor(monitor, [status_item, desktop, helper, transparent, elsewhere]) == []
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="kCGWindow keys are macOS-only")
+def test_macos_overlays_do_not_name_the_capture(monkeypatch):
+    """Notification Center can keep an invisible window over the whole screen (#441)."""
+    from types import SimpleNamespace
+
+    import AppKit
+
+    from brn_daemon.capture import get_app_for_monitor
+
+    bundles = {7: "com.apple.notificationcenterui", 8: "com.example.editor"}
+    monkeypatch.setattr(
+        AppKit,
+        "NSRunningApplication",
+        SimpleNamespace(
+            runningApplicationWithProcessIdentifier_=lambda pid: SimpleNamespace(
+                bundleIdentifier=lambda: bundles[pid]
+            )
+        ),
+    )
+    overlay = _make_window("Centro de notificaciones", "", 0, 0, 1920, 1080, layer=21)
+    editor = _make_window("Editor", "notes", 0, 40, 1800, 1000)
+    windows = [{**overlay, "kCGWindowOwnerPID": 7}, {**editor, "kCGWindowOwnerPID": 8}]
+    monitor = {"left": 0, "top": 0, "width": 1920, "height": 1080}
+    assert get_app_for_monitor(monitor, windows) == ("Editor", "notes")

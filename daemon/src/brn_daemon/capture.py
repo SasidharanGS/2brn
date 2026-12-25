@@ -927,12 +927,26 @@ def windows_on_monitor(monitor_rect: dict, windows: list) -> list[tuple[str, str
     return found
 
 
+# Parts of macOS that keep invisible windows over a whole screen (Notification Center,
+# Stage Manager). By bundle ID, because their names are translated.
+_MAC_OVERLAY_APPS = {"com.apple.notificationcenterui", "com.apple.WindowManager"}
+
+
+def _is_mac_overlay(window: Any) -> bool:
+    from AppKit import NSRunningApplication  # type: ignore
+
+    app = NSRunningApplication.runningApplicationWithProcessIdentifier_(
+        window.get("kCGWindowOwnerPID", 0)
+    )
+    return app is not None and app.bundleIdentifier() in _MAC_OVERLAY_APPS
+
+
 def get_app_for_monitor(monitor_rect: dict, windows: list) -> tuple[str, str]:
     """Return (app_name, window_title) of the dominant window on the given monitor.
 
     Iterates the pre-fetched window snapshot and picks the window with the largest
     overlap area with `monitor_rect` (an mss monitor dict with keys left/top/width/height).
-    Skips desktop layers (< 0) and overlay/menu-bar layers (> 25).
+    Skips desktop layers (< 0), overlay/menu-bar layers (> 25) and macOS's own overlays.
     kCGWindowName may be None for Electron apps — returns "" for title in that case.
     Falls back to get_active_app() if windows is empty or no overlap is found.
     On Windows and Linux the label is the foreground window: it goes to the monitor
@@ -952,7 +966,7 @@ def get_app_for_monitor(monitor_rect: dict, windows: list) -> tuple[str, str]:
         if not bounds:
             continue
         area = _rect_overlap(bounds, monitor_rect)
-        if area > best_area:
+        if area > best_area and not _is_mac_overlay(w):
             best_area = area
             best_app = w.get("kCGWindowOwnerName") or ""
             best_title = w.get("kCGWindowName") or ""

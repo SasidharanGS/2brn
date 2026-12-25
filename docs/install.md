@@ -66,13 +66,16 @@ version. 2brn never checks on its own unless you turn that on.
 
 ### Go back to an older version
 
-An older 2brn can't use a database that a newer one has upgraded. Each upgrade first copies
-the database to `~/.2brn/2brn.db.bak`, and 2brn deletes the copy after a week. To go back:
+Don't just install the old version over the new one. It may open and look fine, but parts of it
+will fail, because the database has been upgraded. Each upgrade first copies the database to
+`~/.2brn/2brn.db.bak`, and 2brn deletes the copy after a week. To go back:
 
-1. Quit 2brn.
+1. Quit 2brn and copy the whole `~/.2brn` folder somewhere safe. Going back drops everything
+   recorded since the upgrade, screenshots included.
 2. In `~/.2brn`, delete `2brn.db`, `2brn.db-wal` and `2brn.db-shm`.
 3. Rename `2brn.db.bak` to `2brn.db`.
 4. Install the version you had before.
+5. For 0.2.0 or older, enter your embedding provider again in Settings.
 
 ## Get help
 

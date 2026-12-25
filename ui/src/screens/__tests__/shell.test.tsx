@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi, type Mock } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ThemeProvider } from '../../theme/ThemeContext'
@@ -40,4 +40,20 @@ it('leaves the figures to Home, which shows them larger', async () => {
   renderShell('/')
   await screen.findByText(/capturing/)
   expect(screen.queryByText('56%')).not.toBeInTheDocument()
+})
+
+it('keeps plugins, devices and settings in a group that starts closed', () => {
+  summary(0, 0)
+  const { unmount } = renderShell('/')
+  const more = screen.getByRole('button', { name: 'more' })
+  expect(more).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.queryByRole('link', { name: 'settings' })).not.toBeInTheDocument()
+  fireEvent.click(more)
+  fireEvent.click(screen.getByRole('link', { name: 'settings' }))
+  expect(screen.getByRole('link', { name: 'settings' })).toHaveClass('active')
+  fireEvent.click(more)
+  expect(screen.queryByRole('link', { name: 'settings' })).not.toBeInTheDocument()
+  unmount()
+  renderShell('/devices')
+  expect(screen.getByRole('link', { name: 'devices' })).toBeInTheDocument()
 })

@@ -33,8 +33,8 @@ chmod +x 2brn-*.AppImage && ./2brn-*.AppImage
 
 ### Wayland
 
-v0.2.0 needs an X11 session. Later versions also record on Wayland, on **GNOME**,
-**KDE Plasma**, **Sway** and **Hyprland**. Other Wayland desktops aren't supported.
+2brn records on Wayland, on **GNOME**, **KDE Plasma**, **Sway** and **Hyprland**, from
+v0.3.0. Other Wayland desktops aren't supported.
 
 **Screen sharing.** 2brn reads the screen through the desktop's own screen-sharing prompt
 (the [ScreenCast portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.ScreenCast.html)).

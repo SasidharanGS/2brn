@@ -13,24 +13,25 @@ describe('drawGlyph', () => {
     expect(drawGlyph('paused', 32, 'outlined')).toHaveLength(32 * 32 * 4)
   })
 
-  it('draws a dot while recording', () => {
-    const dot = drawGlyph('recording', 32, 'template')
-    expect(pixel(dot, 32, 16, 16)).toEqual([0, 255]) // centre: solid black
-    expect(pixel(dot, 32, 0, 0)).toEqual([0, 0]) // corner: transparent
+  it('draws a brain while recording', () => {
+    const brain = drawGlyph('recording', 32, 'template')
+    expect(pixel(brain, 32, 16, 10)).toEqual([0, 255]) // inside: solid black
+    expect(pixel(brain, 32, 6, 17)[1]).toBeLessThan(128) // a fold: cut out
+    expect(pixel(brain, 32, 0, 0)).toEqual([0, 0]) // corner: transparent
   })
 
-  it('draws two bars, with a gap between them, while paused', () => {
-    const bars = drawGlyph('paused', 32, 'template')
-    expect(pixel(bars, 32, 11, 16)).toEqual([0, 255]) // left bar
-    expect(pixel(bars, 32, 20, 16)).toEqual([0, 255]) // right bar
-    expect(pixel(bars, 32, 16, 16)).toEqual([0, 0]) // the gap
+  it('crosses the brain out while paused', () => {
+    const paused = drawGlyph('paused', 32, 'template')
+    expect(pixel(paused, 32, 15, 15)).toEqual([0, 255]) // the slash
+    expect(pixel(paused, 32, 18, 14)[1]).toBeLessThan(128) // the gap beside it
+    expect(pixel(paused, 32, 28, 15)).toEqual([0, 255]) // the brain
   })
 
   it('outlines the white glyph in black', () => {
-    const dot = drawGlyph('recording', 32, 'outlined')
-    expect(pixel(dot, 32, 16, 16)).toEqual([255, 255]) // inside: white
-    expect(pixel(dot, 32, 25, 15)).toEqual([0, 255]) // just outside: the outline
-    expect(pixel(dot, 32, 0, 0)).toEqual([0, 0]) // beyond it: transparent
+    const brain = drawGlyph('recording', 32, 'outlined')
+    expect(pixel(brain, 32, 16, 10)).toEqual([255, 255]) // inside: white
+    expect(pixel(brain, 32, 16, 3)).toEqual([0, 255]) // just outside: the outline
+    expect(pixel(brain, 32, 0, 0)).toEqual([0, 0]) // beyond it: transparent
   })
 
   it('only ever draws greys with valid premultiplied alpha', () => {

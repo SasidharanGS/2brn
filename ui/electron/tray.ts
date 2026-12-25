@@ -49,7 +49,7 @@ function icon(state: CaptureState) {
   const mac = process.platform === 'darwin'
   const image = nativeImage.createEmpty()
   for (const scaleFactor of [1, 2]) {
-    const size = 16 * scaleFactor
+    const size = (mac ? 18 : 16) * scaleFactor
     image.addRepresentation({
       scaleFactor, width: size, height: size,
       buffer: drawGlyph(glyph, size, mac ? 'template' : 'outlined'),

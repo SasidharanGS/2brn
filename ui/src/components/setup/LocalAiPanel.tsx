@@ -57,7 +57,7 @@ export default function LocalAiPanel({ saving, onSave }: {
           <SectionLabel>Install Ollama (free)</SectionLabel>
           <ol style={{ margin: 0, paddingLeft: 20, fontSize: 'var(--k-text-body)', color: 'var(--k-fg)', lineHeight: 1.7 }}>
             <li>Download Ollama from <a className="k-link" href={OLLAMA_DOWNLOAD_URL} target="_blank" rel="noreferrer">ollama.com</a> and install it like any other app.</li>
-            <li>Open Ollama. It runs quietly in the menu bar.</li>
+            <li>Open Ollama. It runs quietly in the background.</li>
             <li>Come back here and click <strong>Check again</strong>.</li>
           </ol>
           <div><Button onClick={detect}>Check again</Button></div>

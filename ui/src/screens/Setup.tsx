@@ -81,7 +81,7 @@ function Welcome() {
       <p style={{ margin: 0, fontSize: 'var(--k-text-body)', lineHeight: 1.6 }}>
         2brn quietly reads what’s on your screen and turns it into a private, searchable diary of
         your day — with a daily journal and answers to questions like “what was I working on on
-        Tuesday?”. Everything it captures is kept on this Mac, and 2brn’s authors receive nothing.
+        Tuesday?”. Everything it captures is kept on this computer, and 2brn’s authors receive nothing.
       </p>
       <p className="k-field-hint" style={{ marginTop: 0, fontSize: 'var(--k-text-body)' }}>
         The one exception is your choice: if you pick a cloud AI service in a later step, the text

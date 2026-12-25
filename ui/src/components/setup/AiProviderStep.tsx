@@ -83,7 +83,7 @@ function OpenAiPanel({ saving, onSave }: { saving: boolean; onSave: (body: Setti
       {noSecretStore && <NoSecretStoreNotice />}
       <Field
         label="OpenAI API key"
-        hint={<>Create one at <a className="k-link" href={OPENAI_KEYS_URL} target="_blank" rel="noreferrer">platform.openai.com/api-keys</a>. It’s stored in your Mac’s keychain, never in a file.</>}
+        hint={<>Create one at <a className="k-link" href={OPENAI_KEYS_URL} target="_blank" rel="noreferrer">platform.openai.com/api-keys</a>. It’s stored in your computer’s keychain, never in a file.</>}
       >
         <Input type="password" disabled={noSecretStore} value={key} onChange={e => { setKey(e.target.value); setConfirming(false) }} placeholder="sk-…" autoComplete="off" />
       </Field>

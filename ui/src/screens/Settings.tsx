@@ -5,6 +5,7 @@ import { useSettingsForm } from '../hooks/useSettingsForm'
 import { Page, PageHeader, Section, Field, SettingRow, Input, Select, Switch, Button, QuietButton } from '../ui-kit'
 import AboutSupport from '../components/shared/AboutSupport'
 import LaunchAtLogin from '../components/shared/LaunchAtLogin'
+import StorageSection from '../components/shared/StorageSection'
 import DataSection from '../components/shared/DataSection'
 import ProviderFields from '../components/shared/ProviderFields'
 import NoSecretStoreNotice from '../components/shared/NoSecretStoreNotice'
@@ -175,12 +176,7 @@ export default function Settings() {
           )}
         </Section>
 
-        <Section title="Storage">
-          <p className="k-field-hint" style={{ marginTop: 0 }}>
-            Auto-purge: screenshots older than <span style={{ color: 'var(--k-fg)' }}>{settings.purge_months} months</span> are automatically deleted.
-            Data stored at <code style={{ fontFamily: 'var(--k-font-mono)', fontSize: '0.85em', color: 'var(--k-fg)' }}>~/.2brn/</code>
-          </p>
-        </Section>
+        <StorageSection settings={settings} />
 
         <DataSection />
 

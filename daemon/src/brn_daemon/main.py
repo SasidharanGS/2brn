@@ -5,6 +5,7 @@ import os as _os
 import secrets
 import time
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from datetime import date as dt_date
 from logging.handlers import RotatingFileHandler
@@ -37,10 +38,12 @@ from brn_daemon.capture_pipeline import CaptureRecorder
 from brn_daemon.capture_policy import CapturePolicy, Frame, is_own_window, shows_private_window
 from brn_daemon.chat import ChatService
 from brn_daemon.config import (
+    NEW_INSTALL_SCREENSHOT_MONTHS,
     blog_cron_kwargs,
     get_screenshot_password,
     is_blog_day,
     load_config,
+    save_config,
 )
 from brn_daemon.content_generator import is_entry_missing
 from brn_daemon.context import AppContext
@@ -52,7 +55,12 @@ from brn_daemon.joplin_watcher import DEFAULT_JOPLIN_DB, watch_joplin
 from brn_daemon.journal import JournalGenerator
 from brn_daemon.llm import ChatClient, describe_error, is_rejection
 from brn_daemon.plugins import EventBus, EventNames, PluginOrchestrator
-from brn_daemon.purge import delete_old_db_backup, purge_old_captures, sweep_orphaned_screenshots
+from brn_daemon.purge import (
+    delete_old_db_backup,
+    forget_old_screenshots,
+    purge_old_captures,
+    sweep_orphaned_screenshots,
+)
 from brn_daemon.repository import device_id_for_token, plugin_env_keys, touch_device
 from brn_daemon.search_index import SearchIndex
 from brn_daemon.search_model import SearchModel
@@ -157,7 +165,8 @@ async def lifespan(app: FastAPI):
     finish_pending_wipe()
     log_file = _open_log_file()
     try:
-        await init_db()
+        if await init_db():
+            save_config(replace(load_config(), screenshot_months=NEW_INSTALL_SCREENSHOT_MONTHS))
     except NewerDatabaseError:
         set_exit_code(NEWER_DATABASE_EXIT_CODE)
         raise
@@ -386,6 +395,7 @@ def schedule_purge(scheduler: AsyncIOScheduler) -> None:
 async def _purge_job() -> None:
     cfg = load_config()
     await purge_old_captures(months=cfg.purge_months)
+    await forget_old_screenshots(months=cfg.screenshot_months)
     try:
         await sweep_orphaned_screenshots()
     except Exception:

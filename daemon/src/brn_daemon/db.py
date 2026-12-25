@@ -125,8 +125,8 @@ class NewerDatabaseError(RuntimeError):
     """The database was last used by a newer 2brn than this one."""
 
 
-async def init_db() -> None:
-    """Create the database, or bring an existing one up to SCHEMA_VERSION.
+async def init_db() -> bool:
+    """Create the database, or bring an existing one up to SCHEMA_VERSION. True if it's new.
 
     The schema version lives in SQLite's PRAGMA user_version (0 on a new or a
     pre-versioning database); MIGRATIONS[i] upgrades version i to i + 1. Every pending
@@ -151,7 +151,7 @@ async def init_db() -> None:
                 "from https://github.com/SasidharanGS/2brn/releases"
             )
         if version == SCHEMA_VERSION:
-            return
+            return False
 
         # A database without a captures table is brand new (not an upgrade).
         cur = await conn.execute(
@@ -171,6 +171,7 @@ async def init_db() -> None:
             )
         await conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         await conn.execute("COMMIT")
+        return is_new_db
 
 
 async def _back_up(conn: aiosqlite.Connection) -> None:

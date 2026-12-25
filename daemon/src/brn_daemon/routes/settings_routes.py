@@ -90,6 +90,7 @@ class SettingsResponse(BaseModel):
     max_idle_tick_seconds: float
     similarity_threshold: float
     purge_months: int
+    screenshot_months: int
     paused: bool
     lan_access: bool
     screenshot_encryption_enabled: bool
@@ -124,6 +125,7 @@ class SettingsUpdateRequest(BaseModel):
     max_idle_tick_seconds: Annotated[float, Field(ge=1)] | None = None
     similarity_threshold: Annotated[float, Field(gt=0.5, le=1.0)] | None = None
     purge_months: Annotated[int, Field(ge=1)] | None = None
+    screenshot_months: Annotated[int, Field(ge=1)] | None = None
     lan_access: bool | None = None
     joplin_enabled: bool | None = None
     joplin_db_path: str | None = None
@@ -155,6 +157,7 @@ async def get_settings(request: Request, ctx: AppContext = Depends(get_context))
         max_idle_tick_seconds=cfg.max_idle_tick_seconds,
         similarity_threshold=cfg.similarity_threshold,
         purge_months=cfg.purge_months,
+        screenshot_months=cfg.screenshot_months,
         paused=cfg.paused,
         lan_access=cfg.lan_access,
         screenshot_encryption_enabled=is_initialised(),
@@ -210,6 +213,8 @@ async def update_settings(body: SettingsUpdateRequest, ctx: AppContext = Depends
         )
     if body.purge_months is not None:
         cfg.purge_months = body.purge_months
+    if body.screenshot_months is not None:
+        cfg.screenshot_months = body.screenshot_months
     if body.lan_access is not None:
         cfg.lan_access = body.lan_access
     if body.joplin_enabled is not None:

@@ -27,7 +27,8 @@ start once a provider answers.
 | Change cooldown | `change_cooldown_seconds` | Shortest time between two captures caused by a change on the same monitor (default `5`) |
 | Max idle tick | `max_idle_tick_seconds` | Longest wait between looks at a still screen (default `16`; must stay below the capture interval) |
 | Similarity threshold | `similarity_threshold` | How alike two frames must be to count as unchanged (default `0.95`) |
-| Purge after | `purge_months` | Deletes captures older than this many months (default `12`) |
+| Keep activity for | `purge_months` | Deletes captures older than this many months (default `12`) |
+| Keep screenshots for | `screenshot_months` | Deletes only the screenshots, sooner than the rest of a capture (`3` on a new install; the same as `purge_months` where it isn't set) |
 | Paused | `paused` | Pauses capture |
 | Journal schedule | `journal_schedule` | `{hour, minute}` (default 21:00). A journal missed in the last 30 days is written later |
 | Blog schedule | `blog_schedule` | `{frequency, hour, minute, day, days_of_week}`, where `frequency` is `daily`, `weekly` or `monthly` |

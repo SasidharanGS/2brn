@@ -32,9 +32,10 @@ permissions. Windows has no such setting: the folder sits in your user profile
 administrators. If you point `BRN_HOME` somewhere else on Windows, that folder keeps
 whatever access its location gives it.
 
-Captures older than the retention period (12 months by default; shown in Settings →
-Storage) are deleted automatically, along with their screenshots. Chats, journals and
-blog posts are not: they are kept until you use **Delete all my data** (Settings →
+Old captures are deleted automatically. You choose how long to keep them in Settings →
+Storage: 12 months unless you change it, and 3 months for their screenshots. If you
+installed 2brn before 0.4.0, screenshots stay as long as their captures until you change
+that. Chats, journals and blog posts are not deleted: they are kept until you use **Delete all my data** (Settings →
 Data). You can also delete a single chat: open **Chat → history** and click the × next
 to it.
 

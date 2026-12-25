@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from brn_daemon.db import get_brn_home, get_conn, get_db_backup_path, screenshot_path
+from brn_daemon.timeutil import DB_TS_FMT
 
 logger = logging.getLogger(__name__)
 
@@ -22,13 +23,8 @@ def _batches(lst: list, size: int):
         yield lst[i : i + size]
 
 
-async def purge_old_captures(months: int = 12) -> int:
-    """Delete captures older than `months` months, with their activities and vectors.
-    Their screenshot files are left to sweep_orphaned_screenshots(), because a newer
-    capture may use the same file.
-
-    Returns the number of capture rows deleted.
-    """
+def _cutoff(months: int) -> str:
+    """The stored timestamp of this moment, `months` months ago."""
     # Subtract whole calendar months (not months*30 days, which drifts ~5 days/yr).
     now = datetime.now(UTC)
     year, month = now.year, now.month - months
@@ -37,8 +33,17 @@ async def purge_old_captures(months: int = 12) -> int:
         year -= 1
     day = min(now.day, calendar.monthrange(year, month)[1])
     cutoff = now.replace(year=year, month=month, day=day)
-    cutoff_str = cutoff.strftime("%Y-%m-%dT%H:%M:%S.%f")
+    return cutoff.strftime(DB_TS_FMT)
 
+
+async def purge_old_captures(months: int = 12) -> int:
+    """Delete captures older than `months` months, with their activities and vectors.
+    Their screenshot files are left to sweep_orphaned_screenshots(), because a newer
+    capture may use the same file.
+
+    Returns the number of capture rows deleted.
+    """
+    cutoff_str = _cutoff(months)
     async with get_conn() as conn:
         cur = await conn.execute(
             "SELECT id FROM captures WHERE captured_at < ?",
@@ -64,6 +69,20 @@ async def purge_old_captures(months: int = 12) -> int:
 
     logger.info("Purged %d old captures (cutoff: %s)", len(ids), cutoff_str)
     return len(ids)
+
+
+async def forget_old_screenshots(months: int) -> int:
+    """Drop the screenshots of captures older than `months` months and keep the rest of
+    each capture. sweep_orphaned_screenshots() then deletes the files."""
+    async with get_conn() as conn:
+        cur = await conn.execute(
+            "UPDATE captures SET file_path = NULL WHERE captured_at < ? AND file_path IS NOT NULL",
+            (_cutoff(months),),
+        )
+        await conn.commit()
+    if cur.rowcount:
+        logger.info("Dropped the screenshots of %d captures", cur.rowcount)
+    return cur.rowcount
 
 
 def _twin(p: Path) -> Path:

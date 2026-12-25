@@ -12,7 +12,7 @@ from PIL import Image
 
 from brn_daemon import config, user_data
 from brn_daemon import main as main_mod
-from brn_daemon.db import get_db_path, init_db
+from brn_daemon.db import get_brn_home, get_db_path, init_db
 from brn_daemon.encryption import encrypt_bytes
 from brn_daemon.repository import create_device
 from brn_daemon.routes import data_routes
@@ -156,6 +156,19 @@ async def test_export_skips_encrypted_screenshots_without_a_key(tmp_home):
     assert not any("090100" in n for n in names)
 
 
+async def test_storage_is_split_by_what_uses_it(tmp_home):
+    app = await _app()
+    async with await _client(app) as client:
+        before = (await client.get("/data/storage", headers=_AUTH)).json()
+        shot = get_brn_home() / "screenshots" / "2026" / "12" / "25" / "a.jpg"
+        shot.parent.mkdir(parents=True)
+        shot.write_bytes(b"x" * 500)
+        (get_brn_home() / "2brn.db.bak").write_bytes(b"x" * 70)
+        after = (await client.get("/data/storage", headers=_AUTH)).json()
+    assert before["database"] > 0
+    assert (after["screenshots"], after["other"] - before["other"]) == (500, 70)
+
+
 async def test_data_endpoints_are_desktop_only(tmp_home, fake_keyring, shutdown_calls):
     """A paired phone (device token over the LAN) can neither export nor delete."""
     app = await _app()
@@ -163,6 +176,7 @@ async def test_data_endpoints_are_desktop_only(tmp_home, fake_keyring, shutdown_
     headers = {"Authorization": f"Bearer {device_token}"}
     async with await _client(app, client=("192.168.1.50", 5555)) as client:
         assert (await client.get("/data/export", headers=headers)).status_code == 403
+        assert (await client.get("/data/storage", headers=headers)).status_code == 403
         resp = await client.post("/data/delete-all", json={"confirm": "DELETE"}, headers=headers)
         assert resp.status_code == 403
     assert not shutdown_calls

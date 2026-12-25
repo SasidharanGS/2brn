@@ -84,6 +84,8 @@ class Config:
     max_idle_tick_seconds: float = 16.0
     similarity_threshold: float = 0.95
     purge_months: int = 12
+    # Screenshots take most of the space, so they can go before the rest of a capture.
+    screenshot_months: int = 12
     paused: bool = False
     # Opt-in LAN access for the mobile companion. When True the daemon binds
     # 0.0.0.0 instead of loopback so a paired phone on the same network can reach
@@ -116,6 +118,9 @@ class Config:
             raise ValueError(
                 f"similarity_threshold must be in (0.5, 1.0], got {self.similarity_threshold}"
             )
+
+
+NEW_INSTALL_SCREENSHOT_MONTHS = 3
 
 
 def blog_cron_kwargs(s: BlogScheduleConfig) -> dict:
@@ -176,6 +181,8 @@ def load_config() -> Config:
             max_idle_tick_seconds=data.get("max_idle_tick_seconds", 16.0),
             similarity_threshold=data.get("similarity_threshold", 0.95),
             purge_months=data.get("purge_months", 12),
+            # Before this setting, screenshots were kept as long as their captures.
+            screenshot_months=data.get("screenshot_months", data.get("purge_months", 12)),
             paused=data.get("paused", False),
             lan_access=data.get("lan_access", False),
             joplin_enabled=data.get("joplin_enabled", False),
@@ -201,6 +208,7 @@ def save_config(cfg: Config) -> None:
         "max_idle_tick_seconds": cfg.max_idle_tick_seconds,
         "similarity_threshold": cfg.similarity_threshold,
         "purge_months": cfg.purge_months,
+        "screenshot_months": cfg.screenshot_months,
         "paused": cfg.paused,
         "lan_access": cfg.lan_access,
         "joplin_enabled": cfg.joplin_enabled,

@@ -8,6 +8,7 @@ export const queryKeys = {
   journal: (date: string) => ['journal', date] as const,
   blog: (date: string) => ['blog', date] as const,
   settings: () => ['settings'] as const,
+  storage: () => ['storage'] as const,
   exclusions: () => ['settings', 'exclusions'] as const,
   seenApps: () => ['settings', 'seen-apps'] as const,
   instructions: () => ['instructions'] as const,

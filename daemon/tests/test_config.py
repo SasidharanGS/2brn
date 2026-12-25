@@ -1,6 +1,7 @@
 import json
 import pytest
 from unittest.mock import MagicMock
+from brn_daemon.db import get_brn_home
 from brn_daemon.config import (
     load_config,
     save_config,
@@ -282,3 +283,14 @@ def test_secret_store_missing_without_keyring_package(monkeypatch):
 
     monkeypatch.setattr(config, "keyring", None)
     assert not config.secret_store_available()
+
+
+@pytest.mark.parametrize(
+    "saved, months",
+    [({"purge_months": 6}, 6), ({}, 12), ({"purge_months": 6, "screenshot_months": 2}, 2)],
+)
+def test_screenshots_are_kept_as_long_as_before_until_the_user_changes_it(tmp_home, saved, months):
+    path = get_brn_home() / "config.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(saved))
+    assert load_config().screenshot_months == months

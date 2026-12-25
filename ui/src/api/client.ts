@@ -1,7 +1,7 @@
 import type {
   DaemonStatus, ActivityRecord, JournalEntry, BlogPost,
   InsightsSummary, InsightsPeriod, SessionsResponse,
-  AppSettings, SettingsUpdateRequest, ProviderCheck, AppExclusion, BackfillResponse, UserInstruction, LogLine, DebugStatus,
+  StorageUse, AppSettings, SettingsUpdateRequest, ProviderCheck, AppExclusion, BackfillResponse, UserInstruction, LogLine, DebugStatus,
   Plugin, PluginRule, PluginTool, RuleExecution, PluginCreate, PluginUpdate, RuleCreate, RuleUpdate,
   DeviceRecord, CreatedDevice, ConnectionInfo, ChatConversationSummary, ChatConversation, ChatEvidence, ChatReading,
 } from './types'
@@ -217,6 +217,7 @@ export const api = {
   revokeDevice: (id: number) => del<{ ok: boolean; deleted: boolean }>(`/devices/${id}`),
 
   /** Irreversible: the daemon wipes everything and restarts. `confirm` must be the typed "DELETE". */
+  getStorage: () => get<StorageUse>('/data/storage'),
   deleteAllData: (confirm: string) => post<{ ok: boolean }>('/data/delete-all', { confirm }),
 
   /** Saved chat conversations, most recently active first (#373). */

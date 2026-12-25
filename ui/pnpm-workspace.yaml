@@ -1,3 +1,11 @@
 onlyBuiltDependencies:
   - electron
   - esbuild
+
+# Fixed versions for packages inside electron-builder, which still asks for older ones.
+# Remove these once it catches up (`pnpm why tar`).
+overrides:
+  'tar@7': ^8.0.2
+  'minimatch@9': ^11.0.8
+  'minimatch@10': ^11.0.8
+  'semver@7': ^7.8.6

@@ -25,13 +25,15 @@ recording and pause it. What it stores and sends: [PRIVACY.md](https://github.co
 
 1. Download `2brn-<version>-x86_64.AppImage` below.
 2. Make it executable and run it: `chmod +x 2brn-*.AppImage && ./2brn-*.AppImage`
-3. Capture needs an X11 session for now; Wayland isn't supported yet.
+3. X11 and Wayland both work. On Wayland, that's GNOME, KDE Plasma, Sway and Hyprland;
+   the desktop asks you to share your screens once.
 
 Windows and Linux builds pass automated checks but haven't been tested on many real
 machines yet. Problems there are especially welcome as bug reports.
 
 **Updating:** Settings → About & support → Check for updates, then download the new
-installer (on macOS, replace the app in Applications). Your data in `~/.2brn` is kept.
+installer (on macOS, replace the app in Applications). Your data in `~/.2brn` is kept, and the
+database is backed up before it is upgraded.
 
 **Problems?** Help → Copy diagnostics, then Help → Report a bug. Nothing is sent
 automatically.

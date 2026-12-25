@@ -19,6 +19,8 @@ Grab it from the [latest release](https://github.com/SasidharanGS/2brn/releases/
 | **Windows** (preview) | `.exe` | **More info → Run anyway** |
 | **Linux** (preview) | `.AppImage` | Make it executable and run it |
 
+On a Mac you can also use Homebrew: `brew install --cask sasidharangs/tap/2brn`
+
 The extra click is there because the builds aren't signed yet. After that, pick an AI:
 [Ollama](https://ollama.com/download) is free and runs on your machine, or bring an API key
 for OpenAI, Anthropic and others.

@@ -8,7 +8,8 @@ page. Your data lives in `~/.2brn` on every system, so replacing the app keeps i
 2brn needs Apple Silicon (M1 or newer). There is no Intel version, because two libraries it
 uses publish no Intel builds (#212).
 
-1. Open `2brn-<version>-arm64.dmg` and drag **2brn** into **Applications**.
+1. Open `2brn-<version>-arm64.dmg` and drag **2brn** into **Applications**, or run
+   `brew install --cask sasidharangs/tap/2brn`.
 2. Open 2brn. macOS says it can't verify the developer, because Apple hasn't notarized 2brn.
    Go to **System Settings → Privacy & Security**, scroll down, click **Open Anyway** next to
    the 2brn message, and confirm.
@@ -64,6 +65,8 @@ own list: Login Items on a Mac, Startup apps in the Windows Task Manager, and
 Go to **Settings → About & support → Check for updates**, then download and install the new
 version. 2brn never checks on its own unless you turn that on.
 
+If you installed it with Homebrew: `brew upgrade --cask 2brn`.
+
 ### Go back to an older version
 
 Don't just install the old version over the new one. It may open and look fine, but parts of it
@@ -86,7 +89,7 @@ will fail, because the database has been upgraded. Each upgrade first copies the
 First use **Settings → Data → Delete all my data**. It removes your data folder and 2brn's
 keychain entries. Export first if you want a copy. Then quit 2brn and remove the app:
 
-- **Mac:** drag 2brn from Applications to the Bin.
+- **Mac:** drag 2brn from Applications to the Bin, or `brew uninstall --cask 2brn`.
 - **Windows:** uninstall 2brn in Settings → Apps.
 - **Linux:** delete the AppImage.
 

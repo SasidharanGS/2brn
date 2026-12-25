@@ -522,7 +522,7 @@ async def _require_api_token(request: Request, call_next):
     """
     ctx = request.app.state.context
     expected = ctx.api_token
-    path = request.url.path
+    path = request.scope["path"]  # what the router matches, whatever the headers say
     if not expected or request.method == "OPTIONS" or path in PUBLIC_PATHS:
         return await call_next(request)
 

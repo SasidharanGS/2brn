@@ -150,3 +150,18 @@ async def test_mobile_endpoints_require_token(tmp_home, method, path, body):
         assert resp.status_code == 401, (
             f"{method} {path} returned {resp.status_code}, expected 401"
         )
+
+
+async def test_the_token_check_looks_at_the_path_that_is_routed(tmp_home, monkeypatch):
+    """The check and the router must agree on the path. ``request.url`` is rebuilt from
+    headers, so it isn't used to decide who gets in."""
+    from starlette.datastructures import URL
+    from starlette.requests import Request
+
+    from brn_daemon.db import init_db
+    await init_db()
+    app = main_mod.create_app()
+    app.state.context.api_token = "secret-token"
+    monkeypatch.setattr(Request, "url", property(lambda self: URL("http://t/status")))
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as client:
+        assert (await client.get("/captures?date=2026-01-01")).status_code == 401

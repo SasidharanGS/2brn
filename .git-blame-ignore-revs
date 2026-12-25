@@ -1,0 +1,5 @@
+# Commits that only change layout. GitHub skips them in blame. To do the same locally:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# ruff format over daemon/ (#438)
+ad0476cbbdee7ce5fedf671b66ff8db38ad09885

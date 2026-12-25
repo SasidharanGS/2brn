@@ -37,7 +37,8 @@ async def get_sessions(date: str = Query(..., description="Local day, YYYY-MM-DD
     async with get_conn() as conn:
         conn.row_factory = aiosqlite.Row
         [[waiting_count]] = await conn.execute_fetchall(
-            f"SELECT COUNT(*) {UNCLASSIFIED_SQL} AND c.captured_at >= ? AND c.captured_at <= ?", (lo, hi)
+            f"SELECT COUNT(*) {UNCLASSIFIED_SQL} AND c.captured_at >= ? AND c.captured_at <= ?",
+            (lo, hi),
         )
         samples = await fetch_samples(conn, lo, hi)
         # Counted apart from the samples: one capture can have several activities.

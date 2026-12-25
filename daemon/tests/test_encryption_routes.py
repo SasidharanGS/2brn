@@ -2,6 +2,7 @@
 
 The promise under test: no step leaves a screenshot that nothing can decrypt.
 """
+
 import asyncio
 import os
 import shutil
@@ -106,7 +107,9 @@ async def test_change_password_keeps_every_screenshot_readable(app, kr):
     key = await _enable(app)
     shot = _screenshot("a", b"contents-a", key)
 
-    resp = await _call(app, "PUT", {"old_password": "password-the-first", "new_password": "password-the-second"})
+    resp = await _call(
+        app, "PUT", {"old_password": "password-the-first", "new_password": "password-the-second"}
+    )
     assert resp.status_code == 200
     assert kr.store[("2brn", "screenshot_password")] == "password-the-second"
     # The same data key: captures keep working, and old and new screenshots decrypt.
@@ -116,7 +119,9 @@ async def test_change_password_keeps_every_screenshot_readable(app, kr):
 
 async def test_change_password_with_the_wrong_old_password(app, kr):
     await _enable(app)
-    resp = await _call(app, "PUT", {"old_password": "not-the-password", "new_password": "password-the-second"})
+    resp = await _call(
+        app, "PUT", {"old_password": "not-the-password", "new_password": "password-the-second"}
+    )
     assert resp.status_code == 401
     assert verify_password("password-the-first") is not None
 
@@ -124,7 +129,9 @@ async def test_change_password_with_the_wrong_old_password(app, kr):
 async def test_change_password_is_undone_if_the_keychain_refuses_it(app, kr):
     await _enable(app)
     kr.fail_writes = True
-    resp = await _call(app, "PUT", {"old_password": "password-the-first", "new_password": "password-the-second"})
+    resp = await _call(
+        app, "PUT", {"old_password": "password-the-first", "new_password": "password-the-second"}
+    )
     assert resp.status_code == 500
     # encryption.json still matches the password in the keychain.
     assert verify_password(kr.store[("2brn", "screenshot_password")]) is not None
@@ -161,11 +168,13 @@ async def test_disable_keeps_the_key_while_any_screenshot_is_still_encrypted(app
 def no_secret_store():
     """A desktop with no secret store: keyring falls back to its fail backend."""
     from keyring.backends import fail
+
     keyring.set_keyring(fail.Keyring())  # the autouse memory_keyring fixture restores it
 
 
 async def test_enable_without_a_secret_store_says_why_and_writes_nothing(app, kr, no_secret_store):
     from brn_daemon.config import NO_SECRET_STORE_MESSAGE
+
     resp = await _call(app, "POST", {"password": "password-the-first", "encrypt_existing": False})
     assert resp.status_code == 503
     assert resp.json()["detail"] == NO_SECRET_STORE_MESSAGE
@@ -178,10 +187,13 @@ async def test_change_password_without_a_secret_store_says_why(app, kr):
     from keyring.backends import fail
 
     from brn_daemon.config import NO_SECRET_STORE_MESSAGE
+
     await _enable(app)  # set up while a secret store was still there
     keyring.set_keyring(fail.Keyring())  # the autouse memory_keyring fixture restores it
     before = (get_brn_home() / "encryption.json").read_bytes()
-    resp = await _call(app, "PUT", {"old_password": "password-the-first", "new_password": "password-the-second"})
+    resp = await _call(
+        app, "PUT", {"old_password": "password-the-first", "new_password": "password-the-second"}
+    )
     assert resp.status_code == 503
     assert resp.json()["detail"] == NO_SECRET_STORE_MESSAGE
     assert (get_brn_home() / "encryption.json").read_bytes() == before
@@ -190,6 +202,7 @@ async def test_change_password_without_a_secret_store_says_why(app, kr):
 # ── Turned on with encrypt_existing (what setup and Settings send) ───────────
 # The daemon captures while the setup wizard runs, so screenshots can exist before
 # the password is set. The promise: once it's set, no screenshot stays plaintext.
+
 
 async def _saved_capture(key: bytes | None) -> Path:
     """Save a screenshot the way the capture loop does, with its captures row."""
@@ -235,8 +248,13 @@ async def test_turning_on_encrypts_screenshots_saved_before_it(app, kr):
 
 async def _heartbeat(recorder: CaptureRecorder, key: bytes | None, *, unchanged: bool) -> None:
     """One capture-loop tick: save, OCR and record a frame."""
-    frame = Frame(monitor_index=1, image=Image.new("RGB", (8, 8), "white"), monitor_rect={},
-                  app_name="Code", window_title="main.py")
+    frame = Frame(
+        monitor_index=1,
+        image=Image.new("RGB", (8, 8), "white"),
+        monitor_rect={},
+        app_name="Code",
+        window_title="main.py",
+    )
     kept = [KeptFrame(frame=frame, trigger="heartbeat", phash="0" * 16, unchanged=unchanged)]
     loop = asyncio.get_running_loop()
     [path] = await recorder.save_kept_frames(loop, kept, key=key)
@@ -246,7 +264,9 @@ async def _heartbeat(recorder: CaptureRecorder, key: bytes | None, *, unchanged:
 
 
 async def test_heartbeats_keep_sharing_one_file_while_encryption_is_turned_on_changed_and_off(
-    app, kr, monkeypatch,
+    app,
+    kr,
+    monkeypatch,
 ):
     monkeypatch.setattr(capture_pipeline, "extract_text", lambda image: "text on the screen " * 3)
     ctx, recorder = app.state.context, CaptureRecorder()
@@ -261,7 +281,9 @@ async def test_heartbeats_keep_sharing_one_file_while_encryption_is_turned_on_ch
     [encrypted] = _encrypted_screenshots()
     assert await _capture_paths() == [str(encrypted)] * 3
 
-    await _call(app, "PUT", {"old_password": "password-the-first", "new_password": "password-the-second"})
+    await _call(
+        app, "PUT", {"old_password": "password-the-first", "new_password": "password-the-second"}
+    )
     await _heartbeat(recorder, ctx.screenshot_key, unchanged=True)
     assert await _capture_paths() == [str(encrypted)] * 4
 
@@ -271,7 +293,9 @@ async def test_heartbeats_keep_sharing_one_file_while_encryption_is_turned_on_ch
     assert _plaintext_screenshots() == [plain] and _encrypted_screenshots() == []
 
 
-async def test_a_moved_data_folder_opens_and_converts_every_screenshot(app, kr, tmp_path_factory, monkeypatch):
+async def test_a_moved_data_folder_opens_and_converts_every_screenshot(
+    app, kr, tmp_path_factory, monkeypatch
+):
     before = await _saved_capture(key=None)
     jpeg = before.read_bytes()
     moved = tmp_path_factory.mktemp("moved") / "data"
@@ -297,11 +321,15 @@ async def test_a_moved_data_folder_opens_and_converts_every_screenshot(app, kr, 
 async def test_a_screenshot_being_saved_while_turning_on_is_encrypted_too(app, kr):
     ctx = app.state.context
     async with ctx.capture_lock:  # a capture tick is saving, without the key
-        resp = await _call(app, "POST", {"password": "password-the-first", "encrypt_existing": True})
+        resp = await _call(
+            app, "POST", {"password": "password-the-first", "encrypt_existing": True}
+        )
         assert resp.status_code == 200
         for _ in range(5):
             await asyncio.sleep(0)
-        assert settings_routes._background_tasks and not any(t.done() for t in settings_routes._background_tasks)  # it waits
+        assert settings_routes._background_tasks and not any(
+            t.done() for t in settings_routes._background_tasks
+        )  # it waits
         in_flight = await _saved_capture(key=None)
     await _background_jobs_done()
 
@@ -310,6 +338,7 @@ async def test_a_screenshot_being_saved_while_turning_on_is_encrypted_too(app, k
 
 
 # ── Turned off while screenshots are still being encrypted ───────────────────
+
 
 async def _turn_off(app) -> None:
     resp = await _call(app, "DELETE", {"password": "password-the-first"})

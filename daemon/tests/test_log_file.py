@@ -1,4 +1,5 @@
 """The daemon's own log file, ~/.2brn/daemon.log (#359)."""
+
 import logging
 import plistlib
 import shlex
@@ -53,7 +54,11 @@ def test_the_log_file_takes_over_from_stderr(log_path, monkeypatch, capsys):
     assert str(log_path) in stderr
     # The Debug panel's log has it all.
     messages = [line["msg"] for line in log_buffer.get()]
-    assert [m for m in messages if not m.startswith("Logging to")] == ["before", "while open — ünïcode", "after"]
+    assert [m for m in messages if not m.startswith("Logging to")] == [
+        "before",
+        "while open — ünïcode",
+        "after",
+    ]
 
 
 def test_the_log_files_stay_under_20_mb(log_path):
@@ -115,8 +120,13 @@ async def test_the_file_opens_only_after_an_interrupted_wipe_is_finished(log_pat
 async def test_delete_all_my_data_closes_the_file_before_the_wipe(log_path, monkeypatch):
     """Windows can't delete an open file, so an open log would leave the wipe unfinished."""
     open_during_wipe = []
-    monkeypatch.setattr(main, "wipe_brn_home", lambda: open_during_wipe.extend(
-        h for h in logging.getLogger().handlers if isinstance(h, main.RotatingFileHandler)))
+    monkeypatch.setattr(
+        main,
+        "wipe_brn_home",
+        lambda: open_during_wipe.extend(
+            h for h in logging.getLogger().handlers if isinstance(h, main.RotatingFileHandler)
+        ),
+    )
     monkeypatch.setattr(main, "start_wayland_capture", lambda: None)
 
     monkeypatch.setattr(main, "_capture_loop", AsyncMock())
@@ -138,7 +148,9 @@ def test_the_launch_agent_keeps_only_the_last_starts_errors(tmp_path):
     fake_python.write_text('#!/bin/sh\necho "$$ $*" >&2\n', encoding="utf-8")
     fake_python.chmod(0o755)
     shell, flag, script = job["ProgramArguments"]
-    script = script.replace('"/path/to/2brn/daemon/.venv/bin/python3"', shlex.quote(str(fake_python)))
+    script = script.replace(
+        '"/path/to/2brn/daemon/.venv/bin/python3"', shlex.quote(str(fake_python))
+    )
     for _ in range(2):
         proc = subprocess.Popen([shell, flag, script], env={"HOME": str(tmp_path)})
         assert proc.wait(timeout=10) == 0

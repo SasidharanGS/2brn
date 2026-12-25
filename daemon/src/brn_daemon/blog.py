@@ -55,9 +55,7 @@ class BlogGenerator:
                 logger.info("Blog post for %s was edited by user — skipping", date_str)
                 return None
 
-            cur = await conn.execute(
-                "SELECT content FROM journals WHERE date = ?", (date_str,)
-            )
+            cur = await conn.execute("SELECT content FROM journals WHERE date = ?", (date_str,))
             journal_row = await cur.fetchone()
             journal_content = journal_row[0] if journal_row else None
 
@@ -69,10 +67,12 @@ class BlogGenerator:
         system_prompt = _build_blog_system_prompt(active_instructions)
         prompt = build_blog_prompt(date_str, summaries, journal_content)
 
-        content = await self._chat_fn([
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": prompt},
-        ])
+        content = await self._chat_fn(
+            [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": prompt},
+            ]
+        )
 
         await upsert_generated_content("blog_posts", date_str, content)
         return content

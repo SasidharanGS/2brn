@@ -133,8 +133,13 @@ class StubProvider:
             elif not reply.hangs:
                 message = {"role": "assistant", "content": "".join(reply.pieces)}
                 self._head(writer, 200, "application/json")
-                writer.write(json.dumps({"message": message, "done": True} if ollama
-                                        else {"choices": [{"index": 0, "message": message}]}).encode())
+                writer.write(
+                    json.dumps(
+                        {"message": message, "done": True}
+                        if ollama
+                        else {"choices": [{"index": 0, "message": message}]}
+                    ).encode()
+                )
             await writer.drain()
             if reply.hangs:
                 await reader.read()  # returns when the client closes the connection
@@ -147,8 +152,10 @@ class StubProvider:
     @staticmethod
     def _head(writer, status: int, content_type: str) -> None:
         # retry-after-ms: the openai SDK's own retries wait this long.
-        writer.write(f"HTTP/1.1 {status} X\r\ncontent-type: {content_type}\r\n"
-                     "retry-after-ms: 1\r\nconnection: close\r\n\r\n".encode())
+        writer.write(
+            f"HTTP/1.1 {status} X\r\ncontent-type: {content_type}\r\n"
+            "retry-after-ms: 1\r\nconnection: close\r\n\r\n".encode()
+        )
 
     async def _stream(self, writer, reply: Reply, ollama: bool) -> None:
         def send(event: dict) -> None:
@@ -159,8 +166,11 @@ class StubProvider:
         if not ollama:
             send({"choices": [{"index": 0}]})  # as Azure's content filter
         for piece in reply.pieces:
-            send({"message": {"content": piece}, "done": False} if ollama
-                 else {"choices": [{"index": 0, "delta": {"content": piece}}]})
+            send(
+                {"message": {"content": piece}, "done": False}
+                if ollama
+                else {"choices": [{"index": 0, "delta": {"content": piece}}]}
+            )
             await writer.drain()
         if reply.error:
             send({"error": reply.error if ollama else {"message": reply.error}})
@@ -174,8 +184,13 @@ class StubProvider:
     def configure(self, provider_type: str, **config) -> None:
         """Save this server as the provider in the settings."""
         url = self.url if provider_type == "ollama" else f"{self.url}/v1"
-        save_config(Config(chat_provider=ProviderConfig(
-            **{"type": provider_type, "base_url": url, "model": "m"} | config)))
+        save_config(
+            Config(
+                chat_provider=ProviderConfig(
+                    **{"type": provider_type, "base_url": url, "model": "m"} | config
+                )
+            )
+        )
 
 
 @pytest.fixture

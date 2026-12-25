@@ -3,6 +3,7 @@
 A search reads the vectors that match the filters and compares each of them with the
 question. That is exact, and quick enough at this size to need no index or cache.
 """
+
 import asyncio
 import heapq
 import logging
@@ -39,7 +40,9 @@ def _closest(rows: sqlite3.Cursor, question: np.ndarray, count: int) -> list:
     """The ids of the `count` rows ``(id, vector)`` closest to the question, best first."""
     found: list[tuple[float, int | str]] = []
     while batch := rows.fetchmany(READ_BATCH):
-        vectors = np.frombuffer(b"".join(row[1] for row in batch), VECTOR_TYPE).reshape(len(batch), -1)
+        vectors = np.frombuffer(b"".join(row[1] for row in batch), VECTOR_TYPE).reshape(
+            len(batch), -1
+        )
         # The search model's vectors have length 1, so the dot product is the cosine.
         distances = (1 - vectors @ question).tolist()
         found = heapq.nsmallest(count, [*found, *zip(distances, (row[0] for row in batch))])
@@ -47,7 +50,10 @@ def _closest(rows: sqlite3.Cursor, question: np.ndarray, count: int) -> list:
 
 
 def _search_activities(
-    conn: sqlite3.Connection, question: np.ndarray, period: Period | None, categories: list[str] | None,
+    conn: sqlite3.Connection,
+    question: np.ndarray,
+    period: Period | None,
+    categories: list[str] | None,
 ) -> list[Entry]:
     # 2brn's own window is left out, or chat answers by quoting its own screens (#381).
     matching = (
@@ -62,8 +68,11 @@ def _search_activities(
         matching += f" AND a.task_category IN ({','.join('?' * len(categories))})"
         args += categories
     closest = _closest(
-        conn.execute(f"SELECT id, vector FROM vectors WHERE id IN (SELECT a.vector_id {matching})", args),
-        question, MAX_ACTIVITIES,
+        conn.execute(
+            f"SELECT id, vector FROM vectors WHERE id IN (SELECT a.vector_id {matching})", args
+        ),
+        question,
+        MAX_ACTIVITIES,
     )
     entries = []
     for vector_id in closest:
@@ -74,30 +83,37 @@ def _search_activities(
             "ORDER BY a.started_at DESC LIMIT 1",
             [*args, vector_id],
         ).fetchone()
-        entries.append(Entry(
-            kind="activity",
-            title=app or "unknown app",
-            text=summary,
-            start=utc_to_local(started_at),
-            detail=", ".join(v for v in (category, state) if v),
-            capture_id=capture_id,
-        ))
+        entries.append(
+            Entry(
+                kind="activity",
+                title=app or "unknown app",
+                text=summary,
+                start=utc_to_local(started_at),
+                detail=", ".join(v for v in (category, state) if v),
+                capture_id=capture_id,
+            )
+        )
     return entries
 
 
 def _search_notes(conn: sqlite3.Connection, question: np.ndarray) -> list[Entry]:
     entries = []
-    for note_id in _closest(conn.execute("SELECT id, vector FROM note_vectors"), question, MAX_NOTES):
+    for note_id in _closest(
+        conn.execute("SELECT id, vector FROM note_vectors"), question, MAX_NOTES
+    ):
         title, notebook, text, timestamp = conn.execute(
-            "SELECT title, notebook, text, timestamp FROM note_vectors WHERE id = ?", (note_id,),
+            "SELECT title, notebook, text, timestamp FROM note_vectors WHERE id = ?",
+            (note_id,),
         ).fetchone()
-        entries.append(Entry(
-            kind="note",
-            title=title or "untitled note",
-            text=text,
-            start=utc_to_local(timestamp) if timestamp else None,
-            detail=notebook,
-        ))
+        entries.append(
+            Entry(
+                kind="note",
+                title=title or "untitled note",
+                text=text,
+                start=utc_to_local(timestamp) if timestamp else None,
+                detail=notebook,
+            )
+        )
     return entries
 
 
@@ -107,7 +123,10 @@ class SearchIndex:
         self._filling = asyncio.Lock()
 
     async def search(
-        self, question: str, period: Period | None = None, categories: list[str] | None = None,
+        self,
+        question: str,
+        period: Period | None = None,
+        categories: list[str] | None = None,
     ) -> list[Entry]:
         """The activities, then the notes, closest in meaning to the question. The filters
         apply to activities; notes are always searched in full."""
@@ -116,7 +135,9 @@ class SearchIndex:
         def run() -> list[Entry]:
             with closing(sqlite3.connect(get_db_path())) as conn:
                 conn.execute("BEGIN")  # one view of the data, whatever is deleted meanwhile
-                return _search_activities(conn, vector, period, categories) + _search_notes(conn, vector)
+                return _search_activities(conn, vector, period, categories) + _search_notes(
+                    conn, vector
+                )
 
         return await asyncio.to_thread(run)
 
@@ -137,7 +158,9 @@ class SearchIndex:
     async def add_shared_note(self, note_id: int) -> None:
         """Index a note shared from the phone, from its row in shared_notes."""
         async with get_conn() as conn:
-            cur = await conn.execute("SELECT title, text, source_url FROM shared_notes WHERE id = ?", (note_id,))
+            cur = await conn.execute(
+                "SELECT title, text, source_url FROM shared_notes WHERE id = ?", (note_id,)
+            )
             parts = await cur.fetchone() or ()
         vector = await self._model.embed("\n".join(p for p in parts if p))
         async with get_conn() as conn:
@@ -154,11 +177,16 @@ class SearchIndex:
         """Make these, ``{id: (title, notebook, text)}``, the only Joplin chunks in the index.
         Each one is saved as soon as it is embedded, so an interrupted run loses nothing."""
         async with get_conn() as conn:
-            stored = {chunk_id: tuple(chunk) for chunk_id, *chunk in await conn.execute_fetchall(
-                "SELECT id, title, notebook, text FROM note_vectors WHERE id LIKE 'joplin-%'"
-            )}
+            stored = {
+                chunk_id: tuple(chunk)
+                for chunk_id, *chunk in await conn.execute_fetchall(
+                    "SELECT id, title, notebook, text FROM note_vectors WHERE id LIKE 'joplin-%'"
+                )
+            }
             gone = stored.keys() - chunks.keys()
-            await conn.executemany("DELETE FROM note_vectors WHERE id = ?", [(chunk_id,) for chunk_id in gone])
+            await conn.executemany(
+                "DELETE FROM note_vectors WHERE id = ?", [(chunk_id,) for chunk_id in gone]
+            )
             await conn.commit()
         changed = [chunk_id for chunk_id, chunk in chunks.items() if stored.get(chunk_id) != chunk]
         if gone or changed:
@@ -189,17 +217,25 @@ class SearchIndex:
         at start-up (after an upgrade that is all of them) and by Settings → re-sync."""
         async with self._filling:
             async with get_conn() as conn:
-                notes = [note_id for (note_id,) in await conn.execute_fetchall(
-                    "SELECT id FROM shared_notes WHERE 'shared-note-' || id NOT IN (SELECT id FROM note_vectors)"
-                )]
-                activities = [(vector_id, summary) for vector_id, summary in await conn.execute_fetchall(
-                    "SELECT vector_id, summary FROM activities "
-                    "WHERE trim(summary) != '' AND vector_id NOT IN (SELECT id FROM vectors) "
-                    "GROUP BY vector_id ORDER BY vector_id DESC"
-                )]
+                notes = [
+                    note_id
+                    for (note_id,) in await conn.execute_fetchall(
+                        "SELECT id FROM shared_notes WHERE 'shared-note-' || id NOT IN (SELECT id FROM note_vectors)"
+                    )
+                ]
+                activities = [
+                    (vector_id, summary)
+                    for vector_id, summary in await conn.execute_fetchall(
+                        "SELECT vector_id, summary FROM activities "
+                        "WHERE trim(summary) != '' AND vector_id NOT IN (SELECT id FROM vectors) "
+                        "GROUP BY vector_id ORDER BY vector_id DESC"
+                    )
+                ]
             if not notes and not activities:
                 return
-            logger.info("Search index: adding %d activities and %d notes", len(activities), len(notes))
+            logger.info(
+                "Search index: adding %d activities and %d notes", len(activities), len(notes)
+            )
             try:
                 for note_id in notes:
                     await self.add_shared_note(note_id)
@@ -213,6 +249,8 @@ class SearchIndex:
     async def counts(self) -> dict[str, int]:
         """How many vectors the index holds, for the debug panel."""
         async with get_conn() as conn:
-            cur = await conn.execute("SELECT (SELECT COUNT(*) FROM vectors), (SELECT COUNT(*) FROM note_vectors)")
+            cur = await conn.execute(
+                "SELECT (SELECT COUNT(*) FROM vectors), (SELECT COUNT(*) FROM note_vectors)"
+            )
             activities, notes = await cur.fetchone() or (0, 0)
         return {"activity_memories": activities, "note_memories": notes}

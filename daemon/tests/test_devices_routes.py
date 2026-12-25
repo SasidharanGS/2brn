@@ -4,6 +4,7 @@ These run on the default ASGITransport client (127.0.0.1 → loopback) with the
 master token, matching how the desktop UI calls them. The loopback/LAN
 enforcement itself is covered in ``test_auth.py``.
 """
+
 from httpx import ASGITransport, AsyncClient
 
 from brn_daemon import main as main_mod

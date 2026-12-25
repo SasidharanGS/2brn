@@ -4,6 +4,7 @@ Reports the URLs a phone on the same network can use to reach this daemon, so th
 desktop UI can render a pairing QR code. Token-gated (not in PUBLIC_PATHS); never
 exposes the token itself — the desktop UI already holds it and builds the QR.
 """
+
 import asyncio
 import socket
 

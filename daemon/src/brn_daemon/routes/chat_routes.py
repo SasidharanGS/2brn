@@ -80,7 +80,9 @@ async def _choose_period(
     if conversation_id is not None:
         last = await repository.last_reply_period(conversation_id)
         if last and last["named"]:
-            return Period(datetime.fromisoformat(last["start"]), datetime.fromisoformat(last["end"])), True
+            return Period(
+                datetime.fromisoformat(last["start"]), datetime.fromisoformat(last["end"])
+            ), True
     return (day_period(calendar_day), False) if calendar_day else (None, False)
 
 
@@ -90,9 +92,15 @@ async def chat_endpoint(body: ChatRequest, ctx: AppContext = Depends(get_context
     conversation_id = str(body.conversation_id) if body.conversation_id else None
 
     period, named = await _choose_period(body.question, body.date_filter, conversation_id)
-    period_record = {
-        "start": period.start.isoformat(), "end": period.end.isoformat(), "named": named,
-    } if period else None
+    period_record = (
+        {
+            "start": period.start.isoformat(),
+            "end": period.end.isoformat(),
+            "named": named,
+        }
+        if period
+        else None
+    )
 
     async def save_reply(content: str, error: bool, sources: list[dict] | None = None) -> None:
         if conversation_id is None or _answering.get(conversation_id) is not request_token:
@@ -100,7 +108,12 @@ async def chat_endpoint(body: ChatRequest, ctx: AppContext = Depends(get_context
         del _answering[conversation_id]
         try:
             await repository.add_chat_message(
-                conversation_id, "assistant", content, error=error, period=period_record, sources=sources,
+                conversation_id,
+                "assistant",
+                content,
+                error=error,
+                period=period_record,
+                sources=sources,
             )
         except Exception:
             logger.exception("Could not save the chat reply")
@@ -115,10 +128,12 @@ async def chat_endpoint(body: ChatRequest, ctx: AppContext = Depends(get_context
         await repository.add_chat_message(conversation_id, "user", body.question)
 
     if not service:
+
         async def error_stream():
             await save_reply("Chat service unavailable.", error=True)
             yield "data: " + json.dumps({"error": "Chat service unavailable."}) + "\n\n"
             yield "data: [DONE]\n\n"
+
         return StreamingResponse(error_stream(), media_type="text/event-stream")
 
     categories = body.category_filters or ([body.category_filter] if body.category_filter else None)
@@ -181,13 +196,18 @@ async def chat_endpoint(body: ChatRequest, ctx: AppContext = Depends(get_context
             return
         await save_reply("".join(reply), error=False, sources=sources())
         if conversation_id is not None:
-            yield "data: " + json.dumps({"evidence": {"sources": sources(), "period": period_record}}) + "\n\n"
+            yield (
+                "data: "
+                + json.dumps({"evidence": {"sources": sources(), "period": period_record}})
+                + "\n\n"
+            )
         yield "data: [DONE]\n\n"
 
     return StreamingResponse(end_on_shutdown(event_stream()), media_type="text/event-stream")
 
 
 # ── Saved conversations (desktop only: not in auth.DEVICE_ROUTES) ─────────────
+
 
 class ChatConversationSummary(BaseModel):
     id: str

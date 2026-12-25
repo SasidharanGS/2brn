@@ -7,6 +7,7 @@ phone (on the LAN, holding a device token) gets a 403. The minted token is
 returned exactly once, at creation, for the pairing QR / manual entry; it is
 stored only as a SHA-256 hash, so it can never be read back.
 """
+
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 

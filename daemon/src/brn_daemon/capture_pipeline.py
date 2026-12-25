@@ -7,6 +7,7 @@ unit-testable home, the way :class:`~brn_daemon.capture_policy.CapturePolicy`
 owns the keep/skip decision. ``main._capture_loop`` is then just orchestration:
 ``select → save → ocr → record``.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -56,8 +57,10 @@ def save_screenshot_off_loop(
     monitor_index: int = 0,
 ):
     """Schedule save_screenshot (JPEG encode + optional AES + disk write) in the executor."""
+
     def save_screenshot_bound():
         return save_screenshot(img, key=key, monitor_index=monitor_index)
+
     save_screenshot_bound.__name__ = "save_screenshot"
     return loop.run_in_executor(None, save_screenshot_bound)
 
@@ -89,12 +92,20 @@ class CaptureRecorder:
                 # a screen that was never recorded: they mustn't reuse the one before it.
                 self.ocr_memos.pop(item.frame.monitor_index, None)
         previous = [await self._previous_screenshot(item, key) for item in kept]
-        saved = iter(await asyncio.gather(*[
-            save_screenshot_off_loop(
-                loop, item.frame.image, key=key, monitor_index=item.frame.monitor_index,
+        saved = iter(
+            await asyncio.gather(
+                *[
+                    save_screenshot_off_loop(
+                        loop,
+                        item.frame.image,
+                        key=key,
+                        monitor_index=item.frame.monitor_index,
+                    )
+                    for item, path in zip(kept, previous)
+                    if path is None
+                ]
             )
-            for item, path in zip(kept, previous) if path is None
-        ]))
+        )
         return [path or next(saved) for path in previous]
 
     async def _previous_screenshot(self, item: KeptFrame, key: bytes | None) -> Path | None:
@@ -105,7 +116,11 @@ class CaptureRecorder:
         if not item.unchanged or memo is None:
             return None
         path = await capture_screenshot(memo.capture_id)
-        if path is None or path.name.endswith(ENCRYPTED_EXT) != (key is not None) or not path.exists():
+        if (
+            path is None
+            or path.name.endswith(ENCRYPTED_EXT) != (key is not None)
+            or not path.exists()
+        ):
             return None
         return path
 
@@ -120,16 +135,19 @@ class CaptureRecorder:
         frame is pixel-similar to the monitor's previous kept frame, so rerunning
         OCR could only re-derive the text we already have.
         """
+
         def reusable(item: KeptFrame) -> bool:
             return item.unchanged and item.frame.monitor_index in self.ocr_memos
 
         fresh = [(i, item) for i, item in enumerate(kept) if not reusable(item)]
-        fresh_texts = await asyncio.gather(*[
-            loop.run_in_executor(None, extract_text, item.frame.image) for _, item in fresh
-        ])
+        fresh_texts = await asyncio.gather(
+            *[loop.run_in_executor(None, extract_text, item.frame.image) for _, item in fresh]
+        )
         texts: dict[int, str] = {i: text for (i, _), text in zip(fresh, fresh_texts)}
         return [
-            (texts[i], False) if i in texts else (self.ocr_memos[item.frame.monitor_index].ocr_text, True)
+            (texts[i], False)
+            if i in texts
+            else (self.ocr_memos[item.frame.monitor_index].ocr_text, True)
             for i, item in enumerate(kept)
         ]
 
@@ -157,8 +175,17 @@ class CaptureRecorder:
         cur = await conn.execute(
             "INSERT INTO captures (captured_at, app_name, window_title, file_path, "
             "ocr_text, phash, trigger, monitor_index, monitor_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (now_iso, frame.app_name, frame.window_title, str(file_path),
-             ocr_text, item.phash, item.trigger, frame.monitor_index, frame.monitor_name)
+            (
+                now_iso,
+                frame.app_name,
+                frame.window_title,
+                str(file_path),
+                ocr_text,
+                item.phash,
+                item.trigger,
+                frame.monitor_index,
+                frame.monitor_name,
+            ),
         )
         await conn.commit()
         capture_id: int = cur.lastrowid  # type: ignore[assignment]
@@ -198,11 +225,15 @@ class CaptureRecorder:
                 memo is not None
                 and (memo.app_name, memo.window_title) == (frame.app_name, frame.window_title)
                 and await clone_activity(
-                    conn, source_capture_id=memo.capture_id,
-                    capture_id=capture_id, started_at=now_iso,
+                    conn,
+                    source_capture_id=memo.capture_id,
+                    capture_id=capture_id,
+                    started_at=now_iso,
                 )
             ):
-                logger.info("Capture #%d → sparse text — cloned metadata classification", capture_id)
+                logger.info(
+                    "Capture #%d → sparse text — cloned metadata classification", capture_id
+                )
                 return
             # New metadata (or the memoised classification never landed): infer from
             # app + window title, and make this capture the monitor's new sparse root.
@@ -215,4 +246,6 @@ class CaptureRecorder:
             logger.info("Capture #%d → sparse text — metadata-only inference queued", capture_id)
             return
 
-        logger.info("Capture #%d → saved (no readable text or metadata, skipping inference)", capture_id)
+        logger.info(
+            "Capture #%d → saved (no readable text or metadata, skipping inference)", capture_id
+        )

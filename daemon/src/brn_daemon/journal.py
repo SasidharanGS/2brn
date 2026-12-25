@@ -19,6 +19,7 @@ Write 2-4 paragraphs in flowing prose. Use markdown."""
 
 def build_journal_prompt(target_date: str, summaries: list[str]) -> str:
     from datetime import date as _date
+
     parsed = _date.fromisoformat(target_date)
     date_line = f"Date: {target_date} ({parsed.strftime('%A')})"
     joined = "\n".join(f"- {s}" for s in summaries)
@@ -58,10 +59,12 @@ class JournalGenerator:
         system_prompt = _build_journal_system_prompt(active_instructions)
         prompt = build_journal_prompt(date_str, summaries)
 
-        content = await self._chat_fn([
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": prompt},
-        ])
+        content = await self._chat_fn(
+            [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": prompt},
+            ]
+        )
 
         await upsert_generated_content("journals", date_str, content)
         return content

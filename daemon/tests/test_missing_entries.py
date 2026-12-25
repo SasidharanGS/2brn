@@ -1,4 +1,5 @@
 """The hourly job that writes journals and blog posts missed on past days."""
+
 from datetime import UTC, date, datetime, time, timedelta
 from unittest.mock import AsyncMock, MagicMock
 
@@ -21,7 +22,9 @@ def ago(days: int) -> date:
     return date.today() - timedelta(days=days)
 
 
-async def add_capture(db, days_ago: int, *, classified: bool = True, text: str = TEXT, failed: int = 0):
+async def add_capture(
+    db, days_ago: int, *, classified: bool = True, text: str = TEXT, failed: int = 0
+):
     at = datetime.combine(ago(days_ago), time(12)).astimezone(UTC).strftime(DB_TS_FMT)
     cur = await db.execute(
         "INSERT INTO captures (captured_at, trigger, ocr_text, classify_failed) VALUES (?, 'heartbeat', ?, ?)",
@@ -57,7 +60,9 @@ class Job:
     async def run(self, times: int = 1) -> None:
         for _ in range(times):
             await main._write_missing_entry(
-                self.ctx, JournalGenerator(chat_fn=self.chat), BlogGenerator(chat_fn=self.chat),
+                self.ctx,
+                JournalGenerator(chat_fn=self.chat),
+                BlogGenerator(chat_fn=self.chat),
             )
 
 
@@ -160,22 +165,32 @@ async def test_writes_the_blog_post_after_the_journal_it_is_based_on(db, job):
 
 
 async def test_writes_blog_posts_only_on_their_days(db, job):
-    save_config(Config(blog_schedule=BlogScheduleConfig(
-        frequency="weekly", days_of_week=[ago(2).strftime("%a").lower()])))
+    save_config(
+        Config(
+            blog_schedule=BlogScheduleConfig(
+                frequency="weekly", days_of_week=[ago(2).strftime("%a").lower()]
+            )
+        )
+    )
     for days_ago in (1, 2, 3):
         await add_capture(db, days_ago)
     await job.run(5)
     assert list(await entries(db, "blog_posts")) == [ago(2).isoformat()]
 
 
-@pytest.mark.parametrize("schedule, days", [
-    (BlogScheduleConfig(), [1, 2, 3, 4, 5, 6, 7, 8]),
-    (BlogScheduleConfig(frequency="weekly", days_of_week=["mon", "sun"]), [1, 7, 8]),
-    (BlogScheduleConfig(frequency="weekly"), [1, 2, 3, 4, 5, 6, 7, 8]),  # as blog_cron_kwargs
-    (BlogScheduleConfig(frequency="monthly", day=5), [5]),
-])
+@pytest.mark.parametrize(
+    "schedule, days",
+    [
+        (BlogScheduleConfig(), [1, 2, 3, 4, 5, 6, 7, 8]),
+        (BlogScheduleConfig(frequency="weekly", days_of_week=["mon", "sun"]), [1, 7, 8]),
+        (BlogScheduleConfig(frequency="weekly"), [1, 2, 3, 4, 5, 6, 7, 8]),  # as blog_cron_kwargs
+        (BlogScheduleConfig(frequency="monthly", day=5), [5]),
+    ],
+)
 def test_is_blog_day(schedule, days):
-    assert [d for d in range(1, 9) if is_blog_day(schedule, date(2026, 6, d))] == days  # 1 June is a Monday
+    assert [
+        d for d in range(1, 9) if is_blog_day(schedule, date(2026, 6, d))
+    ] == days  # 1 June is a Monday
 
 
 async def test_sends_no_event_for_an_old_entry(db, job):
@@ -205,7 +220,8 @@ async def test_a_day_the_provider_refuses_does_not_block_older_ones(db, job):
     await add_capture(db, 1)
     await add_capture(db, 2)
     refusal = openai.BadRequestError(
-        "no", response=httpx2.Response(400, request=httpx2.Request("POST", "http://x")), body=None)
+        "no", response=httpx2.Response(400, request=httpx2.Request("POST", "http://x")), body=None
+    )
     job.chat.side_effect = [refusal, "new"]
     await job.run()
     assert list(await entries(db, "journals")) == [ago(2).isoformat()]

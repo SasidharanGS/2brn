@@ -5,6 +5,7 @@ focused was I today?" or "summarise my day". For a dated question chat therefore
 also gets the period's totals, computed exactly as Insights computes them, and its
 longest sessions in time order.
 """
+
 from __future__ import annotations
 
 from collections import defaultdict
@@ -70,18 +71,24 @@ def _totals_text(blocks: list[Block]) -> str:
 
     # Without this, a model outage reads as "0% focused".
     unclassified = round(100 - shares["active_pct"], 1)
-    warning = [
-        f"WARNING: {unclassified}% of this time was never classified, so its state and category "
-        "are unknown. Tell the user the focused share and breakdowns are incomplete."
-    ] if unclassified >= 10 else []
-    return "\n".join([
-        f"Observed screen time: {_duration(observed)}",
-        *warning,
-        f"Focused share: {shares['productive_pct']}% of observed time (productive + focused; the figure 2brn shows as \"focused\")",
-        line("By state", insights._state_buckets(blocks, observed), "productivity_state"),
-        line("By category", insights._category_buckets(blocks, observed), "task_category"),
-        line("Top apps", insights._app_buckets(blocks, observed, limit=8), "app_name"),
-    ])
+    warning = (
+        [
+            f"WARNING: {unclassified}% of this time was never classified, so its state and category "
+            "are unknown. Tell the user the focused share and breakdowns are incomplete."
+        ]
+        if unclassified >= 10
+        else []
+    )
+    return "\n".join(
+        [
+            f"Observed screen time: {_duration(observed)}",
+            *warning,
+            f'Focused share: {shares["productive_pct"]}% of observed time (productive + focused; the figure 2brn shows as "focused")',
+            line("By state", insights._state_buckets(blocks, observed), "productivity_state"),
+            line("By category", insights._category_buckets(blocks, observed), "task_category"),
+            line("Top apps", insights._app_buckets(blocks, observed, limit=8), "app_name"),
+        ]
+    )
 
 
 def _timeline(blocks: list[Block], categories: list[str] | None) -> list[Entry]:
@@ -100,7 +107,8 @@ def _timeline(blocks: list[Block], categories: list[str] | None) -> list[Entry]:
         return []
     per_day = max(1, MAX_TIMELINE_ENTRIES // len(by_day))
     longest = [
-        b for day in by_day.values()
+        b
+        for day in by_day.values()
         for b in sorted(day, key=lambda b: -b.duration_seconds)[:per_day]
     ]
     return [
@@ -117,7 +125,9 @@ def _timeline(blocks: list[Block], categories: list[str] | None) -> list[Entry]:
     ]
 
 
-async def describe_period(period: Period, categories: list[str] | None = None) -> tuple[str, list[Entry]]:
+async def describe_period(
+    period: Period, categories: list[str] | None = None
+) -> tuple[str, list[Entry]]:
     """``(totals, timeline)`` for a period; ``("", [])`` when nothing was recorded in it.
 
     The totals always cover every category: they answer "how much of my time…".

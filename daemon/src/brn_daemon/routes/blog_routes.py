@@ -31,7 +31,7 @@ async def get_blog_post(date: str):
         conn.row_factory = aiosqlite.Row
         cur = await conn.execute(
             "SELECT date, content, generated_at, edited_by_user FROM blog_posts WHERE date = ?",
-            (date,)
+            (date,),
         )
         row = await cur.fetchone()
     if not row:
@@ -46,6 +46,7 @@ async def generate_blog_post(date: str, ctx: AppContext = Depends(get_context)):
         raise HTTPException(503, "Blog generator not available")
 
     from datetime import date as dt_date
+
     try:
         target = dt_date.fromisoformat(date)
     except ValueError:
@@ -79,7 +80,7 @@ async def update_blog_post(date: str, body: BlogPostUpdateRequest):
                  content = excluded.content,
                  generated_at = excluded.generated_at,
                  edited_by_user = 1""",
-            (date, body.content, now)
+            (date, body.content, now),
         )
         await conn.commit()
     return {"ok": True}

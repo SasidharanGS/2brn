@@ -35,14 +35,24 @@ class SpaHook(ctypes.Structure):
 
 
 class SpaChunk(ctypes.Structure):
-    _fields_ = [("offset", ctypes.c_uint32), ("size", ctypes.c_uint32),
-                ("stride", ctypes.c_int32), ("flags", ctypes.c_int32)]
+    _fields_ = [
+        ("offset", ctypes.c_uint32),
+        ("size", ctypes.c_uint32),
+        ("stride", ctypes.c_int32),
+        ("flags", ctypes.c_int32),
+    ]
 
 
 class SpaData(ctypes.Structure):
-    _fields_ = [("type", ctypes.c_uint32), ("flags", ctypes.c_uint32), ("fd", ctypes.c_int64),
-                ("mapoffset", ctypes.c_uint32), ("maxsize", ctypes.c_uint32),
-                ("data", ctypes.c_void_p), ("chunk", ctypes.POINTER(SpaChunk))]
+    _fields_ = [
+        ("type", ctypes.c_uint32),
+        ("flags", ctypes.c_uint32),
+        ("fd", ctypes.c_int64),
+        ("mapoffset", ctypes.c_uint32),
+        ("maxsize", ctypes.c_uint32),
+        ("data", ctypes.c_void_p),
+        ("chunk", ctypes.POINTER(SpaChunk)),
+    ]
 
 
 class SpaMeta(ctypes.Structure):
@@ -50,13 +60,20 @@ class SpaMeta(ctypes.Structure):
 
 
 class SpaBuffer(ctypes.Structure):
-    _fields_ = [("n_metas", ctypes.c_uint32), ("n_datas", ctypes.c_uint32),
-                ("metas", ctypes.POINTER(SpaMeta)), ("datas", ctypes.POINTER(SpaData))]
+    _fields_ = [
+        ("n_metas", ctypes.c_uint32),
+        ("n_datas", ctypes.c_uint32),
+        ("metas", ctypes.POINTER(SpaMeta)),
+        ("datas", ctypes.POINTER(SpaData)),
+    ]
 
 
 class PwBuffer(ctypes.Structure):
-    _fields_ = [("buffer", ctypes.POINTER(SpaBuffer)), ("user_data", ctypes.c_void_p),
-                ("size", ctypes.c_uint64)]
+    _fields_ = [
+        ("buffer", ctypes.POINTER(SpaBuffer)),
+        ("user_data", ctypes.c_void_p),
+        ("size", ctypes.c_uint64),
+    ]
 
 
 VOID_CB = ctypes.CFUNCTYPE(None, ctypes.c_void_p)
@@ -65,44 +82,73 @@ PARAM_CB = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_voi
 
 
 class PwStreamEvents(ctypes.Structure):
-    _fields_ = [("version", ctypes.c_uint32), ("destroy", VOID_CB), ("state_changed", STATE_CB),
-                ("control_info", ctypes.c_void_p), ("io_changed", ctypes.c_void_p),
-                ("param_changed", PARAM_CB), ("add_buffer", ctypes.c_void_p),
-                ("remove_buffer", ctypes.c_void_p), ("process", VOID_CB),
-                ("drained", ctypes.c_void_p), ("command", ctypes.c_void_p),
-                ("trigger_done", ctypes.c_void_p)]
+    _fields_ = [
+        ("version", ctypes.c_uint32),
+        ("destroy", VOID_CB),
+        ("state_changed", STATE_CB),
+        ("control_info", ctypes.c_void_p),
+        ("io_changed", ctypes.c_void_p),
+        ("param_changed", PARAM_CB),
+        ("add_buffer", ctypes.c_void_p),
+        ("remove_buffer", ctypes.c_void_p),
+        ("process", VOID_CB),
+        ("drained", ctypes.c_void_p),
+        ("command", ctypes.c_void_p),
+        ("trigger_done", ctypes.c_void_p),
+    ]
 
 
 # pw_core_get_registry / pw_registry_add_listener are inline: they call through the
 # method table of the object's `struct spa_interface`, so we do the same.
 class SpaInterface(ctypes.Structure):
-    _fields_ = [("type", ctypes.c_char_p), ("version", ctypes.c_uint32),
-                ("funcs", ctypes.c_void_p), ("data", ctypes.c_void_p)]
+    _fields_ = [
+        ("type", ctypes.c_char_p),
+        ("version", ctypes.c_uint32),
+        ("funcs", ctypes.c_void_p),
+        ("data", ctypes.c_void_p),
+    ]
 
 
 GET_REGISTRY = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_size_t)
-ADD_LISTENER = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
-                                ctypes.c_void_p)
+ADD_LISTENER = ctypes.CFUNCTYPE(
+    ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p
+)
 
 
 class PwCoreMethods(ctypes.Structure):
-    _fields_ = [("version", ctypes.c_uint32), ("add_listener", ctypes.c_void_p),
-                ("hello", ctypes.c_void_p), ("sync", ctypes.c_void_p), ("pong", ctypes.c_void_p),
-                ("error", ctypes.c_void_p), ("get_registry", GET_REGISTRY)]
+    _fields_ = [
+        ("version", ctypes.c_uint32),
+        ("add_listener", ctypes.c_void_p),
+        ("hello", ctypes.c_void_p),
+        ("sync", ctypes.c_void_p),
+        ("pong", ctypes.c_void_p),
+        ("error", ctypes.c_void_p),
+        ("get_registry", GET_REGISTRY),
+    ]
 
 
 class PwRegistryMethods(ctypes.Structure):
     _fields_ = [("version", ctypes.c_uint32), ("add_listener", ADD_LISTENER)]
 
 
-GLOBAL_CB = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32,
-                             ctypes.c_char_p, ctypes.c_uint32, ctypes.c_void_p)
+GLOBAL_CB = ctypes.CFUNCTYPE(
+    None,
+    ctypes.c_void_p,
+    ctypes.c_uint32,
+    ctypes.c_uint32,
+    ctypes.c_char_p,
+    ctypes.c_uint32,
+    ctypes.c_void_p,
+)
 GLOBAL_REMOVE_CB = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_uint32)
 
 
 class PwRegistryEvents(ctypes.Structure):
-    _fields_ = [("version", ctypes.c_uint32), ("global_", GLOBAL_CB),
-                ("global_remove", GLOBAL_REMOVE_CB)]
+    _fields_ = [
+        ("version", ctypes.c_uint32),
+        ("global_", GLOBAL_CB),
+        ("global_remove", GLOBAL_REMOVE_CB),
+    ]
 
 
 PW_VERSION_REGISTRY = 3
@@ -168,14 +214,18 @@ class _Stream:
     def connect(self) -> None:
         pw, keep = self.session.pw, self.session.keep
         props = pw.pw_properties_new_string(
-            b"media.type=Video media.category=Capture media.role=Screen")
+            b"media.type=Video media.category=Capture media.role=Screen"
+        )
         self.ptr = pw.pw_stream_new(self.session.core, b"2brn-capture", props)
         if not self.ptr:
             raise RuntimeError("could not create a PipeWire stream")
-        events = PwStreamEvents(version=0, destroy=VOID_CB(),
-                                state_changed=STATE_CB(self._on_state),
-                                param_changed=PARAM_CB(self._on_param),
-                                process=VOID_CB(self._on_process))
+        events = PwStreamEvents(
+            version=0,
+            destroy=VOID_CB(),
+            state_changed=STATE_CB(self._on_state),
+            param_changed=PARAM_CB(self._on_param),
+            process=VOID_CB(self._on_process),
+        )
         hook = SpaHook()
         keep += [events, hook]
         pw.pw_stream_add_listener(self.ptr, ctypes.byref(hook), ctypes.byref(events), None)
@@ -220,8 +270,10 @@ class _Stream:
         finally:
             pw.pw_stream_queue_buffer(self.ptr, newest)
         if frame:
+
             def store() -> None:
                 self.latest, self.seq = frame, self.seq + 1
+
             self.session.update(store)
 
     def _copy(self, buf: SpaBuffer) -> pod.RawFrame | None:
@@ -244,8 +296,12 @@ class _Stream:
         stride = abs(chunk.stride) or width * 4
         offset = chunk.offset % max(d.maxsize, 1)
         # The last row's padding may be missing, so only the visible part must fit.
-        if (chunk.flags & CHUNK_FLAG_CORRUPTED or chunk.size == 0 or stride < width * 4
-                or offset + stride * (height - 1) + width * 4 > d.maxsize):
+        if (
+            chunk.flags & CHUNK_FLAG_CORRUPTED
+            or chunk.size == 0
+            or stride < width * 4
+            or offset + stride * (height - 1) + width * 4 > d.maxsize
+        ):
             return None  # e.g. a cursor-only update carries an empty chunk
         have = min(stride * height, d.maxsize - offset)
         data = ctypes.string_at(d.data + offset, have).ljust(stride * height, b"\0")
@@ -275,6 +331,7 @@ class Session:
         def mark() -> None:
             if self.ended is None:
                 self.ended = reason
+
         self.update(mark)
 
     def _on_global_remove(self, _data, global_id) -> None:
@@ -307,16 +364,19 @@ class Session:
         assert self.core
         core = SpaInterface.from_address(self.core)
         self.registry = PwCoreMethods.from_address(core.funcs).get_registry(
-            core.data, PW_VERSION_REGISTRY, 0)
+            core.data, PW_VERSION_REGISTRY, 0
+        )
         if not self.registry:
             raise RuntimeError("could not get the PipeWire registry")
         reg = SpaInterface.from_address(self.registry)
-        events = PwRegistryEvents(version=0, global_=GLOBAL_CB(),
-                                  global_remove=GLOBAL_REMOVE_CB(self._on_global_remove))
+        events = PwRegistryEvents(
+            version=0, global_=GLOBAL_CB(), global_remove=GLOBAL_REMOVE_CB(self._on_global_remove)
+        )
         hook = SpaHook()
         self.keep += [events, hook]
         PwRegistryMethods.from_address(reg.funcs).add_listener(
-            reg.data, ctypes.addressof(hook), ctypes.addressof(events), None)
+            reg.data, ctypes.addressof(hook), ctypes.addressof(events), None
+        )
 
     def stop(self) -> None:
         pw = self.pw
@@ -339,8 +399,9 @@ class Session:
 # --- Helper process ----------------------------------------------------------------------
 
 
-def _send(out: BinaryIO, kind: bytes, node: int, payload: bytes, width: int = 0,
-          height: int = 0) -> None:
+def _send(
+    out: BinaryIO, kind: bytes, node: int, payload: bytes, width: int = 0, height: int = 0
+) -> None:
     out.write(HEADER.pack(kind, node, width, height, len(payload)) + payload)
     out.flush()
 

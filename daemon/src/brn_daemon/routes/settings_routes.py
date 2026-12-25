@@ -142,8 +142,12 @@ async def get_settings(request: Request, ctx: AppContext = Depends(get_context))
     # Extra headers can carry a provider's credentials: the desktop only, never a phone.
     from_phone = getattr(request.state, "device_id", None) is not None
     return SettingsResponse(
-        chat_provider=ProviderConfigOut(type=cp.type, base_url=cp.base_url, model=cp.model,
-                                        extra_headers={} if from_phone else cp.extra_headers),
+        chat_provider=ProviderConfigOut(
+            type=cp.type,
+            base_url=cp.base_url,
+            model=cp.model,
+            extra_headers={} if from_phone else cp.extra_headers,
+        ),
         has_chat_key=bool(get_chat_api_key()),
         secret_store_available=secret_store_available(),
         capture_interval_seconds=cfg.capture_interval_seconds,
@@ -157,7 +161,9 @@ async def get_settings(request: Request, ctx: AppContext = Depends(get_context))
         screenshot_encryption_locked=is_locked(ctx.screenshot_key),
         joplin_enabled=cfg.joplin_enabled,
         joplin_db_path=cfg.joplin_db_path,
-        journal_schedule=ScheduleConfigIn(hour=cfg.journal_schedule.hour, minute=cfg.journal_schedule.minute),
+        journal_schedule=ScheduleConfigIn(
+            hour=cfg.journal_schedule.hour, minute=cfg.journal_schedule.minute
+        ),
         blog_schedule={
             "frequency": cfg.blog_schedule.frequency,
             "hour": cfg.blog_schedule.hour,
@@ -214,12 +220,21 @@ async def update_settings(body: SettingsUpdateRequest, ctx: AppContext = Depends
 
     scheduler = ctx.scheduler
     if body.journal_schedule is not None:
-        cfg.journal_schedule = ScheduleConfig(hour=body.journal_schedule.hour, minute=body.journal_schedule.minute)
+        cfg.journal_schedule = ScheduleConfig(
+            hour=body.journal_schedule.hour, minute=body.journal_schedule.minute
+        )
         if scheduler:
             try:
-                scheduler.reschedule_job("journal_job", trigger="cron", hour=cfg.journal_schedule.hour, minute=cfg.journal_schedule.minute)
+                scheduler.reschedule_job(
+                    "journal_job",
+                    trigger="cron",
+                    hour=cfg.journal_schedule.hour,
+                    minute=cfg.journal_schedule.minute,
+                )
             except JobLookupError:
-                logger.warning("journal_job not found in scheduler; schedule saved but not live-applied")
+                logger.warning(
+                    "journal_job not found in scheduler; schedule saved but not live-applied"
+                )
     if body.blog_schedule is not None:
         cfg.blog_schedule = BlogScheduleConfig(
             frequency=body.blog_schedule.frequency,
@@ -230,9 +245,13 @@ async def update_settings(body: SettingsUpdateRequest, ctx: AppContext = Depends
         )
         if scheduler:
             try:
-                scheduler.reschedule_job("blog_job", trigger="cron", **blog_cron_kwargs(cfg.blog_schedule))
+                scheduler.reschedule_job(
+                    "blog_job", trigger="cron", **blog_cron_kwargs(cfg.blog_schedule)
+                )
             except JobLookupError:
-                logger.warning("blog_job not found in scheduler; schedule saved but not live-applied")
+                logger.warning(
+                    "blog_job not found in scheduler; schedule saved but not live-applied"
+                )
     save_config(cfg)
     if body.chat_provider is not None:
         if ctx.chat_client is not None:
@@ -255,13 +274,17 @@ def _plain_error(exc: Exception, base_url: str, model: str) -> str:
     if status in (401, 403):
         return "The API key was rejected. Check that it is correct and still active."
     if status == 404:
-        return (f'The model "{model}" was not found. Check its name '
-                "(and, for a local app, that the model is downloaded).")
+        return (
+            f'The model "{model}" was not found. Check its name '
+            "(and, for a local app, that the model is downloaded)."
+        )
     if status == 429:
         return "The provider turned the request away: too many requests, or no credit left."
     if isinstance(exc, openai.APIConnectionError | httpx2.TransportError):
-        return (f"Couldn't connect to {base_url or 'the provider'}. "
-                "Check the address, and that the app is running.")
+        return (
+            f"Couldn't connect to {base_url or 'the provider'}. "
+            "Check the address, and that the app is running."
+        )
     return f"The provider returned an error: {error_text(exc)}"[:300]
 
 
@@ -332,9 +355,7 @@ async def add_exclusion(body: ExclusionRequest, ctx: AppContext = Depends(get_co
 @router.delete("/settings/exclusions/{app_name}")
 async def remove_exclusion(app_name: str, ctx: AppContext = Depends(get_context)):
     async with get_conn() as conn:
-        cur = await conn.execute(
-            "DELETE FROM app_exclusions WHERE app_name = ?", (app_name,)
-        )
+        cur = await conn.execute("DELETE FROM app_exclusions WHERE app_name = ?", (app_name,))
         await conn.commit()
         if cur.rowcount == 0:
             raise HTTPException(404, f"{app_name} is not excluded")
@@ -352,6 +373,7 @@ async def resync_search(ctx: AppContext = Depends(get_context)):
 
 
 # ── Screenshot encryption ────────────────────────────────────────────────────
+
 
 class ScreenshotPasswordSet(BaseModel):
     password: str
@@ -373,13 +395,18 @@ class ScreenshotPasswordUnlock(BaseModel):
 
 
 @router.post("/settings/screenshot-password")
-async def set_screenshot_password_route(body: ScreenshotPasswordSet, ctx: AppContext = Depends(get_context)):
+async def set_screenshot_password_route(
+    body: ScreenshotPasswordSet, ctx: AppContext = Depends(get_context)
+):
     """Initialise screenshot encryption. Generates a salt, derives the key, persists the
     verifier to ``~/.2brn/encryption.json``, stores the password in the OS keychain, and
     (optionally) encrypts every existing screenshot in the background.
     """
     if is_initialised():
-        raise HTTPException(409, "Screenshot encryption is already configured. Use PUT to change it or DELETE to disable it.")
+        raise HTTPException(
+            409,
+            "Screenshot encryption is already configured. Use PUT to change it or DELETE to disable it.",
+        )
     if not body.password or len(body.password) < 8:
         raise HTTPException(400, "Password must be at least 8 characters")
     _require_secret_store()
@@ -394,6 +421,7 @@ async def set_screenshot_password_route(body: ScreenshotPasswordSet, ctx: AppCon
     ctx.screenshot_key = key
 
     if body.encrypt_existing:
+
         async def _bulk_encrypt():
             try:
                 async with ctx.bulk_encryption_lock:
@@ -407,16 +435,21 @@ async def set_screenshot_password_route(body: ScreenshotPasswordSet, ctx: AppCon
                         None, encrypt_existing_screenshots, key
                     )
                     rows = await mark_captures_encrypted()
-                logger.info("Bulk encrypt complete: %d ok, %d failed, %d DB rows updated", ok, fail, rows)
+                logger.info(
+                    "Bulk encrypt complete: %d ok, %d failed, %d DB rows updated", ok, fail, rows
+                )
             except Exception:
                 logger.exception("Bulk encrypt failed")
+
         _spawn(_bulk_encrypt())
 
     return {"ok": True, "message": "Screenshot encryption enabled"}
 
 
 @router.put("/settings/screenshot-password")
-async def change_screenshot_password_route(body: ScreenshotPasswordChange, ctx: AppContext = Depends(get_context)):
+async def change_screenshot_password_route(
+    body: ScreenshotPasswordChange, ctx: AppContext = Depends(get_context)
+):
     """Change the screenshot password. Screenshots are encrypted with a data key that the
     password only protects, so this re-wraps that key and rewrites no screenshot.
     """
@@ -444,7 +477,9 @@ async def change_screenshot_password_route(body: ScreenshotPasswordChange, ctx: 
 
 
 @router.delete("/settings/screenshot-password")
-async def disable_screenshot_password_route(body: ScreenshotPasswordDisable, ctx: AppContext = Depends(get_context)):
+async def disable_screenshot_password_route(
+    body: ScreenshotPasswordDisable, ctx: AppContext = Depends(get_context)
+):
     """Disable screenshot encryption. Verifies the password, decrypts every ``.jpg.enc`` file
     back to plaintext (optionally), removes the verifier and the keychain entry.
     """
@@ -490,7 +525,9 @@ async def disable_screenshot_password_route(body: ScreenshotPasswordDisable, ctx
 
 
 @router.post("/settings/screenshot-password/unlock")
-async def unlock_screenshot_password_route(body: ScreenshotPasswordUnlock, ctx: AppContext = Depends(get_context)):
+async def unlock_screenshot_password_route(
+    body: ScreenshotPasswordUnlock, ctx: AppContext = Depends(get_context)
+):
     """Load the key when the keychain had no (or the wrong) password, so capture resumes.
     Saves the password to the keychain again so the next start unlocks by itself."""
     key = verify_password(body.password)
@@ -501,5 +538,8 @@ async def unlock_screenshot_password_route(body: ScreenshotPasswordUnlock, ctx: 
         set_screenshot_password(body.password)
     except RuntimeError:
         logger.exception("Unlocked, but could not save the screenshot password to the keychain")
-        return {"ok": True, "message": "Unlocked. The password couldn't be saved to the keychain, so you'll be asked again after a restart."}
+        return {
+            "ok": True,
+            "message": "Unlocked. The password couldn't be saved to the keychain, so you'll be asked again after a restart.",
+        }
     return {"ok": True, "message": "Unlocked. Capture has resumed."}

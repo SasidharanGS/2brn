@@ -127,7 +127,7 @@ def _messages(data):
     while off < len(data):
         kind, node, w, h, n = pc.HEADER.unpack_from(data, off)
         off += pc.HEADER.size
-        out.append((kind, node, data[off:off + n]))
+        out.append((kind, node, data[off : off + n]))
         off += n
     return out
 
@@ -163,8 +163,9 @@ def test_helper_loop_says_stopped_when_asked_to_stop():
 
 # --- integration: real PipeWire -----------------------------------------------------------
 
-needs_pipewire = pytest.mark.skipif(not os.environ.get("BRN_PIPEWIRE_TEST"),
-                                    reason="needs PipeWire + WirePlumber + pipewiresink")
+needs_pipewire = pytest.mark.skipif(
+    not os.environ.get("BRN_PIPEWIRE_TEST"), reason="needs PipeWire + WirePlumber + pipewiresink"
+)
 
 
 def _find_node(name, timeout=15.0):
@@ -186,11 +187,22 @@ class Producer:
         self.name = f"brn-test-{w}x{h}-{fmt}-{os.getpid()}-{time.monotonic_ns()}"
         caps = f"video/x-raw,format={fmt},width={w},height={h},framerate={framerate}"
         cropper = ["videocrop", *[f"{k}={v}" for k, v in crop.items()], "!"] if crop else []
-        self.proc = subprocess.Popen([
-            "gst-launch-1.0", "-q", "videotestsrc", "pattern=smpte", "is-live=true", "!",
-            caps, "!", *cropper, "pipewiresink", "mode=provide",
-            f"stream-properties=props,node.name={self.name},media.class=Video/Source",
-        ])
+        self.proc = subprocess.Popen(
+            [
+                "gst-launch-1.0",
+                "-q",
+                "videotestsrc",
+                "pattern=smpte",
+                "is-live=true",
+                "!",
+                caps,
+                "!",
+                *cropper,
+                "pipewiresink",
+                "mode=provide",
+                f"stream-properties=props,node.name={self.name},media.class=Video/Source",
+            ]
+        )
         self.node_id = _find_node(self.name)
 
     def kill(self):
@@ -247,10 +259,11 @@ def assert_smpte(w, h, rgb, source=None, left=0, top=0):
             x, y = int((i + 0.5) * sw / 7) - left, sy - top
             if not (0 <= x < w and 0 <= y < h):
                 continue
-            px = rgb[(y * w + x) * 3:(y * w + x) * 3 + 3]
+            px = rgb[(y * w + x) * 3 : (y * w + x) * 3 + 3]
             for value, on in zip(px, _expect(color), strict=True):
-                assert (value > HIGH) if on else (value < LOW), \
+                assert (value > HIGH) if on else (value < LOW), (
                     f"pixel ({x},{y}) = {tuple(px)}, expected {color}"
+                )
 
 
 def _first_frame(cap, node, timeout=30):
@@ -262,12 +275,15 @@ def _first_frame(cap, node, timeout=30):
 
 @needs_pipewire
 @pytest.mark.timeout(60)
-@pytest.mark.parametrize("w,h,fmt", [
-    (1920, 1080, "BGRx"),
-    (5120, 1440, "BGRx"),   # super-wide monitor
-    (1366, 768, "RGBx"),    # other channel order
-    (1001, 601, "BGRA"),    # odd size
-])
+@pytest.mark.parametrize(
+    "w,h,fmt",
+    [
+        (1920, 1080, "BGRx"),
+        (5120, 1440, "BGRx"),  # super-wide monitor
+        (1366, 768, "RGBx"),  # other channel order
+        (1001, 601, "BGRA"),  # odd size
+    ],
+)
 def test_frames_arrive_with_the_right_size_and_pixels(producers, captures, w, h, fmt):
     src = producers(w, h, fmt)
     cap = captures([src.node_id], interval=0.2)

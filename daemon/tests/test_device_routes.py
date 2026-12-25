@@ -3,6 +3,7 @@
 Walks every route the app serves, so a route added later is refused to phones until
 it's put on ``auth.DEVICE_ROUTES`` on purpose.
 """
+
 import re
 
 import pytest
@@ -55,7 +56,9 @@ async def phone(tmp_home):
 
 async def test_device_token_is_refused_everywhere_off_the_allow_list(phone):
     app, client, auth = phone
-    refused = [(m, p) for m, p in _endpoints(app) if p not in PUBLIC_PATHS and not device_may_call(m, p)]
+    refused = [
+        (m, p) for m, p in _endpoints(app) if p not in PUBLIC_PATHS and not device_may_call(m, p)
+    ]
     assert refused, "expected desktop-only routes"
     for method, path in refused:
         resp = await client.request(method, path, headers=auth)
@@ -71,14 +74,17 @@ def test_every_allowed_route_exists():
         )
 
 
-@pytest.mark.parametrize("method,path", [
-    ("GET", "/plugins"),
-    ("POST", "/plugins"),
-    ("GET", "/logs"),
-    ("PUT", "/settings"),
-    ("GET", "/devices"),
-    ("POST", "/data/delete-all"),
-])
+@pytest.mark.parametrize(
+    "method,path",
+    [
+        ("GET", "/plugins"),
+        ("POST", "/plugins"),
+        ("GET", "/logs"),
+        ("PUT", "/settings"),
+        ("GET", "/devices"),
+        ("POST", "/data/delete-all"),
+    ],
+)
 def test_desktop_only_routes_are_off_the_list(method, path):
     assert not device_may_call(method, path)
 
@@ -93,8 +99,12 @@ async def test_device_token_reaches_the_phone_routes(phone):
 async def test_settings_hide_provider_headers_from_a_phone(phone):
     app, client, auth = phone
     cfg = load_config()
-    cfg.chat_provider = ProviderConfig(type="openai", base_url="https://proxy.example", model="m",
-                                       extra_headers={"X-Api-Key": "secret"})
+    cfg.chat_provider = ProviderConfig(
+        type="openai",
+        base_url="https://proxy.example",
+        model="m",
+        extra_headers={"X-Api-Key": "secret"},
+    )
     save_config(cfg)
 
     from_phone = (await client.get("/settings", headers=auth)).json()
@@ -103,7 +113,9 @@ async def test_settings_hide_provider_headers_from_a_phone(phone):
 
     desktop = ASGITransport(app=app)  # loopback
     async with AsyncClient(transport=desktop, base_url="http://t") as c:
-        from_desktop = (await c.get("/settings", headers={"Authorization": "Bearer master-token"})).json()
+        from_desktop = (
+            await c.get("/settings", headers={"Authorization": "Bearer master-token"})
+        ).json()
     assert from_desktop["chat_provider"]["extra_headers"] == {"X-Api-Key": "secret"}
 
 

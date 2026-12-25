@@ -70,11 +70,13 @@ class BlogScheduleConfig:
 
 @dataclass
 class Config:
-    chat_provider: ProviderConfig = field(default_factory=lambda: ProviderConfig(
-        type="openai_compatible",
-        base_url="",
-        model="",
-    ))
+    chat_provider: ProviderConfig = field(
+        default_factory=lambda: ProviderConfig(
+            type="openai_compatible",
+            base_url="",
+            model="",
+        )
+    )
     capture_interval_seconds: int = 60
     # Capture-loop tuning (see brn_daemon.capture_policy for what each does).
     # The loop reads these at startup; changes apply on daemon restart.
@@ -92,18 +94,28 @@ class Config:
     # When True, watch_joplin keeps the notes of joplin_db_path in the search index.
     joplin_enabled: bool = False
     joplin_db_path: str = ""
-    journal_schedule: ScheduleConfig = field(default_factory=lambda: ScheduleConfig(hour=21, minute=0))
+    journal_schedule: ScheduleConfig = field(
+        default_factory=lambda: ScheduleConfig(hour=21, minute=0)
+    )
     blog_schedule: BlogScheduleConfig = field(default_factory=BlogScheduleConfig)
 
     def __post_init__(self):
         if self.capture_interval_seconds < 1:
-            raise ValueError(f"capture_interval_seconds must be >= 1, got {self.capture_interval_seconds}")
+            raise ValueError(
+                f"capture_interval_seconds must be >= 1, got {self.capture_interval_seconds}"
+            )
         if self.change_cooldown_seconds < 0:
-            raise ValueError(f"change_cooldown_seconds must be >= 0, got {self.change_cooldown_seconds}")
+            raise ValueError(
+                f"change_cooldown_seconds must be >= 0, got {self.change_cooldown_seconds}"
+            )
         if self.max_idle_tick_seconds < 1:
-            raise ValueError(f"max_idle_tick_seconds must be >= 1, got {self.max_idle_tick_seconds}")
+            raise ValueError(
+                f"max_idle_tick_seconds must be >= 1, got {self.max_idle_tick_seconds}"
+            )
         if not (0.5 < self.similarity_threshold <= 1.0):
-            raise ValueError(f"similarity_threshold must be in (0.5, 1.0], got {self.similarity_threshold}")
+            raise ValueError(
+                f"similarity_threshold must be in (0.5, 1.0], got {self.similarity_threshold}"
+            )
 
 
 def blog_cron_kwargs(s: BlogScheduleConfig) -> dict:
@@ -143,8 +155,9 @@ def _parse_schedule(data: dict) -> ScheduleConfig:
 
 
 def _parse_blog_schedule(data: dict) -> BlogScheduleConfig:
-    kwargs = {k: v for k, v in data.items()
-              if k in ("frequency", "hour", "minute", "day", "days_of_week")}
+    kwargs = {
+        k: v for k, v in data.items() if k in ("frequency", "hour", "minute", "day", "days_of_week")
+    }
     if "frequency" not in kwargs:
         kwargs["frequency"] = "daily"
     return BlogScheduleConfig(**kwargs)
@@ -171,9 +184,7 @@ def load_config() -> Config:
             blog_schedule=_parse_blog_schedule(data.get("blog_schedule", {})),
         )
     except (json.JSONDecodeError, KeyError, ValueError) as exc:
-        raise RuntimeError(
-            f"config.json at {path} is corrupt and cannot be parsed: {exc}"
-        ) from exc
+        raise RuntimeError(f"config.json at {path} is corrupt and cannot be parsed: {exc}") from exc
 
 
 def save_config(cfg: Config) -> None:
@@ -194,7 +205,10 @@ def save_config(cfg: Config) -> None:
         "lan_access": cfg.lan_access,
         "joplin_enabled": cfg.joplin_enabled,
         "joplin_db_path": cfg.joplin_db_path,
-        "journal_schedule": {"hour": cfg.journal_schedule.hour, "minute": cfg.journal_schedule.minute},
+        "journal_schedule": {
+            "hour": cfg.journal_schedule.hour,
+            "minute": cfg.journal_schedule.minute,
+        },
         "blog_schedule": {
             "frequency": cfg.blog_schedule.frequency,
             "hour": cfg.blog_schedule.hour,
@@ -230,6 +244,7 @@ def secret_store_available() -> bool:
     if keyring is None:
         return False
     from keyring.backends import fail, null
+
     try:
         backend = keyring.get_keyring()
     except Exception:
@@ -244,6 +259,7 @@ def secret_store_available() -> bool:
 def get_api_key(keychain_key: str, env_fallback: str) -> str | None:
     try:
         import keyring
+
         val = keyring.get_password(KEYCHAIN_SERVICE, keychain_key)
         if val:
             return val
@@ -259,6 +275,7 @@ def get_chat_api_key() -> str | None:
 def set_chat_api_key(token: str) -> None:
     try:
         import keyring
+
         keyring.set_password(KEYCHAIN_SERVICE, KEYCHAIN_CHAT_KEY, token)
     except Exception as exc:
         raise RuntimeError(f"Could not save chat API key to keychain: {exc}") from exc
@@ -272,6 +289,7 @@ def get_screenshot_password() -> str | None:
 def set_screenshot_password(password: str) -> None:
     try:
         import keyring
+
         keyring.set_password(KEYCHAIN_SERVICE, KEYCHAIN_SCREENSHOT_PASSWORD, password)
     except Exception as exc:
         raise RuntimeError(f"Could not save screenshot password to keychain: {exc}") from exc
@@ -280,6 +298,7 @@ def set_screenshot_password(password: str) -> None:
 def delete_screenshot_password() -> None:
     try:
         import keyring
+
         keyring.delete_password(KEYCHAIN_SERVICE, KEYCHAIN_SCREENSHOT_PASSWORD)
     except Exception:
         # already gone — fine
@@ -295,7 +314,9 @@ def get_plugin_env_value(plugin_name: str, env_key: str) -> str | None:
     """Resolve a plugin env var value: keychain first, then BRN_PLUGIN_<name>_<key> env var."""
     if keyring is not None:
         try:
-            val = keyring.get_password(KEYCHAIN_SERVICE_PLUGINS, _plugin_env_keychain_key(plugin_name, env_key))
+            val = keyring.get_password(
+                KEYCHAIN_SERVICE_PLUGINS, _plugin_env_keychain_key(plugin_name, env_key)
+            )
             if val:
                 return val
         except Exception:
@@ -365,7 +386,10 @@ def delete_all_keychain_entries(plugin_env_keys: list[tuple[str, str]]) -> None:
     entries = [
         (KEYCHAIN_SERVICE, name)
         for name in (
-            KEYCHAIN_USERNAME, KEYCHAIN_CHAT_KEY, KEYCHAIN_EMBED_KEY, KEYCHAIN_SCREENSHOT_PASSWORD,
+            KEYCHAIN_USERNAME,
+            KEYCHAIN_CHAT_KEY,
+            KEYCHAIN_EMBED_KEY,
+            KEYCHAIN_SCREENSHOT_PASSWORD,
         )
     ]
     for plugin_name, env_key in plugin_env_keys:

@@ -132,12 +132,15 @@ def test_summary_is_most_recent_non_empty():
 
 
 def test_block_takes_the_most_common_monitor_name():
-    [b] = sessionize([
-        sample(0, monitor_name="LG ULTRAFINE"),
-        sample(60, monitor_name=None),  # captured before names were recorded
-        sample(120, monitor_name="LG ULTRAFINE"),
-        sample(180, monitor_name="DELL U2720Q"),
-    ], POLICY)
+    [b] = sessionize(
+        [
+            sample(0, monitor_name="LG ULTRAFINE"),
+            sample(60, monitor_name=None),  # captured before names were recorded
+            sample(120, monitor_name="LG ULTRAFINE"),
+            sample(180, monitor_name="DELL U2720Q"),
+        ],
+        POLICY,
+    )
     assert b.monitor_name == "LG ULTRAFINE"
 
 
@@ -235,9 +238,7 @@ async def sessions_client(tmp_home):
     base = datetime.fromisoformat(lo) + timedelta(hours=10)
 
     async with aiosqlite.connect(get_db_path()) as conn:
-        for i, (offset, app) in enumerate(
-            [(0, "Code"), (60, "Code"), (120, "Safari")], start=1
-        ):
+        for i, (offset, app) in enumerate([(0, "Code"), (60, "Code"), (120, "Safari")], start=1):
             ts = (base + timedelta(seconds=offset)).isoformat()
             await conn.execute(
                 "INSERT INTO captures (id, captured_at, app_name, trigger, monitor_index, monitor_name) "

@@ -1,4 +1,5 @@
 """Tests for joplin_watcher.py — note embedding and change tracking."""
+
 import asyncio
 import sqlite3
 from contextlib import closing
@@ -13,6 +14,7 @@ from brn_daemon.joplin_watcher import CHUNK_SIZE, _clean_body, _read_chunks, chu
 from brn_daemon.search_index import SearchIndex
 
 # ── Pure-function tests ───────────────────────────────────────────────────────
+
 
 def test_clean_body_strips_props_block():
     """_clean_body must remove the Joplin props block appended by migration."""
@@ -73,8 +75,10 @@ class Joplin:
     def __init__(self, path: Path):
         self.path = path
         self.run("CREATE TABLE folders (id TEXT PRIMARY KEY, title TEXT)")
-        self.run("CREATE TABLE notes (id TEXT PRIMARY KEY, title TEXT, body TEXT, updated_time INT, "
-                 "parent_id TEXT, is_conflict INT DEFAULT 0, encryption_applied INT DEFAULT 0)")
+        self.run(
+            "CREATE TABLE notes (id TEXT PRIMARY KEY, title TEXT, body TEXT, updated_time INT, "
+            "parent_id TEXT, is_conflict INT DEFAULT 0, encryption_applied INT DEFAULT 0)"
+        )
         self.run("INSERT INTO folders VALUES ('f1', 'Work')")
 
     def run(self, sql: str, *args) -> None:
@@ -83,8 +87,13 @@ class Joplin:
             conn.commit()
 
     def add(self, note_id: str, body: str | bytes, updated_time: int = 1000) -> None:
-        self.run("INSERT INTO notes (id, title, body, updated_time, parent_id) VALUES (?, ?, CAST(? AS TEXT), ?, 'f1')",
-                 note_id, f"Title {note_id}", body, updated_time)
+        self.run(
+            "INSERT INTO notes (id, title, body, updated_time, parent_id) VALUES (?, ?, CAST(? AS TEXT), ?, 'f1')",
+            note_id,
+            f"Title {note_id}",
+            body,
+            updated_time,
+        )
 
 
 @pytest.fixture
@@ -102,7 +111,12 @@ async def _sync(index: SearchIndex, joplin: Joplin) -> list[str]:
     """One look at the notes, as at every start and every minute. Returns what is in search."""
     await index.set_joplin_chunks(_read_chunks(joplin.path))
     async with get_conn() as conn:
-        return [chunk_id for (chunk_id,) in await conn.execute_fetchall("SELECT id FROM note_vectors ORDER BY id")]
+        return [
+            chunk_id
+            for (chunk_id,) in await conn.execute_fetchall(
+                "SELECT id FROM note_vectors ORDER BY id"
+            )
+        ]
 
 
 async def test_notes_are_found_with_their_title_and_notebook(index, joplin):
@@ -125,7 +139,10 @@ async def test_only_what_changed_is_embedded(index, joplin, search_model):
     joplin.run("UPDATE notes SET body = 'changed' WHERE id = 'n1'")
     await _sync(index, joplin)
     assert search_model.embedded == ["# Title n1\n\nchanged"]
-    assert sorted(e.text for e in await index.search("q")) == ["# Title n1\n\nchanged", "# Title n2\n\ntwo"]
+    assert sorted(e.text for e in await index.search("q")) == [
+        "# Title n1\n\nchanged",
+        "# Title n2\n\ntwo",
+    ]
 
 
 async def test_a_shorter_note_loses_its_leftover_chunks(index, joplin):
@@ -135,19 +152,27 @@ async def test_a_shorter_note_loses_its_leftover_chunks(index, joplin):
     assert await _sync(index, joplin) == ["joplin-n1-0"]
 
 
-@pytest.mark.parametrize("sql", [
-    "DELETE FROM notes WHERE id = 'n1'",
-    "UPDATE notes SET deleted_time = 5000 WHERE id = 'n1'",
-    "UPDATE notes SET is_conflict = 1 WHERE id = 'n1'",
-    "UPDATE notes SET encryption_applied = 1 WHERE id = 'n1'",
-    "UPDATE notes SET body = char(13, 10) || ' ' WHERE id = 'n1'",
-], ids=["deleted", "in the trash", "conflict", "encrypted", "emptied"])
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "DELETE FROM notes WHERE id = 'n1'",
+        "UPDATE notes SET deleted_time = 5000 WHERE id = 'n1'",
+        "UPDATE notes SET is_conflict = 1 WHERE id = 'n1'",
+        "UPDATE notes SET encryption_applied = 1 WHERE id = 'n1'",
+        "UPDATE notes SET body = char(13, 10) || ' ' WHERE id = 'n1'",
+    ],
+    ids=["deleted", "in the trash", "conflict", "encrypted", "emptied"],
+)
 async def test_a_note_that_is_gone_leaves_search_and_the_others_stay(index, joplin, sql):
-    joplin.run("ALTER TABLE notes ADD COLUMN deleted_time INT NOT NULL DEFAULT 0")  # since Joplin 3.0
+    joplin.run(
+        "ALTER TABLE notes ADD COLUMN deleted_time INT NOT NULL DEFAULT 0"
+    )  # since Joplin 3.0
     joplin.add("n1", "one")
     joplin.add("n2", "two")
     async with get_conn() as conn:
-        await conn.execute("INSERT INTO shared_notes (id, text, created_at) VALUES (1, 'a page', '2026-06-08T09:00:00')")
+        await conn.execute(
+            "INSERT INTO shared_notes (id, text, created_at) VALUES (1, 'a page', '2026-06-08T09:00:00')"
+        )
         await conn.commit()
     await index.fill()
     assert await _sync(index, joplin) == ["joplin-n1-0", "joplin-n2-0", "shared-note-1"]
@@ -168,7 +193,9 @@ async def test_an_interrupted_run_keeps_the_latest_and_resumes(index, joplin, se
     assert search_model.embedded == ["# Title n0\n\ntext"]
 
 
-async def test_another_search_model_indexes_every_note_again(index, joplin, search_model, monkeypatch):
+async def test_another_search_model_indexes_every_note_again(
+    index, joplin, search_model, monkeypatch
+):
     joplin.add("n1", "one")
     await index.discard_other_models()
     await _sync(index, joplin)
@@ -178,7 +205,9 @@ async def test_another_search_model_indexes_every_note_again(index, joplin, sear
     assert search_model.embedded == ["# Title n1\n\none"] * 2
 
 
-async def test_an_unreadable_database_keeps_the_notes_and_is_tried_again(index, joplin, monkeypatch, caplog):
+async def test_an_unreadable_database_keeps_the_notes_and_is_tried_again(
+    index, joplin, monkeypatch, caplog
+):
     joplin.add("n1", "one")
     await _sync(index, joplin)
     monkeypatch.setattr(joplin_watcher, "POLL_INTERVAL_SECONDS", 0.01)
@@ -201,7 +230,9 @@ async def test_no_joplin_on_this_computer_is_said_once(index, tmp_path, caplog):
     assert "Joplin DB not found" in caplog.text
 
 
-async def test_the_daemon_indexes_at_start_and_stops_while_indexing(tmp_home, joplin, search_model, monkeypatch):
+async def test_the_daemon_indexes_at_start_and_stops_while_indexing(
+    tmp_home, joplin, search_model, monkeypatch
+):
     joplin.add("n1", "one")
     save_config(Config(paused=True, joplin_enabled=True, joplin_db_path=str(joplin.path)))
     monkeypatch.setattr(main, "SearchModel", lambda: search_model)

@@ -16,6 +16,7 @@ from brn_daemon.blog import build_blog_prompt, BlogGenerator
 
 # ── build_blog_prompt ──────────────────────────────────────────────────────────
 
+
 def test_build_blog_prompt_includes_date():
     prompt = build_blog_prompt(
         target_date="2026-04-26",
@@ -46,8 +47,10 @@ def test_build_blog_prompt_includes_journal():
 
 # ── BlogGenerator.generate ─────────────────────────────────────────────────────
 
+
 async def _add_activity():
     from brn_daemon.db import get_db_path
+
     async with aiosqlite.connect(get_db_path()) as conn:
         await conn.execute(
             "INSERT INTO activities (started_at, summary) VALUES ('2026-04-26T10:00:00', 'Built the blog feature')"
@@ -63,6 +66,7 @@ async def test_blog_generator_writes_nothing_for_a_day_without_activities(db, tm
 
 async def test_blog_generator_creates_post(db, tmp_home):
     from brn_daemon.db import get_db_path
+
     await _add_activity()
     chat_fn = AsyncMock(return_value="## April 26 — Dev Log\n\nBuilt the blog feature today.")
 
@@ -72,7 +76,9 @@ async def test_blog_generator_creates_post(db, tmp_home):
     assert result == "## April 26 — Dev Log\n\nBuilt the blog feature today."
 
     async with aiosqlite.connect(get_db_path()) as conn:
-        cur = await conn.execute("SELECT content, edited_by_user FROM blog_posts WHERE date = ?", ("2026-04-26",))
+        cur = await conn.execute(
+            "SELECT content, edited_by_user FROM blog_posts WHERE date = ?", ("2026-04-26",)
+        )
         row = await cur.fetchone()
     assert row is not None
     assert row[0] == "## April 26 — Dev Log\n\nBuilt the blog feature today."
@@ -81,12 +87,13 @@ async def test_blog_generator_creates_post(db, tmp_home):
 
 async def test_blog_generator_skips_if_edited_by_user(db, tmp_home):
     from brn_daemon.db import get_db_path
+
     now = datetime.now(timezone.utc).isoformat()
 
     async with aiosqlite.connect(get_db_path()) as conn:
         await conn.execute(
             "INSERT INTO blog_posts (date, content, generated_at, edited_by_user) VALUES (?, ?, ?, 1)",
-            ("2026-04-26", "My edited post", now)
+            ("2026-04-26", "My edited post", now),
         )
         await conn.commit()
 
@@ -105,7 +112,7 @@ async def test_blog_generator_uses_activities(db, tmp_home):
     async with aiosqlite.connect(get_db_path()) as conn:
         await conn.execute(
             "INSERT INTO captures (captured_at, app_name, window_title, trigger) VALUES (?, ?, ?, ?)",
-            ("2026-04-26T10:00:00+00:00", "VS Code", "blog.py — 2brn", "heartbeat")
+            ("2026-04-26T10:00:00+00:00", "VS Code", "blog.py — 2brn", "heartbeat"),
         )
         await conn.execute(
             """INSERT INTO activities (capture_id, started_at, summary, task_category, productivity_state)
@@ -130,6 +137,7 @@ from httpx import AsyncClient, ASGITransport
 
 async def test_get_blog_post_404(tmp_home, db):
     from brn_daemon.main import create_app
+
     app = create_app()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         resp = await client.get("/blog/2026-04-26")
@@ -139,11 +147,12 @@ async def test_get_blog_post_404(tmp_home, db):
 async def test_get_blog_post_returns_post(tmp_home, db):
     from brn_daemon.db import get_db_path
     from brn_daemon.main import create_app
+
     now = datetime.now(timezone.utc).isoformat()
     async with aiosqlite.connect(get_db_path()) as conn:
         await conn.execute(
             "INSERT INTO blog_posts (date, content, generated_at, edited_by_user) VALUES (?, ?, ?, 0)",
-            ("2026-04-26", "My dev log", now)
+            ("2026-04-26", "My dev log", now),
         )
         await conn.commit()
 
@@ -159,11 +168,12 @@ async def test_get_blog_post_returns_post(tmp_home, db):
 async def test_put_blog_post_sets_edited(tmp_home, db):
     from brn_daemon.db import get_db_path
     from brn_daemon.main import create_app
+
     now = datetime.now(timezone.utc).isoformat()
     async with aiosqlite.connect(get_db_path()) as conn:
         await conn.execute(
             "INSERT INTO blog_posts (date, content, generated_at, edited_by_user) VALUES (?, ?, ?, 0)",
-            ("2026-04-26", "Original content", now)
+            ("2026-04-26", "Original content", now),
         )
         await conn.commit()
 
@@ -173,13 +183,16 @@ async def test_put_blog_post_sets_edited(tmp_home, db):
     assert resp.status_code == 200
 
     async with aiosqlite.connect(get_db_path()) as conn:
-        cur = await conn.execute("SELECT content, edited_by_user FROM blog_posts WHERE date = ?", ("2026-04-26",))
+        cur = await conn.execute(
+            "SELECT content, edited_by_user FROM blog_posts WHERE date = ?", ("2026-04-26",)
+        )
         row = await cur.fetchone()
     assert row[0] == "Edited content"
     assert row[1] == 1
 
 
 # ── _journal_job / _blog_job event firing ──────────────────────────────────────
+
 
 async def test_split_jobs_fire_journal_and_blog_events(tmp_home, db):
     """Journal job fires journal_generated event; blog job fires blog_generated event."""

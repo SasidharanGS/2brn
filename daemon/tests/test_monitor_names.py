@@ -3,6 +3,7 @@
 The OS APIs are faked, so every path runs on every CI runner; the real lookups get a
 smoke test on their own OS.
 """
+
 import logging
 import platform
 import sys
@@ -44,10 +45,13 @@ def _with_screens(monkeypatch, screens):
 
 
 def test_names_follow_mss_order_matched_by_rect(monkeypatch):
-    _with_screens(monkeypatch, [
-        capture._Screen("LG ULTRAFINE", -1029, -1440, 2560, 1440),
-        capture._Screen("Built-in Retina Display", 0, 0, 1800, 1169),
-    ])
+    _with_screens(
+        monkeypatch,
+        [
+            capture._Screen("LG ULTRAFINE", -1029, -1440, 2560, 1440),
+            capture._Screen("Built-in Retina Display", 0, 0, 1800, 1169),
+        ],
+    )
     assert capture.monitor_names([BUILT_IN, LG]) == ["Built-in Retina Display", "LG ULTRAFINE"]
 
 
@@ -57,10 +61,13 @@ def test_size_alone_matches_when_the_rects_disagree(monkeypatch):
 
 
 def test_no_name_when_nothing_matches_or_the_size_is_ambiguous(monkeypatch):
-    _with_screens(monkeypatch, [
-        capture._Screen("DELL A", 5000, 0, 2560, 1440),
-        capture._Screen("DELL B", 7560, 0, 2560, 1440),
-    ])
+    _with_screens(
+        monkeypatch,
+        [
+            capture._Screen("DELL A", 5000, 0, 2560, 1440),
+            capture._Screen("DELL B", 7560, 0, 2560, 1440),
+        ],
+    )
     assert capture.monitor_names([BUILT_IN, LG]) == [None, None]
 
 
@@ -95,7 +102,8 @@ def test_failed_lookup_gives_no_names_and_logs_once(monkeypatch, caplog):
 
 def _ns_screen(name: str, x: float, y: float, width: float, height: float):
     frame = SimpleNamespace(
-        origin=SimpleNamespace(x=x, y=y), size=SimpleNamespace(width=width, height=height),
+        origin=SimpleNamespace(x=x, y=y),
+        size=SimpleNamespace(width=width, height=height),
     )
     return SimpleNamespace(localizedName=lambda: name, frame=lambda: frame)
 
@@ -108,7 +116,9 @@ def test_macos_names_flip_nsscreen_frames_to_top_left(monkeypatch):
     ]
     monkeypatch.setattr(platform, "system", lambda: "Darwin")
     monkeypatch.setitem(
-        sys.modules, "AppKit", SimpleNamespace(NSScreen=SimpleNamespace(screens=lambda: screens)),
+        sys.modules,
+        "AppKit",
+        SimpleNamespace(NSScreen=SimpleNamespace(screens=lambda: screens)),
     )
     assert capture.monitor_names([BUILT_IN, LG]) == ["Built-in Retina Display", "LG ULTRAFINE"]
 
@@ -131,16 +141,20 @@ def test_windows_edid_is_read_from_the_monitors_registry_key(monkeypatch):
         return Key()
 
     winreg = SimpleNamespace(
-        HKEY_LOCAL_MACHINE="HKLM", OpenKey=open_key,
+        HKEY_LOCAL_MACHINE="HKLM",
+        OpenKey=open_key,
         QueryValueEx=lambda key, name: (_edid("DELL U2720Q"), 3),
     )
     monkeypatch.setitem(sys.modules, "winreg", winreg)
 
     device_id = r"\\?\DISPLAY#DELA0B5#5&2a1b3c4d&0&UID4353#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}"
     assert capture._edid_model(capture._edid_windows(device_id)) == "DELL U2720Q"
-    assert opened == [(
-        "HKLM", r"SYSTEM\CurrentControlSet\Enum\DISPLAY\DELA0B5\5&2a1b3c4d&0&UID4353\Device Parameters",
-    )]
+    assert opened == [
+        (
+            "HKLM",
+            r"SYSTEM\CurrentControlSet\Enum\DISPLAY\DELA0B5\5&2a1b3c4d&0&UID4353\Device Parameters",
+        )
+    ]
 
 
 def test_windows_missing_edid_reads_as_empty(monkeypatch):
@@ -148,7 +162,9 @@ def test_windows_missing_edid_reads_as_empty(monkeypatch):
         raise FileNotFoundError(path)
 
     monkeypatch.setitem(
-        sys.modules, "winreg", SimpleNamespace(HKEY_LOCAL_MACHINE="HKLM", OpenKey=open_key),
+        sys.modules,
+        "winreg",
+        SimpleNamespace(HKEY_LOCAL_MACHINE="HKLM", OpenKey=open_key),
     )
     assert capture._edid_windows(r"\\?\DISPLAY#DELA0B5#5&2a&0&UID1#{guid}") == b""
     assert capture._edid_windows("not a device path") == b""

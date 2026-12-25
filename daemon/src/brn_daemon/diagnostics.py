@@ -29,6 +29,7 @@ Redaction rule — allow-list what goes in, then scrub as a second line of defen
    ``key=value`` secrets, ``sk-…`` keys, long token-like strings, URL
    credentials, email addresses and paths under the user's home directory.
 """
+
 from __future__ import annotations
 
 import logging
@@ -42,7 +43,9 @@ WITHHELD = "<message withheld: third-party logger>"
 OWN_LOGGER = "brn_daemon"
 
 # A %-style conversion spec: %(name)s, %5.2f, %-10s, %%, …
-_SPEC = re.compile(r"%(?:\((?P<key>[^)]*)\))?[#0\- +]*(?:\d+|\*)?(?:\.(?:\d+|\*))?[hlL]?(?P<conv>[diouxXeEfFgGcrsa%])")
+_SPEC = re.compile(
+    r"%(?:\((?P<key>[^)]*)\))?[#0\- +]*(?:\d+|\*)?(?:\.(?:\d+|\*))?[hlL]?(?P<conv>[diouxXeEfFgGcrsa%])"
+)
 
 
 def _is_number(value: object) -> bool:
@@ -92,8 +95,12 @@ def safe_message(record: logging.LogRecord) -> str:
 _HOME_PATH = re.compile(r"(?:/Users/|/home/|[A-Za-z]:\\Users\\)[^\s\"'<>]+")
 _SCRUBBERS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"(?i)\bbearer\s+[^\s\"']+"), "Bearer " + REDACTED),
-    (re.compile(r"(?i)\b(api[_-]?key|token|secret|password|passwd|pwd|authorization)\b([\"']?\s*[:=]\s*[\"']?)[^\s\"',;&]+"),
-     r"\1\2" + REDACTED),
+    (
+        re.compile(
+            r"(?i)\b(api[_-]?key|token|secret|password|passwd|pwd|authorization)\b([\"']?\s*[:=]\s*[\"']?)[^\s\"',;&]+"
+        ),
+        r"\1\2" + REDACTED,
+    ),
     (re.compile(r"(?i)\b(?:sk|pk|rk)-[A-Za-z0-9_\-]{8,}"), REDACTED),
     (re.compile(r"://[^/\s:@]+:[^/\s@]+@"), "://" + REDACTED + "@"),
     (re.compile(r"[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+"), "<email>"),
@@ -153,5 +160,7 @@ def build_report(status: Mapping, lines: list[dict]) -> str:
     if not lines:
         out.append("  (none)")
     for line in lines:
-        out.append(f"  {line['ts']} {line['level']:<7} {line.get('logger', '?')}: {line.get('safe_msg', REDACTED)}")
+        out.append(
+            f"  {line['ts']} {line['level']:<7} {line.get('logger', '?')}: {line.get('safe_msg', REDACTED)}"
+        )
     return scrub("\n".join(out)) + "\n"

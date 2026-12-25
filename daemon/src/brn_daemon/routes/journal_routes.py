@@ -13,14 +13,17 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
+
 class JournalResponse(BaseModel):
     date: str
     content: str | None
     generated_at: str | None
     edited_by_user: bool
 
+
 class JournalUpdateRequest(BaseModel):
     content: str
+
 
 @router.get("/journal/{date}", response_model=JournalResponse)
 async def get_journal(date: str):
@@ -28,12 +31,13 @@ async def get_journal(date: str):
         conn.row_factory = aiosqlite.Row
         cur = await conn.execute(
             "SELECT date, content, generated_at, edited_by_user FROM journals WHERE date = ?",
-            (date,)
+            (date,),
         )
         row = await cur.fetchone()
     if not row:
         raise HTTPException(404, f"No journal for {date}")
     return JournalResponse(**dict(row))
+
 
 @router.post("/journal/{date}/generate")
 async def generate_journal(date: str, ctx: AppContext = Depends(get_context)):
@@ -42,6 +46,7 @@ async def generate_journal(date: str, ctx: AppContext = Depends(get_context)):
         raise HTTPException(503, "Journal generator not available")
 
     from datetime import date as dt_date
+
     try:
         target = dt_date.fromisoformat(date)
     except ValueError:
@@ -63,9 +68,11 @@ async def generate_journal(date: str, ctx: AppContext = Depends(get_context)):
 
     return {"ok": True, "generated": content is not None}
 
+
 @router.put("/journal/{date}")
 async def update_journal(date: str, body: JournalUpdateRequest):
     from datetime import datetime
+
     async with get_conn() as conn:
         await conn.execute(
             """INSERT INTO journals (date, content, generated_at, edited_by_user)
@@ -74,7 +81,7 @@ async def update_journal(date: str, body: JournalUpdateRequest):
                  content = excluded.content,
                  generated_at = excluded.generated_at,
                  edited_by_user = 1""",
-            (date, body.content, datetime.now(UTC).isoformat())
+            (date, body.content, datetime.now(UTC).isoformat()),
         )
         await conn.commit()
     return {"ok": True}

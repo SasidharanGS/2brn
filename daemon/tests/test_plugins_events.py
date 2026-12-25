@@ -1,4 +1,3 @@
-
 from brn_daemon.plugins.events import EventBus, EventNames
 
 

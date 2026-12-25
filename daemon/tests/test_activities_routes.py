@@ -1,4 +1,5 @@
 """Tests for GET /activities and PATCH /activities/{id}/override."""
+
 from unittest.mock import AsyncMock, MagicMock
 
 import aiosqlite
@@ -20,7 +21,9 @@ async def activities_client(tmp_home):
     from brn_daemon.journal import JournalGenerator
     from brn_daemon.main import create_app
 
-    fake_chat_fn = AsyncMock(return_value='{"summary":"x","tags":[],"task_category":"work","task_category_confidence":0.9,"productivity_state":"productive","productivity_confidence":0.9}')
+    fake_chat_fn = AsyncMock(
+        return_value='{"summary":"x","tags":[],"task_category":"work","task_category_confidence":0.9,"productivity_state":"productive","productivity_confidence":0.9}'
+    )
     fake_stream_fn = AsyncMock()
 
     app = create_app()
@@ -167,7 +170,9 @@ async def test_post_backfill_triggers_inference_backfill(activities_client):
     resp = await activities_client.post("/activities/backfill", json={})
     assert resp.status_code == 200
     assert resp.json() == {"ok": True, "queued": 3, "remaining": 1}
-    activities_client.ctx.inference_queue.backfill_unclassified.assert_awaited_once_with(include_sparse=False)
+    activities_client.ctx.inference_queue.backfill_unclassified.assert_awaited_once_with(
+        include_sparse=False
+    )
 
 
 async def test_post_backfill_needs_no_body(activities_client):
@@ -176,16 +181,22 @@ async def test_post_backfill_needs_no_body(activities_client):
     )
     resp = await activities_client.post("/activities/backfill")
     assert resp.status_code == 200
-    activities_client.ctx.inference_queue.backfill_unclassified.assert_awaited_once_with(include_sparse=False)
+    activities_client.ctx.inference_queue.backfill_unclassified.assert_awaited_once_with(
+        include_sparse=False
+    )
 
 
 async def test_post_backfill_forwards_include_sparse(activities_client):
     activities_client.ctx.inference_queue.backfill_unclassified = AsyncMock(
-        return_value={"queued": 0, "remaining": 0, "sparse_cloned": 5, "sparse_queued": 2, "sparse_deferred": 9}
+        return_value={
+            "queued": 0,
+            "remaining": 0,
+            "sparse_cloned": 5,
+            "sparse_queued": 2,
+            "sparse_deferred": 9,
+        }
     )
-    resp = await activities_client.post(
-        "/activities/backfill", json={"include_sparse": True}
-    )
+    resp = await activities_client.post("/activities/backfill", json={"include_sparse": True})
     assert resp.status_code == 200
     assert resp.json()["sparse_cloned"] == 5
     activities_client.ctx.inference_queue.backfill_unclassified.assert_awaited_once_with(

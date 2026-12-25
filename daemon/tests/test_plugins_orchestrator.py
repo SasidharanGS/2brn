@@ -2,6 +2,7 @@
 
 Verifies: event fires → matching rule loads → MCP tool called → execution logged.
 """
+
 import json
 import sys
 from pathlib import Path
@@ -39,7 +40,11 @@ async def _seed_plugin_with_rule(
                (plugin_id, title, rule_text, trigger, tool_name, args_template, parse_status)
                VALUES (?, ?, ?, ?, ?, ?, ?)""",
             (
-                plugin_id, "test rule", "test text", trigger, tool_name,
+                plugin_id,
+                "test rule",
+                "test text",
+                trigger,
+                tool_name,
                 json.dumps(args_template or {"hello": "{date}"}),
                 parse_status,
             ),
@@ -78,8 +83,9 @@ async def test_event_triggers_matching_rule(db):
     orch = _orchestrator(bus)
     try:
         await orch.start()
-        await bus.emit(EventNames.JOURNAL_GENERATED,
-                       {"date": "2026-05-23", "journal_content": "hello"})
+        await bus.emit(
+            EventNames.JOURNAL_GENERATED, {"date": "2026-05-23", "journal_content": "hello"}
+        )
         execs = await _executions_for(rule_id)
         assert len(execs) == 1
         assert execs[0]["status"] == "ok"
@@ -108,7 +114,8 @@ async def test_disabled_rule_is_ignored(db):
 
 async def test_unparsed_rule_is_ignored(db):
     _, rule_id = await _seed_plugin_with_rule(
-        trigger=EventNames.JOURNAL_GENERATED, parse_status="pending",
+        trigger=EventNames.JOURNAL_GENERATED,
+        parse_status="pending",
     )
     bus = EventBus()
     orch = _orchestrator(bus)
@@ -137,7 +144,8 @@ async def test_disabled_plugin_skips_all_its_rules(db):
 
 async def test_run_rule_now_executes_with_synthetic_payload(db):
     _, rule_id = await _seed_plugin_with_rule(
-        trigger="manual", args_template={"now": "{time}"},
+        trigger="manual",
+        args_template={"now": "{time}"},
     )
     bus = EventBus()
     orch = _orchestrator(bus)
@@ -156,6 +164,7 @@ async def test_run_rule_now_journal_payload_injects_journal_content(db):
     the DB and pass {journal_content} — not raise 'unknown var' warning."""
     # Seed a journal entry for today.
     from datetime import date
+
     today = date.today().isoformat()
     async with aiosqlite.connect(get_db_path()) as conn:
         await conn.execute(
@@ -171,6 +180,7 @@ async def test_run_rule_now_journal_payload_injects_journal_content(db):
     bus = EventBus()
     orch = _orchestrator(bus)
     import logging
+
     warning_messages: list[str] = []
 
     class WarningCapture(logging.Handler):
@@ -224,6 +234,7 @@ async def test_run_rule_now_capture_inferred_injects_activity_fields(db):
     bus = EventBus()
     orch = _orchestrator(bus)
     import logging
+
     warning_messages: list[str] = []
 
     class WarningCapture(logging.Handler):
@@ -252,7 +263,9 @@ async def test_run_rule_now_capture_inferred_injects_activity_fields(db):
 
 async def test_run_rule_now_records_error_when_tool_fails(db):
     _, rule_id = await _seed_plugin_with_rule(
-        trigger="manual", tool_name="boom", args_template={},
+        trigger="manual",
+        tool_name="boom",
+        args_template={},
     )
     bus = EventBus()
     orch = _orchestrator(bus)
@@ -267,8 +280,11 @@ async def test_run_rule_now_records_error_when_tool_fails(db):
         await orch.stop()
 
 
-@pytest.mark.parametrize("error", [MCPError("bad journal: dear diary"), ValueError("dear diary")],
-                         ids=["failed", "crashed"])
+@pytest.mark.parametrize(
+    "error",
+    [MCPError("bad journal: dear diary"), ValueError("dear diary")],
+    ids=["failed", "crashed"],
+)
 async def test_a_tools_error_is_kept_in_the_run_history_not_the_log(db, caplog, error):
     """A tool can repeat what it was sent: a journal, an activity summary."""
     _, rule_id = await _seed_plugin_with_rule(trigger=EventNames.JOURNAL_GENERATED)

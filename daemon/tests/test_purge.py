@@ -28,11 +28,11 @@ async def test_purge_removes_old_screenshots(tmp_home):
     async with aiosqlite.connect(get_db_path()) as conn:
         await conn.execute(
             "INSERT INTO captures (captured_at, trigger, file_path) VALUES (?, 'heartbeat', ?)",
-            (old_date, str(old_file))
+            (old_date, str(old_file)),
         )
         await conn.execute(
             "INSERT INTO captures (captured_at, trigger, file_path) VALUES (?, 'heartbeat', ?)",
-            (new_date, str(new_file))
+            (new_date, str(new_file)),
         )
         await conn.commit()
 
@@ -88,11 +88,14 @@ async def test_a_shared_screenshot_goes_with_its_last_capture(tmp_home):
     assert not shared.exists()
 
 
-@pytest.mark.parametrize("stored", [
-    "/Users/someone/.2brn/screenshots/2026/06/01/a.jpg",
-    r"C:\Users\someone\.2brn\screenshots\2026\06\01\a.jpg",
-    "screenshots/2026/06/01/a.jpg",
-])
+@pytest.mark.parametrize(
+    "stored",
+    [
+        "/Users/someone/.2brn/screenshots/2026/06/01/a.jpg",
+        r"C:\Users\someone\.2brn\screenshots\2026\06\01\a.jpg",
+        "screenshots/2026/06/01/a.jpg",
+    ],
+)
 async def test_the_sweep_keeps_screenshots_captured_in_another_data_folder(tmp_home, stored):
     await init_db()
     shot, orphan = _screenshot("a.jpg"), _screenshot("orphan.jpg")
@@ -123,7 +126,7 @@ async def test_purge_handles_missing_file_gracefully(tmp_home):
     async with aiosqlite.connect(get_db_path()) as conn:
         await conn.execute(
             "INSERT INTO captures (captured_at, trigger, file_path) VALUES (?, 'heartbeat', ?)",
-            (old_date, "/nonexistent/path.jpg")
+            (old_date, "/nonexistent/path.jpg"),
         )
         await conn.commit()
     # Should not raise even though file doesn't exist
@@ -217,11 +220,11 @@ async def test_sweep_deletes_only_old_unreferenced_screenshot_files(tmp_home):
     deleted = await sweep_orphaned_screenshots(min_age_seconds=3600)
 
     assert deleted == 2
-    assert referenced.exists()          # in the DB → kept
-    assert not old_orphan.exists()      # old + unreferenced → swept
+    assert referenced.exists()  # in the DB → kept
+    assert not old_orphan.exists()  # old + unreferenced → swept
     assert not old_orphan_enc.exists()  # encrypted orphan → swept
-    assert fresh_orphan.exists()        # too young → kept (in-flight safety)
-    assert not_a_screenshot.exists()    # wrong suffix → never touched
+    assert fresh_orphan.exists()  # too young → kept (in-flight safety)
+    assert not_a_screenshot.exists()  # wrong suffix → never touched
 
 
 async def test_sweep_handles_missing_screenshots_dir(tmp_home):

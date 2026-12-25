@@ -39,15 +39,24 @@ def build_rag_prompt(
     parts = [f"Now: {now:%A %Y-%m-%d %H:%M}"]
     if period is not None:
         days = period.days()
-        hours = "" if period.end.time() == period.start.time() else f", {period.start:%H:%M}–{period.end:%H:%M}"
-        parts.append(f"Period searched: {days[0]}" + (f" to {days[-1]}" if len(days) > 1 else "") + hours)
+        hours = (
+            ""
+            if period.end.time() == period.start.time()
+            else f", {period.start:%H:%M}–{period.end:%H:%M}"
+        )
+        parts.append(
+            f"Period searched: {days[0]}" + (f" to {days[-1]}" if len(days) > 1 else "") + hours
+        )
     if totals:
         parts.append(f"Totals for the period:\n{totals}")
     if entries:
-        parts.append("Context from the user's activity history and notes:\n\n" + "\n\n".join(
-            f"[{i}] {e.kind} | {e.when()} | {e.title}{f' ({e.detail})' if e.detail else ''}\n{e.text}"
-            for i, e in enumerate(entries, start=1)
-        ))
+        parts.append(
+            "Context from the user's activity history and notes:\n\n"
+            + "\n\n".join(
+                f"[{i}] {e.kind} | {e.when()} | {e.title}{f' ({e.detail})' if e.detail else ''}\n{e.text}"
+                for i, e in enumerate(entries, start=1)
+            )
+        )
     elif not totals:
         parts.append("Context: No recorded activities or notes found for this query.")
     parts.append(f"User question: {question}")
@@ -77,7 +86,7 @@ def build_chat_system_prompt(
     if has_history:
         prompt += (
             "\nEarlier messages in this conversation are also context: use them to "
-            "understand follow-up questions (\"and Tuesday?\", \"shorter please\")."
+            'understand follow-up questions ("and Tuesday?", "shorter please").'
         )
     if active_instructions:
         hints = "\n".join(f"- {inst}" for inst in active_instructions)
@@ -171,13 +180,26 @@ class ChatService:
         entries += [e for e in similar if e.capture_id not in shown]
 
         messages = [
-            {"role": "system", "content": build_chat_system_prompt(
-                instructions, has_history=bool(turns), cite=cite,
-            )},
+            {
+                "role": "system",
+                "content": build_chat_system_prompt(
+                    instructions,
+                    has_history=bool(turns),
+                    cite=cite,
+                ),
+            },
             *turns,
-            {"role": "user", "content": build_rag_prompt(
-                question, entries, now=datetime.now(), period=period, totals=totals, has_history=bool(turns),
-            )},
+            {
+                "role": "user",
+                "content": build_rag_prompt(
+                    question,
+                    entries,
+                    now=datetime.now(),
+                    period=period,
+                    totals=totals,
+                    has_history=bool(turns),
+                ),
+            },
         ]
         return PreparedChat(messages=messages, entries=entries)
 

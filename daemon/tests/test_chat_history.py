@@ -1,4 +1,5 @@
 """Saved chat conversations (#373): POST /chat persistence and /chat/conversations."""
+
 import asyncio
 import json
 import uuid
@@ -44,8 +45,11 @@ async def make_client(tmp_home):
 
 
 def _events(text: str) -> list[dict]:
-    return [json.loads(line[6:]) for line in text.splitlines()
-            if line.startswith("data: ") and line[6:] != "[DONE]"]
+    return [
+        json.loads(line[6:])
+        for line in text.splitlines()
+        if line.startswith("data: ") and line[6:] != "[DONE]"
+    ]
 
 
 async def test_fresh_db_has_the_chat_tables(tmp_home):
@@ -61,7 +65,9 @@ async def test_fresh_db_has_the_chat_tables(tmp_home):
 async def test_chat_saves_question_and_reply(make_client):
     cid = str(uuid.uuid4())
     async with make_client() as client:
-        resp = await client.post("/chat", json={"question": "how focused was i?", "conversation_id": cid})
+        resp = await client.post(
+            "/chat", json={"question": "how focused was i?", "conversation_id": cid}
+        )
         assert "".join(e.get("chunk", "") for e in _events(resp.text)) == "Mostly focused."
 
         listed = (await client.get("/chat/conversations")).json()
@@ -82,7 +88,12 @@ async def test_follow_up_appends_to_the_same_conversation(make_client):
         await client.post("/chat", json={"question": "and then?", "conversation_id": cid})
         conv = (await client.get(f"/chat/conversations/{cid}")).json()
     assert conv["title"] == "first"
-    assert [m["content"] for m in conv["messages"]] == ["first", "Mostly focused.", "and then?", "Mostly focused."]
+    assert [m["content"] for m in conv["messages"]] == [
+        "first",
+        "Mostly focused.",
+        "and then?",
+        "Mostly focused.",
+    ]
 
 
 async def test_failed_reply_is_saved_as_an_error(make_client):
@@ -92,7 +103,10 @@ async def test_failed_reply_is_saved_as_an_error(make_client):
         assert _events(resp.text)[1:] == [{"error": "Sorry, the model is offline."}]
         conv = (await client.get(f"/chat/conversations/{cid}")).json()
         listed = (await client.get("/chat/conversations")).json()
-    assert [(m["role"], m["error"]) for m in conv["messages"]] == [("user", False), ("assistant", True)]
+    assert [(m["role"], m["error"]) for m in conv["messages"]] == [
+        ("user", False),
+        ("assistant", True),
+    ]
     # An error reply never becomes the preview; the question does.
     assert listed[0]["preview"] == "hello?"
 
@@ -149,7 +163,9 @@ async def test_delete_conversation(make_client):
 
 async def test_bad_conversation_id_is_rejected(make_client):
     async with make_client() as client:
-        assert (await client.post("/chat", json={"question": "q", "conversation_id": "../x"})).status_code == 422
+        assert (
+            await client.post("/chat", json={"question": "q", "conversation_id": "../x"})
+        ).status_code == 422
         assert (await client.get("/chat/conversations/not-a-uuid")).status_code == 422
 
 
@@ -177,7 +193,9 @@ async def test_regenerate_replaces_the_last_reply_only(make_client):
     async with make_client(stream) as client:
         await client.post("/chat", json={"question": "q1", "conversation_id": cid})
         await client.post("/chat", json={"question": "q2", "conversation_id": cid})
-        await client.post("/chat", json={"question": "q2", "conversation_id": cid, "regenerate": True})
+        await client.post(
+            "/chat", json={"question": "q2", "conversation_id": cid, "regenerate": True}
+        )
         conv = (await client.get(f"/chat/conversations/{cid}")).json()
     assert [m["content"] for m in conv["messages"]] == ["q1", "one", "q2", "better two"]
 
@@ -194,12 +212,16 @@ async def test_a_stopped_reply_saved_late_does_not_follow_its_replacement(make_c
 
     async with make_client(slow) as client:
         ctx = client._transport.app.state.context
-        first = await chat_routes.chat_endpoint(chat_routes.ChatRequest(question="q", conversation_id=cid), ctx)
+        first = await chat_routes.chat_endpoint(
+            chat_routes.ChatRequest(question="q", conversation_id=cid), ctx
+        )
         assert "reading" in await first.body_iterator.__anext__()
         assert "Half an " in await first.body_iterator.__anext__()
 
         ctx.chat_service = _service(_answer)
-        await client.post("/chat", json={"question": "q", "conversation_id": str(cid), "regenerate": True})
+        await client.post(
+            "/chat", json={"question": "q", "conversation_id": str(cid), "regenerate": True}
+        )
         await first.body_iterator.aclose()  # only now does the stopped request end
         await asyncio.gather(*chat_routes._background_saves)
         conv = await repository.get_chat_conversation(str(cid))
@@ -213,13 +235,18 @@ async def test_a_reply_stopped_between_chunks_is_kept(make_client):
     cid = uuid.uuid4()
     async with make_client(_answer) as client:
         response = await chat_routes.chat_endpoint(
-            chat_routes.ChatRequest(question="q", conversation_id=cid), client._transport.app.state.context)
+            chat_routes.ChatRequest(question="q", conversation_id=cid),
+            client._transport.app.state.context,
+        )
         assert "reading" in await response.body_iterator.__anext__()
         assert "Mostly " in await response.body_iterator.__anext__()
         await response.body_iterator.aclose()
         await asyncio.gather(*chat_routes._background_saves)
         conv = await repository.get_chat_conversation(str(cid))
-    assert [(m["content"], m["error"]) for m in conv["messages"]] == [("q", False), ("Mostly ", True)]
+    assert [(m["content"], m["error"]) for m in conv["messages"]] == [
+        ("q", False),
+        ("Mostly ", True),
+    ]
 
 
 async def test_rename_keeps_the_order_and_survives_new_questions(make_client):
@@ -227,7 +254,9 @@ async def test_rename_keeps_the_order_and_survives_new_questions(make_client):
     async with make_client() as client:
         await client.post("/chat", json={"question": "old", "conversation_id": older})
         await client.post("/chat", json={"question": "new", "conversation_id": newer})
-        resp = await client.patch(f"/chat/conversations/{older}", json={"title": "  Release\n notes "})
+        resp = await client.patch(
+            f"/chat/conversations/{older}", json={"title": "  Release\n notes "}
+        )
         assert resp.status_code == 200
         listed = (await client.get("/chat/conversations")).json()
         assert [c["title"] for c in listed] == ["new", "Release notes"]
@@ -237,8 +266,12 @@ async def test_rename_keeps_the_order_and_survives_new_questions(make_client):
         assert [c["title"] for c in listed] == ["Release notes", "new"]
 
         for title in ("   ", "x" * 201):
-            assert (await client.patch(f"/chat/conversations/{older}", json={"title": title})).status_code == 422
-        assert (await client.patch(f"/chat/conversations/{uuid.uuid4()}", json={"title": "x"})).status_code == 404
+            assert (
+                await client.patch(f"/chat/conversations/{older}", json={"title": title})
+            ).status_code == 422
+        assert (
+            await client.patch(f"/chat/conversations/{uuid.uuid4()}", json={"title": "x"})
+        ).status_code == 404
 
 
 async def test_export_has_every_conversation(make_client, tmp_path):
@@ -256,14 +289,22 @@ async def test_export_has_every_conversation(make_client, tmp_path):
 
     await build_export_zip(tmp_path / "out.zip", include_screenshots=False, screenshot_key=None)
     with ZipFile(tmp_path / "out.zip") as zf:
-        chats = {n.removeprefix("chats/"): zf.read(n).decode() for n in zf.namelist() if n.startswith("chats/")}
+        chats = {
+            n.removeprefix("chats/"): zf.read(n).decode()
+            for n in zf.namelist()
+            if n.startswith("chats/")
+        }
     assert len(chats) == 3
     assert not any(set(name) & set('/\\:?*"<>| ') for name in chats)
-    by_id = {cid: next(text for name, text in chats.items() if name.endswith(f"-{cid[:8]}.md")) for cid in ids}
+    by_id = {
+        cid: next(text for name, text in chats.items() if name.endswith(f"-{cid[:8]}.md"))
+        for cid in ids
+    }
     assert by_id[ids[0]].startswith("# What/did: I do?\n")
     assert by_id[ids[0]].endswith(
         "## You\n\nWhat/did: I do?\n\n## 2brn\n\nYou coded [1].\n\n"
-        "Sources:\n\n1. Code, 2026-12-05 09:12: Wrote the parser\n")
+        "Sources:\n\n1. Code, 2026-12-05 09:12: Wrote the parser\n"
+    )
     assert "_No reply_" in by_id[ids[1]] and "stopped" in by_id[ids[1]]
 
 

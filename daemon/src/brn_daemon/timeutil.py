@@ -10,6 +10,7 @@ day-bucketing is correct in every timezone, not only UTC. Bounds are returned in
 the same naive-UTC format the timestamps are stored in, so they can be compared
 directly (``started_at >= ? AND started_at <= ?``) and still use the index.
 """
+
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta

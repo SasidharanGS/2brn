@@ -28,8 +28,7 @@ async def test_get_logs_returns_recent_lines():
     # Seed the buffer directly
     for msg in ["alpha", "beta", "gamma"]:
         record = logging.LogRecord(
-            name="test", level=logging.INFO, pathname="", lineno=0,
-            msg=msg, args=(), exc_info=None
+            name="test", level=logging.INFO, pathname="", lineno=0, msg=msg, args=(), exc_info=None
         )
         log_buffer.append(record)
 
@@ -49,8 +48,7 @@ async def test_get_logs_level_filter():
         (logging.ERROR, "error line"),
     ]:
         record = logging.LogRecord(
-            name="test", level=level, pathname="", lineno=0,
-            msg=msg, args=(), exc_info=None
+            name="test", level=level, pathname="", lineno=0, msg=msg, args=(), exc_info=None
         )
         log_buffer.append(record)
 

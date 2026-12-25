@@ -8,7 +8,9 @@ import pytest
 from brn_daemon import db as db_module
 from brn_daemon.db import ensure_brn_home, get_db_path, init_db
 
-posix_only = pytest.mark.skipif(sys.platform == "win32", reason="Windows has no Unix permission bits")
+posix_only = pytest.mark.skipif(
+    sys.platform == "win32", reason="Windows has no Unix permission bits"
+)
 
 
 @posix_only
@@ -39,26 +41,42 @@ def test_ensure_brn_home_creates_missing_parents(tmp_path, monkeypatch):
 async def test_init_db_creates_all_tables(tmp_home):
     await init_db()
     import aiosqlite
+
     async with aiosqlite.connect(get_db_path()) as conn:
         cursor = await conn.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
         )
         tables = {row[0] for row in await cursor.fetchall()}
     assert tables == {
-        "activities", "app_exclusions", "captures", "journals", "blog_posts",
-        "user_instructions", "plugins", "plugin_rules", "plugin_rule_executions",
-        "shared_notes", "devices", "chat_conversations", "chat_messages",
-        "vectors", "note_vectors", "search_model",
+        "activities",
+        "app_exclusions",
+        "captures",
+        "journals",
+        "blog_posts",
+        "user_instructions",
+        "plugins",
+        "plugin_rules",
+        "plugin_rule_executions",
+        "shared_notes",
+        "devices",
+        "chat_conversations",
+        "chat_messages",
+        "vectors",
+        "note_vectors",
+        "search_model",
     }
+
 
 async def test_init_db_idempotent(tmp_home):
     await init_db()
     await init_db()
     import aiosqlite
+
     async with aiosqlite.connect(get_db_path()) as conn:
         cursor = await conn.execute("SELECT COUNT(*) FROM captures")
         count = (await cursor.fetchone())[0]
     assert count == 0
+
 
 async def test_captures_table_schema(db):
     await db.execute(
@@ -76,12 +94,14 @@ async def test_captures_monitor_index_migration(tmp_home):
     import aiosqlite
 
     from brn_daemon.db import get_db_path, init_db
+
     await init_db()
     await init_db()  # second call — migration guard must not fail
     async with aiosqlite.connect(get_db_path()) as conn:
         cursor = await conn.execute("PRAGMA table_info(captures)")
         columns = {row[1] for row in await cursor.fetchall()}
     assert "monitor_index" in columns
+
 
 async def test_activities_table_schema(db):
     await db.execute(
@@ -94,12 +114,13 @@ async def test_activities_table_schema(db):
         "INSERT INTO activities (capture_id, started_at, summary, tags, task_category, "
         "task_category_confidence, productivity_state, productivity_confidence) "
         "VALUES (?, datetime('now'), 'coding', '[\"python\"]', 'work', 0.9, 'focused', 0.85)",
-        (capture_id,)
+        (capture_id,),
     )
     await db.commit()
     cursor = await db.execute("SELECT task_category, productivity_state FROM activities")
     row = await cursor.fetchone()
     assert row == ("work", "focused")
+
 
 async def test_journals_date_unique(db):
     await db.execute("INSERT INTO journals (date, content) VALUES ('2026-04-12', 'Day one')")
@@ -113,11 +134,13 @@ async def test_journals_schema_has_no_label_column(tmp_home):
     import aiosqlite
 
     from brn_daemon.db import get_db_path, init_db
+
     await init_db()
     async with aiosqlite.connect(get_db_path()) as conn:
         cursor = await conn.execute("PRAGMA table_info(journals)")
         columns = {row[1] for row in await cursor.fetchall()}
     assert "label" not in columns
+
 
 async def test_app_exclusions_name_unique(db):
     await db.execute("INSERT INTO app_exclusions (app_name) VALUES ('Slack')")
@@ -180,6 +203,7 @@ async def test_removed_default_exclusion_is_not_re_added(tmp_home):
     await init_db()  # daemon restart
     assert "1Password" not in await _excluded_apps()
 
+
 async def test_blog_posts_table_exists(db):
     cur = await db.execute(
         "SELECT name FROM sqlite_master WHERE type='table' AND name='blog_posts'"
@@ -187,26 +211,31 @@ async def test_blog_posts_table_exists(db):
     row = await cur.fetchone()
     assert row is not None, "blog_posts table should exist after init_db()"
 
+
 async def test_blog_posts_unique_date(db):
     from datetime import datetime
+
     now = datetime.now(UTC).isoformat()
     await db.execute(
         "INSERT INTO blog_posts (date, content, generated_at, edited_by_user) VALUES (?, ?, ?, 0)",
-        ("2026-04-26", "First post", now)
+        ("2026-04-26", "First post", now),
     )
     await db.commit()
     # Second insert for same date should raise
     import aiosqlite
+
     with pytest.raises(aiosqlite.IntegrityError):
         await db.execute(
             "INSERT INTO blog_posts (date, content, generated_at, edited_by_user) VALUES (?, ?, ?, 0)",
-            ("2026-04-26", "Duplicate", now)
+            ("2026-04-26", "Duplicate", now),
         )
+
 
 async def test_plugins_name_unique(db):
     await db.execute("INSERT INTO plugins (name, command) VALUES ('joplin', 'node')")
     await db.commit()
     import aiosqlite
+
     with pytest.raises(aiosqlite.IntegrityError):
         await db.execute("INSERT INTO plugins (name, command) VALUES ('joplin', 'other')")
         await db.commit()
@@ -258,6 +287,7 @@ async def test_activities_has_app_name_override_column(tmp_home):
     import aiosqlite
 
     from brn_daemon.db import get_db_path
+
     async with aiosqlite.connect(get_db_path()) as conn:
         cursor = await conn.execute("PRAGMA table_info(activities)")
         columns = {row[1] for row in await cursor.fetchall()}
@@ -267,6 +297,7 @@ async def test_activities_has_app_name_override_column(tmp_home):
 async def test_init_db_is_idempotent(tmp_home):
     """Running init_db twice must not raise — migrations must be safe to re-apply."""
     from brn_daemon.db import init_db
+
     await init_db()
     await init_db()  # second call: ALTER TABLE would fail if not caught correctly
 

@@ -5,6 +5,7 @@ A shared web page / text selection / note is persisted to the additive
 index (so chat finds it, like a Joplin note). Persistence is the guaranteed step;
 indexing is best-effort, and the next start or re-sync adds what is missing.
 """
+
 import logging
 
 import aiosqlite
@@ -62,7 +63,9 @@ async def _try_index_note(ctx: AppContext, note_id: int) -> bool:
         return False
 
 
-async def _note_for_client_id(conn: aiosqlite.Connection, client_id: str) -> NoteIngestResponse | None:
+async def _note_for_client_id(
+    conn: aiosqlite.Connection, client_id: str
+) -> NoteIngestResponse | None:
     cur = await conn.execute(
         f"SELECT id, {_EMBEDDED} FROM shared_notes WHERE client_id = ?", (client_id,)
     )

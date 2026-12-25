@@ -14,6 +14,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
+
 class ActivityRecord(BaseModel):
     id: int
     capture_id: int | None
@@ -29,6 +30,7 @@ class ActivityRecord(BaseModel):
     # summary is empty instead of showing a blank line.
     app_name: str | None = None
     window_title: str | None = None
+
 
 @router.get("/activities", response_model=list[ActivityRecord])
 async def get_activities(
@@ -64,16 +66,21 @@ async def get_activities(
             f"c.app_name, c.window_title "
             f"FROM activities a LEFT JOIN captures c ON c.id = a.capture_id "
             f"{where} ORDER BY a.started_at",
-            params
+            params,
         )
         rows = await cur.fetchall()
     return [
-        ActivityRecord(**{
-            **dict(r),
-            "started_at": r["started_at"] + "Z" if r["started_at"] and not r["started_at"].endswith("Z") else r["started_at"],
-        })
+        ActivityRecord(
+            **{
+                **dict(r),
+                "started_at": r["started_at"] + "Z"
+                if r["started_at"] and not r["started_at"].endswith("Z")
+                else r["started_at"],
+            }
+        )
         for r in rows
     ]
+
 
 @router.get("/activities/dates", response_model=list[str])
 async def get_activity_dates(month: str = Query(..., description="YYYY-MM")):
@@ -136,13 +143,14 @@ class OverrideRequest(BaseModel):
 @router.patch("/activities/{activity_id}/override")
 async def override_activity(activity_id: int, body: OverrideRequest):
     from brn_daemon.inference import VALID_CATEGORIES, VALID_STATES
+
     if body.task_category not in VALID_CATEGORIES or body.productivity_state not in VALID_STATES:
         raise HTTPException(400, "Invalid category or state")
     async with get_conn() as conn:
         cur = await conn.execute(
             "UPDATE activities SET task_category = ?, productivity_state = ?, "
             "category_overridden_by_user = 1 WHERE id = ?",
-            (body.task_category, body.productivity_state, activity_id)
+            (body.task_category, body.productivity_state, activity_id),
         )
         await conn.commit()
         if cur.rowcount == 0:

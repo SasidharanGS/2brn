@@ -25,8 +25,7 @@ async def _insert_capture(
     window_title: str = "w",
 ) -> int:
     cur = await conn.execute(
-        "INSERT INTO captures (captured_at, app_name, window_title, ocr_text) "
-        "VALUES (?, ?, ?, ?)",
+        "INSERT INTO captures (captured_at, app_name, window_title, ocr_text) VALUES (?, ?, ?, ?)",
         (captured_at, app_name, window_title, ocr_text),
     )
     await conn.commit()
@@ -60,8 +59,14 @@ async def test_clone_activity_copies_classification_to_new_capture(tmp_home, db)
     )
     row = await cur.fetchone()
     assert row == (
-        "2026-06-12T10:01:00", "Writing Python", '["coding"]', 7,
-        "work", "focused", 1, "VS Code",
+        "2026-06-12T10:01:00",
+        "Writing Python",
+        '["coding"]',
+        7,
+        "work",
+        "focused",
+        1,
+        "VS Code",
     )
 
 
@@ -87,11 +92,14 @@ def _ts(**delta) -> str:
     from datetime import UTC, datetime, timedelta
 
     from brn_daemon.timeutil import DB_TS_FMT
+
     return (datetime.now(UTC) - timedelta(**delta)).strftime(DB_TS_FMT)
 
 
 def _queue(tmp_home, chat_fn=None) -> InferenceQueue:
-    return InferenceQueue(chat_fn=chat_fn or AsyncMock(), db_path_fn=lambda: str(tmp_home / "2brn.db"))
+    return InferenceQueue(
+        chat_fn=chat_fn or AsyncMock(), db_path_fn=lambda: str(tmp_home / "2brn.db")
+    )
 
 
 async def test_backfill_queues_readable_unclassified_captures(tmp_home, db):
@@ -153,20 +161,20 @@ async def test_backfill_queues_newest_first_whatever_the_age(tmp_home, db):
 
     assert [queue._queue.get_nowait()[0] for _ in range(2)] == [newer, older]
 
+
 def test_build_prompt_includes_app_and_ocr():
     prompt = build_inference_prompt(
         app_name="Visual Studio Code",
         window_title="main.py — 2brn",
-        ocr_text="def capture_screen():\n    pass"
+        ocr_text="def capture_screen():\n    pass",
     )
     assert "Visual Studio Code" in prompt
     assert "main.py" in prompt
     assert "def capture_screen" in prompt
 
+
 def test_build_prompt_sparse_text_classifies_from_metadata_alone():
-    prompt = build_inference_prompt(
-        app_name="VLC", window_title="movie.mp4 — VLC", ocr_text="x7@"
-    )
+    prompt = build_inference_prompt(app_name="VLC", window_title="movie.mp4 — VLC", ocr_text="x7@")
     assert "VLC" in prompt
     assert "movie.mp4" in prompt
     assert "x7@" not in prompt  # OCR noise must not read as screen content
@@ -174,32 +182,34 @@ def test_build_prompt_sparse_text_classifies_from_metadata_alone():
 
 
 def test_build_prompt_readable_text_includes_ocr():
-    prompt = build_inference_prompt(
-        app_name="Code", window_title="main.py", ocr_text="a" * 30
-    )
+    prompt = build_inference_prompt(app_name="Code", window_title="main.py", ocr_text="a" * 30)
     assert "OCR text:" in prompt
     assert "window title alone" not in prompt
 
 
 def test_parse_valid_inference_response():
-    raw = json.dumps({
-        "summary": "User was writing Python code in VS Code.",
-        "tags": ["coding", "python"],
-        "task_category": "work",
-        "task_category_confidence": 0.92,
-        "productivity_state": "focused",
-        "productivity_confidence": 0.88
-    })
+    raw = json.dumps(
+        {
+            "summary": "User was writing Python code in VS Code.",
+            "tags": ["coding", "python"],
+            "task_category": "work",
+            "task_category_confidence": 0.92,
+            "productivity_state": "focused",
+            "productivity_confidence": 0.88,
+        }
+    )
     result = parse_inference_response(raw)
     assert isinstance(result, InferenceResult)
     assert result.task_category == "work"
     assert result.productivity_state == "focused"
     assert "coding" in result.tags
 
+
 def test_parse_handles_json_wrapped_in_markdown():
     raw = '```json\n{"summary":"test","tags":[],"task_category":"work","task_category_confidence":0.8,"productivity_state":"focused","productivity_confidence":0.7}\n```'
     result = parse_inference_response(raw)
     assert result.task_category == "work"
+
 
 def test_parse_invalid_response_returns_none():
     assert parse_inference_response("not json at all") is None
@@ -208,56 +218,65 @@ def test_parse_invalid_response_returns_none():
 def test_parse_non_object_json_returns_none():
     assert parse_inference_response('["work", "focused"]') is None
 
+
 def test_parse_unknown_category_falls_back_to_other():
-    raw = json.dumps({
-        "summary": "unknown",
-        "tags": [],
-        "task_category": "INVALID_CATEGORY",
-        "task_category_confidence": 0.5,
-        "productivity_state": "focused",
-        "productivity_confidence": 0.5
-    })
+    raw = json.dumps(
+        {
+            "summary": "unknown",
+            "tags": [],
+            "task_category": "INVALID_CATEGORY",
+            "task_category_confidence": 0.5,
+            "productivity_state": "focused",
+            "productivity_confidence": 0.5,
+        }
+    )
     result = parse_inference_response(raw)
     assert result.task_category == "other"
 
 
 def test_parse_response_with_app_name_override():
-    raw = json.dumps({
-        "summary": "User was watching a video.",
-        "tags": ["youtube", "video"],
-        "task_category": "play",
-        "task_category_confidence": 0.95,
-        "productivity_state": "chilling",
-        "productivity_confidence": 0.9,
-        "app_name": "YouTube"
-    })
+    raw = json.dumps(
+        {
+            "summary": "User was watching a video.",
+            "tags": ["youtube", "video"],
+            "task_category": "play",
+            "task_category_confidence": 0.95,
+            "productivity_state": "chilling",
+            "productivity_confidence": 0.9,
+            "app_name": "YouTube",
+        }
+    )
     result = parse_inference_response(raw)
     assert result.app_name_override == "YouTube"
 
 
 def test_parse_response_without_app_name_override():
-    raw = json.dumps({
-        "summary": "User was writing code.",
-        "tags": ["coding"],
-        "task_category": "work",
-        "task_category_confidence": 0.9,
-        "productivity_state": "focused",
-        "productivity_confidence": 0.85
-    })
+    raw = json.dumps(
+        {
+            "summary": "User was writing code.",
+            "tags": ["coding"],
+            "task_category": "work",
+            "task_category_confidence": 0.9,
+            "productivity_state": "focused",
+            "productivity_confidence": 0.85,
+        }
+    )
     result = parse_inference_response(raw)
     assert result.app_name_override is None
 
 
 def test_parse_response_with_null_app_name_override():
-    raw = json.dumps({
-        "summary": "User was writing code.",
-        "tags": ["coding"],
-        "task_category": "work",
-        "task_category_confidence": 0.9,
-        "productivity_state": "focused",
-        "productivity_confidence": 0.85,
-        "app_name": None
-    })
+    raw = json.dumps(
+        {
+            "summary": "User was writing code.",
+            "tags": ["coding"],
+            "task_category": "work",
+            "task_category_confidence": 0.9,
+            "productivity_state": "focused",
+            "productivity_confidence": 0.85,
+            "app_name": None,
+        }
+    )
     result = parse_inference_response(raw)
     assert result.app_name_override is None
 
@@ -268,15 +287,19 @@ async def test_started_at_stored_without_timezone_offset(tmp_home, db):
 
     import aiosqlite
 
-    fake_result = type("R", (), {
-        "summary": "test summary",
-        "tags": ["test"],
-        "task_category": "work",
-        "task_category_confidence": 0.9,
-        "productivity_state": "productive",
-        "productivity_confidence": 0.9,
-        "app_name_override": None,
-    })()
+    fake_result = type(
+        "R",
+        (),
+        {
+            "summary": "test summary",
+            "tags": ["test"],
+            "task_category": "work",
+            "task_category_confidence": 0.9,
+            "productivity_state": "productive",
+            "productivity_confidence": 0.9,
+            "app_name_override": None,
+        },
+    )()
 
     async def fake_chat(messages):
         return '{"summary": "test", "tags": [], "task_category": "work", "task_category_confidence": 0.9, "productivity_state": "productive", "productivity_confidence": 0.9}'
@@ -289,9 +312,12 @@ async def test_started_at_stored_without_timezone_offset(tmp_home, db):
     await db.commit()
 
     from brn_daemon.inference import InferenceQueue
+
     with patch("brn_daemon.inference.parse_inference_response", return_value=fake_result):
         queue = InferenceQueue(db_path_fn=lambda: str(tmp_home / "2brn.db"), chat_fn=fake_chat)
-        await queue._process_one(capture_id=1, app_name="TestApp", window_title="TestWin", ocr_text="hello")
+        await queue._process_one(
+            capture_id=1, app_name="TestApp", window_title="TestWin", ocr_text="hello"
+        )
 
     async with aiosqlite.connect(tmp_home / "2brn.db") as conn:
         cur = await conn.execute("SELECT started_at FROM activities LIMIT 1")
@@ -312,7 +338,9 @@ async def test_a_changed_rule_applies_to_the_next_capture(tmp_home, db):
         return GOOD
 
     queue = _queue(tmp_home, chat)
-    await db.execute("INSERT INTO user_instructions (title, body, created_at) VALUES ('t', 'do X', '2026')")
+    await db.execute(
+        "INSERT INTO user_instructions (title, body, created_at) VALUES ('t', 'do X', '2026')"
+    )
     await db.commit()
     await queue._process_one(await _insert_capture(db), "Code", "w", READABLE)
     await db.execute("UPDATE user_instructions SET body = 'do Y'")
@@ -392,11 +420,15 @@ async def test_process_one_uses_capture_time_for_started_at(tmp_home, db):
     """
     from brn_daemon.db import get_db_path
 
-    chat_fn = AsyncMock(return_value='{"summary":"s","tags":[],"task_category":"work","task_category_confidence":0.9,"productivity_state":"productive","productivity_confidence":0.8}')
+    chat_fn = AsyncMock(
+        return_value='{"summary":"s","tags":[],"task_category":"work","task_category_confidence":0.9,"productivity_state":"productive","productivity_confidence":0.8}'
+    )
     q = InferenceQueue(chat_fn=chat_fn, db_path_fn=get_db_path)
 
     captured_at = "2024-03-03T08:00:00.000000"
-    await db.execute("INSERT INTO captures (captured_at, app_name) VALUES (?, 'App')", (captured_at,))
+    await db.execute(
+        "INSERT INTO captures (captured_at, app_name) VALUES (?, 'App')", (captured_at,)
+    )
     await db.commit()
     capture_id = (await (await db.execute("SELECT last_insert_rowid()")).fetchone())[0]
 
@@ -485,16 +517,17 @@ async def test_sparse_backfill_second_pass_clones_after_representative_lands(tmp
 
 
 async def test_sparse_backfill_skips_captures_without_metadata(tmp_home, db):
-    await _insert_capture(
-        db, captured_at=_ts(hours=2), ocr_text="x", app_name="", window_title=""
-    )
+    await _insert_capture(db, captured_at=_ts(hours=2), ocr_text="x", app_name="", window_title="")
 
     queue = _queue(tmp_home)
     result = await queue.backfill_unclassified(include_sparse=True)
 
     assert result == {
-        "queued": 0, "remaining": 0,
-        "sparse_cloned": 0, "sparse_queued": 0, "sparse_deferred": 0,
+        "queued": 0,
+        "remaining": 0,
+        "sparse_cloned": 0,
+        "sparse_queued": 0,
+        "sparse_deferred": 0,
     }
 
 
@@ -507,11 +540,17 @@ async def test_backfill_default_response_has_no_sparse_keys(tmp_home, db):
 def test_parse_accepts_small_model_habits():
     """Capital letters and a comma-separated string of tags are still a classification."""
     from brn_daemon.inference import parse_inference_response
+
     result = parse_inference_response(
         'Here you go: {"summary": "Coding", "tags": "python, tests", "task_category": "Work", '
-        '"productivity_state": "Focused"}')
+        '"productivity_state": "Focused"}'
+    )
     assert result is not None
-    assert (result.tags, result.task_category, result.productivity_state) == (["python", "tests"], "work", "focused")
+    assert (result.tags, result.task_category, result.productivity_state) == (
+        ["python", "tests"],
+        "work",
+        "focused",
+    )
 
 
 # ── catch_up ─────────────────────────────────────────────────────────────────
@@ -542,6 +581,7 @@ class _Provider:
 async def running(tmp_home, db):
     """Start a queue with its catch-up, as the daemon does; stopped after the test."""
     from brn_daemon.db import get_db_path
+
     tasks = []
 
     def start(provider):
@@ -567,6 +607,7 @@ async def _classified(conn) -> int:
 
 async def test_catch_up_clears_a_backlog_larger_than_a_batch(running, db):
     from brn_daemon.inference import CATCH_UP_BATCH
+
     n = CATCH_UP_BATCH * 2 + 3
     for i in range(n):
         await _insert_capture(db, captured_at=_ts(days=40, minutes=i), ocr_text=READABLE)
@@ -575,6 +616,7 @@ async def test_catch_up_clears_a_backlog_larger_than_a_batch(running, db):
 
     async def done():
         return await _classified(db) == n
+
     await _until(done)
     assert len(provider.asked) == n
 
@@ -587,6 +629,7 @@ async def test_catch_up_tries_one_capture_while_the_provider_is_down(running, db
 
     async def first_batch():
         return len(provider.asked) == 20
+
     await _until(first_batch)
     await asyncio.sleep(0.1)
     assert len(provider.asked) == 20  # then it rests
@@ -594,6 +637,7 @@ async def test_catch_up_tries_one_capture_while_the_provider_is_down(running, db
 
     async def probed():
         return len(provider.asked) == 21
+
     await _until(probed)
     await asyncio.sleep(0.1)
     assert len(provider.asked) == 21
@@ -603,11 +647,14 @@ async def test_catch_up_tries_one_capture_while_the_provider_is_down(running, db
 
     async def done():
         return await _classified(db) == 30
+
     await _until(done)
 
 
 async def test_the_number_waiting_falls_as_captures_are_classified(tmp_home, db):
-    ids = [await _insert_capture(db, captured_at=_ts(hours=h), ocr_text=READABLE) for h in (1, 2, 3)]
+    ids = [
+        await _insert_capture(db, captured_at=_ts(hours=h), ocr_text=READABLE) for h in (1, 2, 3)
+    ]
     await _insert_capture(db, captured_at=_ts(hours=1), ocr_text="short")
     recent = await _insert_capture(db, captured_at=_ts(minutes=1), ocr_text=READABLE)
     provider = _Provider()
@@ -641,6 +688,7 @@ async def test_a_rejected_capture_is_sent_once_until_the_provider_changes(runnin
 
     async def settled():
         return await _classified(db) == 1 and len(provider.asked) == 2
+
     await _until(settled)
     q._wake_catch_up.set()
     await asyncio.sleep(0.1)
@@ -652,6 +700,7 @@ async def test_a_rejected_capture_is_sent_once_until_the_provider_changes(runnin
 
     async def asked_again():
         return len(provider.asked) == 3
+
     await _until(asked_again)
 
 
@@ -666,12 +715,16 @@ async def test_a_rejection_survives_a_restart(tmp_home, db, caplog, provider, st
     await queue._process_one(capture_id, "Code", "w", READABLE)
     assert len(provider.requests) == 1
     assert queue.failed_capture_ids == [capture_id]
-    [warning] = [r for r in caplog.records
-                 if r.name.startswith("brn_daemon.") and r.levelno >= logging.WARNING]
+    [warning] = [
+        r
+        for r in caplog.records
+        if r.name.startswith("brn_daemon.") and r.levelno >= logging.WARNING
+    ]
     assert warning.levelno == logging.WARNING and warning.exc_info is None
     assert warning.getMessage() == (
         f"Capture #{capture_id}: rejected by the provider: "
-        f"{'BadRequestError' if status == 400 else 'UnprocessableEntityError'}, HTTP {status}")
+        f"{'BadRequestError' if status == 400 else 'UnprocessableEntityError'}, HTTP {status}"
+    )
 
     restarted = _queue(tmp_home)
     assert await restarted._queue_unclassified(20) == (0, 0)  # the catch-up leaves it alone
@@ -679,7 +732,11 @@ async def test_a_rejection_survives_a_restart(tmp_home, db, caplog, provider, st
 
 
 def _status_error(kind: type[openai.APIStatusError], status: int) -> openai.APIStatusError:
-    return kind("private", response=httpx2.Response(status, request=httpx2.Request("POST", "http://x")), body=None)
+    return kind(
+        "private",
+        response=httpx2.Response(status, request=httpx2.Request("POST", "http://x")),
+        body=None,
+    )
 
 
 async def test_a_capture_deleted_while_it_is_being_rejected(tmp_home, db, caplog):
@@ -697,13 +754,17 @@ async def test_a_capture_deleted_while_it_is_being_rejected(tmp_home, db, caplog
     assert await (await db.execute("SELECT 1 FROM captures")).fetchone() is None
 
 
-@pytest.mark.parametrize("error", [
-    _status_error(openai.RateLimitError, 429),
-    _status_error(openai.InternalServerError, 503),
-    openai.APITimeoutError(httpx2.Request("POST", "http://x")),
-    httpx2.ReadTimeout("temporary"),
-    TimeoutError(),
-], ids=lambda e: type(e).__name__)
+@pytest.mark.parametrize(
+    "error",
+    [
+        _status_error(openai.RateLimitError, 429),
+        _status_error(openai.InternalServerError, 503),
+        openai.APITimeoutError(httpx2.Request("POST", "http://x")),
+        httpx2.ReadTimeout("temporary"),
+        TimeoutError(),
+    ],
+    ids=lambda e: type(e).__name__,
+)
 async def test_a_temporary_failure_is_tried_again(tmp_home, db, error):
     capture_id = await _insert_capture(db, captured_at=_ts(hours=2), ocr_text=READABLE)
     queue = _queue(tmp_home, AsyncMock(side_effect=error))

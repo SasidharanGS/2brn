@@ -3,6 +3,7 @@ per-capture classification routing.
 
 The keep/skip policy itself is covered in test_capture_policy.py.
 """
+
 import asyncio
 import itertools
 import threading
@@ -48,9 +49,7 @@ async def test_unchanged_heartbeat_reuses_memoised_ocr():
     rec = CaptureRecorder()
     rec.ocr_memos = {1: MonitorMemo(capture_id=7, ocr_text="hello world")}
     with patch("brn_daemon.capture_pipeline.extract_text") as mock_ocr:
-        results = await rec.ocr_kept_frames(
-            asyncio.get_running_loop(), [_kept(unchanged=True)]
-        )
+        results = await rec.ocr_kept_frames(asyncio.get_running_loop(), [_kept(unchanged=True)])
     assert results == [("hello world", True)]
     mock_ocr.assert_not_called()
 
@@ -59,9 +58,7 @@ async def test_changed_frame_gets_fresh_ocr():
     rec = CaptureRecorder()
     rec.ocr_memos = {1: MonitorMemo(capture_id=7, ocr_text="stale")}
     with patch("brn_daemon.capture_pipeline.extract_text", return_value="fresh text") as mock_ocr:
-        results = await rec.ocr_kept_frames(
-            asyncio.get_running_loop(), [_kept(unchanged=False)]
-        )
+        results = await rec.ocr_kept_frames(asyncio.get_running_loop(), [_kept(unchanged=False)])
     assert results == [("fresh text", False)]
     mock_ocr.assert_called_once()
 
@@ -150,8 +147,12 @@ async def test_sparse_with_metadata_queues_metadata_only_inference(tmp_home, db)
     rec = CaptureRecorder()
 
     await rec.record(
-        db, queue, _kept(app_name="VLC", window_title="movie.mp4"),
-        "/tmp/x.jpg", "x7@", False,
+        db,
+        queue,
+        _kept(app_name="VLC", window_title="movie.mp4"),
+        "/tmp/x.jpg",
+        "x7@",
+        False,
     )
 
     queue.enqueue.assert_awaited_once()
@@ -163,11 +164,17 @@ async def test_sparse_with_same_metadata_clones_instead_of_inferring(tmp_home, d
     source_id = await _seed_classified_capture(db)
     queue = _queue()
     rec = CaptureRecorder()
-    rec.sparse_memos = {1: SparseMemo(app_name="VLC", window_title="movie.mp4", capture_id=source_id)}
+    rec.sparse_memos = {
+        1: SparseMemo(app_name="VLC", window_title="movie.mp4", capture_id=source_id)
+    }
 
     await rec.record(
-        db, queue, _kept(app_name="VLC", window_title="movie.mp4"),
-        "/tmp/x.jpg", "x7@", False,
+        db,
+        queue,
+        _kept(app_name="VLC", window_title="movie.mp4"),
+        "/tmp/x.jpg",
+        "x7@",
+        False,
     )
 
     queue.enqueue.assert_not_awaited()
@@ -182,8 +189,12 @@ async def test_sparse_with_new_metadata_reinfers(tmp_home, db):
     rec.sparse_memos = {1: SparseMemo(app_name="VLC", window_title="old.mp4", capture_id=source_id)}
 
     await rec.record(
-        db, queue, _kept(app_name="VLC", window_title="new.mp4"),
-        "/tmp/x.jpg", "x7@", False,
+        db,
+        queue,
+        _kept(app_name="VLC", window_title="new.mp4"),
+        "/tmp/x.jpg",
+        "x7@",
+        False,
     )
 
     queue.enqueue.assert_awaited_once()
@@ -199,11 +210,17 @@ async def test_sparse_memo_without_landed_activity_falls_back_to_inference(tmp_h
     pending_id = cur.lastrowid  # capture with no activity row
     queue = _queue()
     rec = CaptureRecorder()
-    rec.sparse_memos = {1: SparseMemo(app_name="VLC", window_title="movie.mp4", capture_id=pending_id)}
+    rec.sparse_memos = {
+        1: SparseMemo(app_name="VLC", window_title="movie.mp4", capture_id=pending_id)
+    }
 
     await rec.record(
-        db, queue, _kept(app_name="VLC", window_title="movie.mp4"),
-        "/tmp/x.jpg", "x7@", False,
+        db,
+        queue,
+        _kept(app_name="VLC", window_title="movie.mp4"),
+        "/tmp/x.jpg",
+        "x7@",
+        False,
     )
 
     queue.enqueue.assert_awaited_once()
@@ -215,8 +232,12 @@ async def test_sparse_without_metadata_stays_unclassified(tmp_home, db):
     rec = CaptureRecorder()
 
     await rec.record(
-        db, queue, _kept(app_name="", window_title=""),
-        "/tmp/x.jpg", "x7@", False,
+        db,
+        queue,
+        _kept(app_name="", window_title=""),
+        "/tmp/x.jpg",
+        "x7@",
+        False,
     )
 
     queue.enqueue.assert_not_awaited()
@@ -306,29 +327,39 @@ async def test_each_monitor_shares_only_its_own_screenshot(tmp_home, db, fake_sa
     left, right = await _tick(db, rec, _kept(1)), await _tick(db, rec, _kept(2))
     loop = asyncio.get_running_loop()
 
-    mixed = await rec.save_kept_frames(loop, [_kept(1), _kept(2, unchanged=True), _kept(3)], key=None)
+    mixed = await rec.save_kept_frames(
+        loop, [_kept(1), _kept(2, unchanged=True), _kept(3)], key=None
+    )
 
     assert mixed[1] == right
     assert set(_files(tmp_home)) == {left, *mixed} and len({left, *mixed}) == 4
 
 
-async def test_an_unchanged_heartbeat_saves_again_when_the_last_file_is_gone(tmp_home, db, fake_save):
+async def test_an_unchanged_heartbeat_saves_again_when_the_last_file_is_gone(
+    tmp_home, db, fake_save
+):
     rec = CaptureRecorder()
     first = await _tick(db, rec, _kept())
     first.unlink()
     assert (await _tick(db, rec, _kept(unchanged=True))).exists()
 
 
-async def test_a_change_that_failed_to_record_does_not_leave_the_older_image_in_use(tmp_home, db, fake_save):
+async def test_a_change_that_failed_to_record_does_not_leave_the_older_image_in_use(
+    tmp_home, db, fake_save
+):
     rec = CaptureRecorder()
     first = await _tick(db, rec, _kept())
-    await rec.save_kept_frames(asyncio.get_running_loop(), [_kept()], key=None)  # then the tick fails
+    await rec.save_kept_frames(
+        asyncio.get_running_loop(), [_kept()], key=None
+    )  # then the tick fails
 
     # Unchanged from the screen that failed, not from the first one.
     assert await _tick(db, rec, _kept(unchanged=True)) != first
 
 
-async def test_an_unchanged_heartbeat_never_shares_a_file_in_the_other_form(tmp_home, db, fake_save):
+async def test_an_unchanged_heartbeat_never_shares_a_file_in_the_other_form(
+    tmp_home, db, fake_save
+):
     """Encryption switched while leaving existing files as they are."""
     rec = CaptureRecorder()
     plain = await _tick(db, rec, _kept())
@@ -336,7 +367,9 @@ async def test_an_unchanged_heartbeat_never_shares_a_file_in_the_other_form(tmp_
     assert plain.name.endswith(".jpg") and encrypted.name.endswith(".jpg.enc")
 
 
-async def test_the_capture_loop_writes_no_image_for_an_unchanged_heartbeat(tmp_home, db, fake_save, monkeypatch):
+async def test_the_capture_loop_writes_no_image_for_an_unchanged_heartbeat(
+    tmp_home, db, fake_save, monkeypatch
+):
     from brn_daemon import main as main_mod
     from brn_daemon.capture_policy import CapturePolicy
     from brn_daemon.config import load_config
@@ -353,7 +386,9 @@ async def test_the_capture_loop_writes_no_image_for_an_unchanged_heartbeat(tmp_h
     monkeypatch.setattr(main_mod, "_grab_or_hold", AsyncMock(return_value=([], [])))
     monkeypatch.setattr(CapturePolicy, "next_tick_seconds", lambda self, now: 0)
     monkeypatch.setattr(CapturePolicy, "select", select)
-    await asyncio.wait_for(main_mod._capture_loop(AppContext(), load_config(), _queue()), timeout=10)
+    await asyncio.wait_for(
+        main_mod._capture_loop(AppContext(), load_config(), _queue()), timeout=10
+    )
 
     cur = await db.execute("SELECT file_path FROM captures")
     assert [Path(r[0]) for r in await cur.fetchall()] == _files(tmp_home) * 2
@@ -362,9 +397,17 @@ async def test_the_capture_loop_writes_no_image_for_an_unchanged_heartbeat(tmp_h
 async def test_record_stores_the_monitor_name(tmp_home, db):
     rec = CaptureRecorder()
     named = KeptFrame(
-        frame=Frame(monitor_index=2, image=_IMG, monitor_rect={"left": 0, "top": 0},
-                    app_name="Code", window_title="window", monitor_name="LG ULTRAFINE"),
-        trigger="heartbeat", phash="0" * 16, unchanged=False,
+        frame=Frame(
+            monitor_index=2,
+            image=_IMG,
+            monitor_rect={"left": 0, "top": 0},
+            app_name="Code",
+            window_title="window",
+            monitor_name="LG ULTRAFINE",
+        ),
+        trigger="heartbeat",
+        phash="0" * 16,
+        unchanged=False,
     )
 
     await rec.record(db, _queue(), named, "/tmp/x.jpg", READABLE, False)
@@ -395,15 +438,17 @@ async def test_only_monitors_labelled_with_another_app_reach_the_keep_policy(tmp
         offered.extend(frames)
         raise asyncio.CancelledError  # one tick is enough
 
-    monkeypatch.setattr(main_mod, "_grab_or_hold", AsyncMock(
-        return_value=([], [(1, _IMG, left), (2, _IMG, right)])
-    ))
+    monkeypatch.setattr(
+        main_mod, "_grab_or_hold", AsyncMock(return_value=([], [(1, _IMG, left), (2, _IMG, right)]))
+    )
     monkeypatch.setattr(main_mod, "get_app_for_monitor", lambda rect, windows: labels[rect["left"]])
     monkeypatch.setattr(main_mod, "windows_on_monitor", lambda rect, windows: [("2brn", "2brn")])
     monkeypatch.setattr(main_mod, "monitor_names", lambda rects: [None for _ in rects])
     monkeypatch.setattr(CapturePolicy, "select", select)
 
-    await asyncio.wait_for(main_mod._capture_loop(AppContext(), load_config(), MagicMock()), timeout=10)
+    await asyncio.wait_for(
+        main_mod._capture_loop(AppContext(), load_config(), MagicMock()), timeout=10
+    )
 
     assert [(f.monitor_index, f.app_name) for f in offered] == [(2, "Code")]
 
@@ -411,7 +456,9 @@ async def test_only_monitors_labelled_with_another_app_reach_the_keep_policy(tmp
 # ── A slow grab (#248) ──────────────────────────────────────────────────────
 
 
-async def test_a_slow_grab_leaves_the_event_loop_free_and_never_overlaps_another(tmp_home, monkeypatch):
+async def test_a_slow_grab_leaves_the_event_loop_free_and_never_overlaps_another(
+    tmp_home, monkeypatch
+):
     from brn_daemon import main as main_mod
     from brn_daemon.capture_policy import CapturePolicy
     from brn_daemon.config import load_config
@@ -435,7 +482,9 @@ async def test_a_slow_grab_leaves_the_event_loop_free_and_never_overlaps_another
     monkeypatch.setattr(main_mod, "capture_all_monitors_with_rects", slow_grab)
     monkeypatch.setattr(CapturePolicy, "next_tick_seconds", lambda self, now: 0)
 
-    capture_loop = asyncio.create_task(main_mod._capture_loop(AppContext(), load_config(), MagicMock()))
+    capture_loop = asyncio.create_task(
+        main_mod._capture_loop(AppContext(), load_config(), MagicMock())
+    )
     await asyncio.wait_for(started.wait(), timeout=10)
     await asyncio.sleep(0.05)  # many ticks' worth: another grab would have started by now
     assert len(calls) == 1

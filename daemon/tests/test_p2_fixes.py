@@ -3,6 +3,7 @@ redaction (F-SEC-5), generated_at on journal edit (F-ROUTE-9), accurate purge
 months (F-ROUTE-9), JSON-RPC id normalisation
 (F-SEC-9), trigger time bounds (F-SEC-10), and args-schema validation
 (F-SEC-7)."""
+
 import json
 from unittest.mock import AsyncMock, MagicMock
 
@@ -13,6 +14,7 @@ from httpx import ASGITransport, AsyncClient
 async def test_captures_rejects_bad_date(tmp_home):
     from brn_daemon.db import init_db
     from brn_daemon.main import create_app
+
     await init_db()
     app = create_app()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as client:
@@ -27,7 +29,8 @@ def test_orchestrator_redacts_plugin_secrets(monkeypatch):
     from brn_daemon.plugins.orchestrator import PluginOrchestrator
 
     monkeypatch.setattr(
-        orch_mod, "get_plugin_env_value",
+        orch_mod,
+        "get_plugin_env_value",
         lambda name, key: "supersecret-token" if key == "TOKEN" else None,
     )
     o = PluginOrchestrator(event_bus=MagicMock(), scheduler=MagicMock(), chat_fn=MagicMock())
@@ -50,7 +53,8 @@ async def test_put_journal_sets_generated_at(tmp_home):
     app = create_app()
     ctx = app.state.context
     ctx.chat_service = ChatService(
-        chat_fn=fake_chat_fn, stream_fn=AsyncMock(),
+        chat_fn=fake_chat_fn,
+        stream_fn=AsyncMock(),
         search_index=MagicMock(),
     )
     ctx.inference_queue = MagicMock()
@@ -134,19 +138,26 @@ async def test_parse_rule_rejects_unknown_args_template_keys():
 
     from brn_daemon.plugins.rule_parser import RuleParseError, parse_rule
 
-    tools = [{
-        "name": "do_thing",
-        "description": "Does a thing",
-        "input_schema": {"type": "object", "properties": {
-            "title": {"type": "string"},
-        }},
-    }]
+    tools = [
+        {
+            "name": "do_thing",
+            "description": "Does a thing",
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string"},
+                },
+            },
+        }
+    ]
 
-    response = json.dumps({
-        "trigger": "manual",
-        "tool_name": "do_thing",
-        "args_template": {"title": "ok", "injected_key": "bad"},
-    })
+    response = json.dumps(
+        {
+            "trigger": "manual",
+            "tool_name": "do_thing",
+            "args_template": {"title": "ok", "injected_key": "bad"},
+        }
+    )
 
     async def fake_chat(_messages):
         return response

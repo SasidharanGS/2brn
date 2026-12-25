@@ -38,9 +38,12 @@ class StatusResponse(BaseModel):
 @router.get("/status", response_model=StatusResponse)
 async def get_status(ctx: AppContext = Depends(get_context)):
     status = (
-        "locked" if is_locked(ctx.screenshot_key)
-        else "paused" if ctx.paused
-        else "unavailable" if ctx.capture_unavailable
+        "locked"
+        if is_locked(ctx.screenshot_key)
+        else "paused"
+        if ctx.paused
+        else "unavailable"
+        if ctx.capture_unavailable
         else "capturing"
     )
     return StatusResponse(

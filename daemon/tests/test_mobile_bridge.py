@@ -32,6 +32,7 @@ async def client(tmp_home, monkeypatch):
 
 # ── config ────────────────────────────────────────────────────────────────────
 
+
 def test_config_lan_access_defaults_false(tmp_home):
     assert load_config().lan_access is False
 
@@ -44,6 +45,7 @@ def test_config_lan_access_round_trips(tmp_home):
 
 
 # ── /connection-info ────────────────────────────────────────────────────────────
+
 
 async def test_connection_info_shape(client):
     resp = await client.get("/connection-info")
@@ -120,6 +122,7 @@ async def test_connection_info_loopback_bind_is_not_lan(client, monkeypatch):
 
 # ── /settings lan_access ────────────────────────────────────────────────────────
 
+
 async def test_settings_exposes_lan_access(client):
     resp = await client.get("/settings")
     assert resp.status_code == 200
@@ -135,6 +138,7 @@ async def test_settings_put_toggles_lan_access(client):
 
 
 # ── /ingest/note ────────────────────────────────────────────────────────────────
+
 
 async def test_ingest_note_persists_without_embedding(client):
     resp = await client.post(
@@ -201,10 +205,13 @@ async def test_a_note_that_could_not_be_embedded_is_saved_and_says_so(client, se
     client.ctx.search_index = SearchIndex(search_model)
     search_model.fail_after = 0
     assert (await client.post("/ingest/note", json={"text": "keep me"})).json()["embedded"] is False
-    assert [(n["text"], n["embedded"]) for n in (await client.get("/ingest/notes")).json()] == [("keep me", False)]
+    assert [(n["text"], n["embedded"]) for n in (await client.get("/ingest/notes")).json()] == [
+        ("keep me", False)
+    ]
 
 
 # ── /ingest/note idempotency (client_id) ────────────────────────────────────────
+
 
 async def test_ingest_note_same_client_id_returns_existing_note(client, search_model):
     client.ctx.search_index = SearchIndex(search_model)
@@ -283,7 +290,9 @@ async def test_init_db_adds_client_id_to_existing_shared_notes(tmp_home):
     await init_db()
 
     async with aiosqlite.connect(get_db_path()) as conn:
-        cols = {r[1] for r in await (await conn.execute("PRAGMA table_info(shared_notes)")).fetchall()}
+        cols = {
+            r[1] for r in await (await conn.execute("PRAGMA table_info(shared_notes)")).fetchall()
+        }
         indexes = {
             r[1] for r in await (await conn.execute("PRAGMA index_list(shared_notes)")).fetchall()
         }
@@ -295,6 +304,7 @@ async def test_init_db_adds_client_id_to_existing_shared_notes(tmp_home):
 
 # ── pairing helper ──────────────────────────────────────────────────────────────
 
+
 def test_build_pairing_url_encoding():
     from brn_daemon.pair import build_pairing_url
 
@@ -305,6 +315,7 @@ def test_build_pairing_url_encoding():
 
 
 # ── /ingest/note edge cases ─────────────────────────────────────────────────────
+
 
 async def test_ingest_note_strips_whitespace_but_keeps_content(client):
     """Text with leading/trailing whitespace is accepted after stripping."""
@@ -356,8 +367,10 @@ async def test_delete_note_removes_from_listing(client):
 
 # ── pair.py edge cases ──────────────────────────────────────────────────────────
 
+
 def test_build_pairing_url_minimal():
     from brn_daemon.pair import build_pairing_url
+
     url = build_pairing_url("http://192.168.0.1:7842", "simpletoken")
     assert url.startswith("twobrn://pair?u=")
     assert "t=simpletoken" in url
@@ -365,12 +378,14 @@ def test_build_pairing_url_minimal():
 
 def test_build_pairing_url_special_chars_in_token():
     from brn_daemon.pair import build_pairing_url
+
     url = build_pairing_url("http://10.0.0.1:7842", "a+b=c&d")
     assert "a+b=c&d" not in url
     assert "a%2Bb%3Dc%26d" in url
 
 
 # ── /connection-info extended ───────────────────────────────────────────────────
+
 
 async def test_connection_info_lan_access_true_reflected(client, monkeypatch):
     """Enabling lan_access via PUT /settings shows as configured immediately, but the

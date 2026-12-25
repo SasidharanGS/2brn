@@ -5,8 +5,13 @@ from brn_daemon.log_buffer import LogBuffer, LogBufferHandler, log_buffer
 def test_buffer_appends_and_gets():
     buf = LogBuffer()
     record = logging.LogRecord(
-        name="test", level=logging.INFO, pathname="", lineno=0,
-        msg="hello world", args=(), exc_info=None
+        name="test",
+        level=logging.INFO,
+        pathname="",
+        lineno=0,
+        msg="hello world",
+        args=(),
+        exc_info=None,
     )
     buf.append(record)
     lines = buf.get()
@@ -24,8 +29,7 @@ def test_buffer_level_filter():
         (logging.ERROR, "error msg"),
     ]:
         record = logging.LogRecord(
-            name="test", level=level, pathname="", lineno=0,
-            msg=msg, args=(), exc_info=None
+            name="test", level=level, pathname="", lineno=0, msg=msg, args=(), exc_info=None
         )
         buf.append(record)
 
@@ -42,8 +46,13 @@ def test_buffer_limit():
     buf = LogBuffer()
     for i in range(20):
         record = logging.LogRecord(
-            name="test", level=logging.INFO, pathname="", lineno=0,
-            msg=f"msg {i}", args=(), exc_info=None
+            name="test",
+            level=logging.INFO,
+            pathname="",
+            lineno=0,
+            msg=f"msg {i}",
+            args=(),
+            exc_info=None,
         )
         buf.append(record)
     lines = buf.get(limit=5)
@@ -56,8 +65,13 @@ def test_buffer_max_lines_circular():
     buf = LogBuffer(max_lines=5)
     for i in range(10):
         record = logging.LogRecord(
-            name="test", level=logging.INFO, pathname="", lineno=0,
-            msg=f"msg {i}", args=(), exc_info=None
+            name="test",
+            level=logging.INFO,
+            pathname="",
+            lineno=0,
+            msg=f"msg {i}",
+            args=(),
+            exc_info=None,
         )
         buf.append(record)
     lines = buf.get()
@@ -78,8 +92,7 @@ def test_buffer_level_normalisation():
         (logging.CRITICAL, "ERROR"),
     ]:
         record = logging.LogRecord(
-            name="test", level=level, pathname="", lineno=0,
-            msg="x", args=(), exc_info=None
+            name="test", level=level, pathname="", lineno=0, msg="x", args=(), exc_info=None
         )
         buf.append(record)
     lines = buf.get()

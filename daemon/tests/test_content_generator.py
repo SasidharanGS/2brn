@@ -1,4 +1,5 @@
 """Tests for the shared content generator helpers."""
+
 import pytest
 import aiosqlite
 from datetime import datetime, timezone
@@ -25,6 +26,7 @@ async def test_load_active_instruction_bodies_returns_enabled_only(tmp_home, db)
 
 async def test_load_active_instruction_bodies_empty(tmp_home, db):
     from brn_daemon.content_generator import load_active_instruction_bodies
+
     assert await load_active_instruction_bodies() == []
 
 
@@ -107,20 +109,31 @@ async def test_upsert_generated_content_skips_user_edited(tmp_home, db):
 
 def test_condense_drops_heartbeat_repeats_even_when_monitors_interleave():
     from brn_daemon.content_generator import condense_summaries
-    day = ["Editing report", "Editing report", "Reading mail", "Editing report",
-           "Reading mail", "Editing report", "Lunch break", "Editing report"]
+
+    day = [
+        "Editing report",
+        "Editing report",
+        "Reading mail",
+        "Editing report",
+        "Reading mail",
+        "Editing report",
+        "Lunch break",
+        "Editing report",
+    ]
     # Each repeat is within the last few summaries kept, so it adds nothing.
     assert condense_summaries(day) == ["Editing report", "Reading mail", "Lunch break"]
 
 
 def test_condense_keeps_a_task_you_come_back_to_much_later():
     from brn_daemon.content_generator import condense_summaries
+
     day = ["Planning"] + [f"Task {i}" for i in range(6)] + ["Planning"]
     assert condense_summaries(day) == day
 
 
 def test_condense_caps_a_busy_day_by_sampling_evenly_in_order():
     from brn_daemon.content_generator import MAX_SUMMARIES, condense_summaries
+
     day = [f"Activity {i}" for i in range(1000)]
     kept = condense_summaries(day)
     assert len(kept) == MAX_SUMMARIES

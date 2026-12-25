@@ -1,4 +1,5 @@
 """The retention purge runs even when the machine is asleep at 02:00."""
+
 from datetime import datetime, timedelta
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler

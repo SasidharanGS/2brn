@@ -1,4 +1,5 @@
 """The AI client, against a local server that speaks both protocols (conftest.StubProvider)."""
+
 import asyncio
 import json
 from contextlib import aclosing
@@ -36,33 +37,47 @@ async def _streamed(client: ChatClient) -> list[str]:
 
 # ── Where requests go ────────────────────────────────────────────────────────
 
-@pytest.mark.parametrize(("provider_type", "saved", "used"), [
-    # No address: the provider's documented OpenAI-compatible one.
-    ("openai", "", "https://api.openai.com/v1"),
-    ("anthropic", "", "https://api.anthropic.com/v1"),
-    ("groq", "", "https://api.groq.com/openai/v1"),
-    ("together", "", "https://api.together.ai/v1"),
-    ("cohere", "", "https://api.cohere.ai/compatibility/v1"),
-    ("ollama", "", "http://localhost:11434"),
-    # The user's own address wins.
-    ("groq", "https://proxy.example/groq/v1/", "https://proxy.example/groq/v1"),
-    ("openai_compatible", "http://localhost:1234", "http://localhost:1234"),
-    ("azure", "https://me.openai.azure.com/openai/v1/", "https://me.openai.azure.com/openai/v1"),
-    # Saved by 0.2.0, which added the path itself.
-    ("azure", "https://me.openai.azure.com/", "https://me.openai.azure.com/openai/v1"),
-    ("anthropic", "https://api.anthropic.com", "https://api.anthropic.com/v1"),
-    # Ollama's own API, however it was set up.
-    ("ollama", "http://localhost:11434/v1", "http://localhost:11434"),
-    ("openai_compatible", "http://localhost:11434/v1/", "http://localhost:11434"),
-    ("ollama", "http://192.168.1.20:11434/", "http://192.168.1.20:11434"),
-])
+
+@pytest.mark.parametrize(
+    ("provider_type", "saved", "used"),
+    [
+        # No address: the provider's documented OpenAI-compatible one.
+        ("openai", "", "https://api.openai.com/v1"),
+        ("anthropic", "", "https://api.anthropic.com/v1"),
+        ("groq", "", "https://api.groq.com/openai/v1"),
+        ("together", "", "https://api.together.ai/v1"),
+        ("cohere", "", "https://api.cohere.ai/compatibility/v1"),
+        ("ollama", "", "http://localhost:11434"),
+        # The user's own address wins.
+        ("groq", "https://proxy.example/groq/v1/", "https://proxy.example/groq/v1"),
+        ("openai_compatible", "http://localhost:1234", "http://localhost:1234"),
+        (
+            "azure",
+            "https://me.openai.azure.com/openai/v1/",
+            "https://me.openai.azure.com/openai/v1",
+        ),
+        # Saved by 0.2.0, which added the path itself.
+        ("azure", "https://me.openai.azure.com/", "https://me.openai.azure.com/openai/v1"),
+        ("anthropic", "https://api.anthropic.com", "https://api.anthropic.com/v1"),
+        # Ollama's own API, however it was set up.
+        ("ollama", "http://localhost:11434/v1", "http://localhost:11434"),
+        ("openai_compatible", "http://localhost:11434/v1/", "http://localhost:11434"),
+        ("ollama", "http://192.168.1.20:11434/", "http://192.168.1.20:11434"),
+    ],
+)
 def test_where_requests_go(provider_type, saved, used):
     assert api_url(provider_type, saved) == used
 
 
-@pytest.mark.parametrize("settings", [
-    dict(type="openai_compatible", model="m"), dict(type="azure", model="m"), dict(type="openai"),
-], ids=["no address", "azure without address", "no model"])
+@pytest.mark.parametrize(
+    "settings",
+    [
+        dict(type="openai_compatible", model="m"),
+        dict(type="azure", model="m"),
+        dict(type="openai"),
+    ],
+    ids=["no address", "azure without address", "no model"],
+)
 async def test_nothing_is_sent_before_the_provider_is_set_up(tmp_home, no_waiting, settings):
     """A new install captures before the user picks a provider: its screens must not go
     to OpenAI because that is the default address."""
@@ -77,19 +92,28 @@ async def test_nothing_is_sent_before_the_provider_is_set_up(tmp_home, no_waitin
     no_waiting.assert_not_called()
 
 
-@pytest.mark.parametrize(("url", "proxies", "used"), [
-    ("https://api.openai.com/v1", {}, None),
-    ("https://api.openai.com/v1", {"http": "http://p:1", "https": "http://p:2"}, "http://p:2"),
-    ("https://api.openai.com/v1", {"all": "p:3"}, "http://p:3"),
-    ("https://gateway.corp/v1", {"https": "http://p:2"}, None),  # one of the system's exceptions
-    ("http://localhost:11434", {"http": "http://p:1"}, None),
-    ("http://127.0.0.1:1234/v1", {"http": "http://p:1"}, None),
-])
+@pytest.mark.parametrize(
+    ("url", "proxies", "used"),
+    [
+        ("https://api.openai.com/v1", {}, None),
+        ("https://api.openai.com/v1", {"http": "http://p:1", "https": "http://p:2"}, "http://p:2"),
+        ("https://api.openai.com/v1", {"all": "p:3"}, "http://p:3"),
+        (
+            "https://gateway.corp/v1",
+            {"https": "http://p:2"},
+            None,
+        ),  # one of the system's exceptions
+        ("http://localhost:11434", {"http": "http://p:1"}, None),
+        ("http://127.0.0.1:1234/v1", {"http": "http://p:1"}, None),
+    ],
+)
 def test_the_systems_proxy(url, proxies, used):
     """A model on this computer is reached directly even when the system doesn't list it
     as an exception: its prompts must not go through a company's proxy."""
-    with patch("brn_daemon.llm.getproxies", lambda: proxies), \
-         patch("brn_daemon.llm.proxy_bypass", lambda host: host == "gateway.corp"):
+    with (
+        patch("brn_daemon.llm.getproxies", lambda: proxies),
+        patch("brn_daemon.llm.proxy_bypass", lambda host: host == "gateway.corp"),
+    ):
         assert _proxy(url) == used
 
 
@@ -106,6 +130,7 @@ async def test_a_local_model_answers_whatever_the_proxy(provider, protocol, monk
 
 
 # ── Requests and replies ─────────────────────────────────────────────────────
+
 
 async def test_an_openai_style_request(provider, memory_keyring):
     memory_keyring.set_password("2brn", "chat_api_key", "sk-1")
@@ -124,8 +149,13 @@ async def test_an_ollama_request(provider, memory_keyring):
     assert await ChatClient().complete(HI) == "ok"
     [request] = provider.requests
     assert request["path"] == "/api/chat"
-    assert request["body"] == {"model": "m", "messages": HI, "stream": False, "think": False,
-                               "options": {"num_ctx": 16384}}
+    assert request["body"] == {
+        "model": "m",
+        "messages": HI,
+        "stream": False,
+        "think": False,
+        "options": {"num_ctx": 16384},
+    }
     assert request["headers"]["authorization"] == "Bearer k"
     assert request["headers"]["x-team"] == "a"
 
@@ -154,17 +184,24 @@ async def test_reload_moves_everyone_who_shares_the_client(provider):
     client.reload()
     await complete(HI)
     assert [(r["path"], r["body"]["model"]) for r in provider.requests] == [
-        ("/v1/chat/completions", "m"), ("/api/chat", "new")]
+        ("/v1/chat/completions", "m"),
+        ("/api/chat", "new"),
+    ]
 
 
 async def test_a_mistyped_address_fails_the_call_not_the_start(tmp_home, no_waiting):
-    save_config(Config(chat_provider=ProviderConfig(type="openai", base_url="http://localhost:abc", model="m")))
+    save_config(
+        Config(
+            chat_provider=ProviderConfig(type="openai", base_url="http://localhost:abc", model="m")
+        )
+    )
     client = ChatClient()
     with pytest.raises(httpx2.InvalidURL):
         await client.complete(HI)
 
 
 # ── Failures ─────────────────────────────────────────────────────────────────
+
 
 @both_protocols
 @pytest.mark.parametrize("status", [429, 500])
@@ -233,8 +270,10 @@ async def test_an_ollama_reply_that_just_stops_is_an_error(provider):
 async def test_a_silent_provider_is_given_up_on(provider, protocol, no_waiting):
     provider.configure(protocol)
     provider.replies = [Reply(pieces=(), hangs=True)]
-    with patch("brn_daemon.llm.CHAT_TIMEOUT_SECONDS", 0.05), \
-         pytest.raises((openai.APITimeoutError, httpx2.ReadTimeout)):
+    with (
+        patch("brn_daemon.llm.CHAT_TIMEOUT_SECONDS", 0.05),
+        pytest.raises((openai.APITimeoutError, httpx2.ReadTimeout)),
+    ):
         await ChatClient().complete(HI)
     assert len(provider.requests) == 3
 
@@ -242,12 +281,18 @@ async def test_a_silent_provider_is_given_up_on(provider, protocol, no_waiting):
 async def test_a_reply_without_an_answer_is_an_error(provider, no_waiting):
     """An address without its /v1 can answer with a web page."""
     provider.configure("openai")
-    with patch("openai.resources.chat.completions.AsyncCompletions.create", AsyncMock(return_value="<html>")), \
-         pytest.raises(ValueError, match="empty response"):
+    with (
+        patch(
+            "openai.resources.chat.completions.AsyncCompletions.create",
+            AsyncMock(return_value="<html>"),
+        ),
+        pytest.raises(ValueError, match="empty response"),
+    ):
         await ChatClient().complete(HI)
 
 
 # ── Stopping a reply ─────────────────────────────────────────────────────────
+
 
 @both_protocols
 async def test_stopping_a_reply_closes_the_connection(provider, protocol):
@@ -270,7 +315,8 @@ async def test_a_chat_client_that_leaves_stops_the_model(provider, protocol, db)
     client = ChatClient()
     app = create_app()
     app.state.context.chat_service = ChatService(
-        chat_fn=client.complete, stream_fn=client.stream,
+        chat_fn=client.complete,
+        stream_fn=client.stream,
         search_index=MagicMock(search=AsyncMock(return_value=[])),
     )
     question = json.dumps({"question": "what did I do?"}).encode()
@@ -287,16 +333,29 @@ async def test_a_chat_client_that_leaves_stops_the_model(provider, protocol, db)
             answered.set()
 
     async with asyncio.timeout(5):
-        await app({
-            "type": "http", "asgi": {"version": "3.0", "spec_version": "2.3"}, "http_version": "1.1",
-            "method": "POST", "scheme": "http", "path": "/chat", "raw_path": b"/chat", "query_string": b"",
-            "root_path": "", "headers": [(b"content-type", b"application/json")],
-            "client": ("127.0.0.1", 1), "server": ("127.0.0.1", 7842),
-        }, receive, send)
+        await app(
+            {
+                "type": "http",
+                "asgi": {"version": "3.0", "spec_version": "2.3"},
+                "http_version": "1.1",
+                "method": "POST",
+                "scheme": "http",
+                "path": "/chat",
+                "raw_path": b"/chat",
+                "query_string": b"",
+                "root_path": "",
+                "headers": [(b"content-type", b"application/json")],
+                "client": ("127.0.0.1", 1),
+                "server": ("127.0.0.1", 7842),
+            },
+            receive,
+            send,
+        )
         await provider.client_left.wait()
 
 
 # ── Reasoning ────────────────────────────────────────────────────────────────
+
 
 async def test_a_provider_that_refuses_no_reasoning_is_asked_once(provider):
     provider.configure("openai_compatible")
@@ -315,15 +374,23 @@ async def test_a_refused_prompt_doesnt_turn_reasoning_back_on(provider):
     for _ in range(2):
         with pytest.raises(openai.BadRequestError):
             await client.complete(HI)
-    assert [r["body"].get("reasoning_effort") for r in provider.requests] == ["none", None, "none", None]
+    assert [r["body"].get("reasoning_effort") for r in provider.requests] == [
+        "none",
+        None,
+        "none",
+        None,
+    ]
 
 
-@pytest.mark.parametrize(("pieces", "reply"), [
-    (("<thi", "nk>hmm", " {", "</think>", "\n\nYou", " coded."), "You coded."),
-    (("<", "b>bold"), "<b>bold"),
-    (("5 < 6", " <think>"), "5 < 6 <think>"),
-    (("<think>never ends",), ""),
-])
+@pytest.mark.parametrize(
+    ("pieces", "reply"),
+    [
+        (("<thi", "nk>hmm", " {", "</think>", "\n\nYou", " coded."), "You coded."),
+        (("<", "b>bold"), "<b>bold"),
+        (("5 < 6", " <think>"), "5 < 6 <think>"),
+        (("<think>never ends",), ""),
+    ],
+)
 @both_protocols
 async def test_reasoning_inside_the_reply_is_left_out(provider, protocol, pieces, reply):
     provider.configure(protocol)
@@ -338,10 +405,15 @@ async def test_reasoning_inside_a_whole_reply_is_left_out(provider, protocol):
     assert await ChatClient().complete(HI) == "Hi"
 
 
-@pytest.mark.parametrize("text", [
-    '{"a": {"b": 1}}', '```json\n{"a": {"b": 1}}\n```', 'Sure! {"a": {"b": 1}} Hope that helps {}',
-    '<think>maybe {"a": 2}</think>{"a": {"b": 1}}',
-])
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"a": {"b": 1}}',
+        '```json\n{"a": {"b": 1}}\n```',
+        'Sure! {"a": {"b": 1}} Hope that helps {}',
+        '<think>maybe {"a": 2}</think>{"a": {"b": 1}}',
+    ],
+)
 def test_json_is_found_whatever_surrounds_it(text):
     assert parse_json_object(text) == {"a": {"b": 1}}
 
@@ -388,5 +460,3 @@ async def test_stopping_a_chat_lets_classification_continue():
     async with asyncio.timeout(1):
         async with turns.background():
             pass
-
-

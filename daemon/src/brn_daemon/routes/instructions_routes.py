@@ -59,7 +59,9 @@ async def create_instruction(body: CreateInstructionRequest):
         )
         await conn.commit()
         row_id: int = cur.lastrowid  # type: ignore[assignment]
-    return UserInstruction(id=row_id, title=body.title, body=body.body, enabled=body.enabled, created_at=now)
+    return UserInstruction(
+        id=row_id, title=body.title, body=body.body, enabled=body.enabled, created_at=now
+    )
 
 
 @router.put("/instructions/{instruction_id}", response_model=UserInstruction)
@@ -73,8 +75,8 @@ async def update_instruction(instruction_id: int, body: UpdateInstructionRequest
         row = await cur.fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Instruction not found")
-        new_title   = body.title   if body.title   is not None else row["title"]
-        new_body    = body.body    if body.body    is not None else row["body"]
+        new_title = body.title if body.title is not None else row["title"]
+        new_body = body.body if body.body is not None else row["body"]
         new_enabled = body.enabled if body.enabled is not None else bool(row["enabled"])
         await conn.execute(
             "UPDATE user_instructions SET title = ?, body = ?, enabled = ? WHERE id = ?",
@@ -93,9 +95,7 @@ async def update_instruction(instruction_id: int, body: UpdateInstructionRequest
 @router.delete("/instructions/{instruction_id}", status_code=204)
 async def delete_instruction(instruction_id: int):
     async with get_conn() as conn:
-        cur = await conn.execute(
-            "DELETE FROM user_instructions WHERE id = ?", (instruction_id,)
-        )
+        cur = await conn.execute("DELETE FROM user_instructions WHERE id = ?", (instruction_id,))
         await conn.commit()
         if cur.rowcount == 0:
             raise HTTPException(status_code=404, detail="Instruction not found")

@@ -10,6 +10,7 @@ Why not the official `mcp` Python SDK?
 Protocol: MCP 2024-11-05 over stdio JSON-RPC 2.0.
 Timeout: 30s per tool call.
 """
+
 import asyncio
 import json
 import logging
@@ -22,14 +23,26 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 _BASE_ENV_KEYS = {
-    "PATH", "HOME", "USER", "LOGNAME",
-    "LANG", "LC_ALL", "LC_CTYPE",
-    "TMPDIR", "TEMP", "TMP",
-    "TERM", "COLORTERM",
+    "PATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "TMPDIR",
+    "TEMP",
+    "TMP",
+    "TERM",
+    "COLORTERM",
 }
 _WINDOWS_ENV_KEYS = {
-    "SYSTEMROOT", "SYSTEMDRIVE", "COMSPEC",
-    "USERPROFILE", "APPDATA", "LOCALAPPDATA",
+    "SYSTEMROOT",
+    "SYSTEMDRIVE",
+    "COMSPEC",
+    "USERPROFILE",
+    "APPDATA",
+    "LOCALAPPDATA",
 }
 
 
@@ -43,6 +56,7 @@ def _build_subprocess_env(plugin_env: dict[str, str]) -> dict[str, str]:
     allowed = _BASE_ENV_KEYS | (_WINDOWS_ENV_KEYS if platform.system() == "Windows" else set())
     base = {k: v for k, v in os.environ.items() if k in allowed}
     return {**base, **plugin_env}
+
 
 # JSON-RPC error code for "method not found" / generic invalid response.
 MCP_PROTOCOL_VERSION = "2024-11-05"
@@ -140,11 +154,14 @@ class MCPClient:
 
         # MCP handshake.
         try:
-            await self._request("initialize", {
-                "protocolVersion": MCP_PROTOCOL_VERSION,
-                "capabilities": {},
-                "clientInfo": {"name": "2brn", "version": "0.1.0"},
-            })
+            await self._request(
+                "initialize",
+                {
+                    "protocolVersion": MCP_PROTOCOL_VERSION,
+                    "capabilities": {},
+                    "clientInfo": {"name": "2brn", "version": "0.1.0"},
+                },
+            )
             await self._notify("notifications/initialized", {})
             self._initialized = True
         except Exception:
@@ -341,7 +358,8 @@ class MCPClientPool:
         if len(self._clients) < MAX_PLUGIN_CLIENTS:
             return
         candidates = [
-            (t, pid) for pid, t in self._last_used.items()
+            (t, pid)
+            for pid, t in self._last_used.items()
             if pid != keep_id and pid in self._clients
         ]
         if not candidates:

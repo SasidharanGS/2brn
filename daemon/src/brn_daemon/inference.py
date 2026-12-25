@@ -14,8 +14,25 @@ from brn_daemon.timeutil import DB_TS_FMT, utc_now_iso
 
 logger = logging.getLogger(__name__)
 
-VALID_CATEGORIES = {"work", "research", "play", "learning", "communication", "creative", "admin", "other"}
-VALID_STATES = {"productive", "focused", "chilling", "procrastinating", "distracted", "in-meeting", "idle"}
+VALID_CATEGORIES = {
+    "work",
+    "research",
+    "play",
+    "learning",
+    "communication",
+    "creative",
+    "admin",
+    "other",
+}
+VALID_STATES = {
+    "productive",
+    "focused",
+    "chilling",
+    "procrastinating",
+    "distracted",
+    "in-meeting",
+    "idle",
+}
 
 # Caps the number of pending inference jobs. When the gateway is down for a long
 # period the loop keeps capturing — without a cap this queue grows until OOM.
@@ -54,7 +71,10 @@ def _build_inference_system_prompt(active_instructions: list[str]) -> str:
     if not active_instructions:
         return INFERENCE_SYSTEM_PROMPT
     hints = "\n".join(f"- {inst}" for inst in active_instructions)
-    return INFERENCE_SYSTEM_PROMPT + f"\n\nOne more key:\n{APP_NAME_RULE}\n\nUser-defined rules (follow these):\n{hints}"
+    return (
+        INFERENCE_SYSTEM_PROMPT
+        + f"\n\nOne more key:\n{APP_NAME_RULE}\n\nUser-defined rules (follow these):\n{hints}"
+    )
 
 
 @dataclass
@@ -112,7 +132,9 @@ def parse_inference_response(raw: str) -> InferenceResult | None:
     except Exception as exc:
         # Expected now and then, so no stack trace. The reply itself stays out of the log:
         # it can describe or quote what was on the screen.
-        logger.warning("Failed to parse inference response: %s, %d characters", type(exc).__name__, len(raw))
+        logger.warning(
+            "Failed to parse inference response: %s, %d characters", type(exc).__name__, len(raw)
+        )
         return None
 
 
@@ -152,7 +174,9 @@ def _catch_up_cutoff() -> str:
 
 
 class InferenceQueue:
-    def __init__(self, chat_fn, db_path_fn, search_index: SearchIndex | None = None, event_bus=None):
+    def __init__(
+        self, chat_fn, db_path_fn, search_index: SearchIndex | None = None, event_bus=None
+    ):
         self._queue: asyncio.Queue = asyncio.Queue(maxsize=INFERENCE_QUEUE_MAX)
         self._chat_fn = chat_fn
         self._db_path_fn = db_path_fn
@@ -165,8 +189,14 @@ class InferenceQueue:
         self._wake_catch_up = asyncio.Event()
         self._dropped: int = 0
 
-    async def enqueue(self, capture_id: int, app_name: str, window_title: str, ocr_text: str,
-                      captured_at: str | None = None) -> None:
+    async def enqueue(
+        self,
+        capture_id: int,
+        app_name: str,
+        window_title: str,
+        ocr_text: str,
+        captured_at: str | None = None,
+    ) -> None:
         if capture_id in self._pending:
             return
         self._waiting.add(capture_id)
@@ -178,7 +208,9 @@ class InferenceQueue:
             logger.warning(
                 "Inference queue full (%d items) — dropping capture %d (%d dropped total). "
                 "Gateway may be unreachable.",
-                INFERENCE_QUEUE_MAX, capture_id, self._dropped,
+                INFERENCE_QUEUE_MAX,
+                capture_id,
+                self._dropped,
             )
 
     async def _lookup_captured_at(self, capture_id: int) -> str | None:
@@ -204,7 +236,9 @@ class InferenceQueue:
             await self._queue.join()
             queued = 0
             try:
-                queued, _ = await self._queue_unclassified(1 if self._provider_failing else CATCH_UP_BATCH)
+                queued, _ = await self._queue_unclassified(
+                    1 if self._provider_failing else CATCH_UP_BATCH
+                )
             except Exception:
                 logger.exception("Catch-up failed; trying again later")
             await self._queue.join()
@@ -235,7 +269,9 @@ class InferenceQueue:
         keeps this to ~1 LLM call per distinct (app, window title).
         """
         await self.retry_rejected()
-        queued, total = await self._queue_unclassified(max(0, INFERENCE_QUEUE_MAX - self._queue.qsize()))
+        queued, total = await self._queue_unclassified(
+            max(0, INFERENCE_QUEUE_MAX - self._queue.qsize())
+        )
         result = {"queued": queued, "remaining": total - queued}
         if include_sparse:
             result.update(await self._backfill_sparse(_catch_up_cutoff()))
@@ -261,7 +297,9 @@ class InferenceQueue:
                     continue
                 total += 1
                 if queued < limit:
-                    await self.enqueue(capture_id, app_name or "", window_title or "", ocr_text, captured_at)
+                    await self.enqueue(
+                        capture_id, app_name or "", window_title or "", ocr_text, captured_at
+                    )
                     queued += 1
         self._waiting = waiting | self._pending
         if queued:
@@ -314,8 +352,10 @@ class InferenceQueue:
                 if source is not None:
                     for capture_id, captured_at, *_ in members:
                         ok = await clone_activity(
-                            conn, source_capture_id=source[0],
-                            capture_id=capture_id, started_at=captured_at,
+                            conn,
+                            source_capture_id=source[0],
+                            capture_id=capture_id,
+                            started_at=captured_at,
                         )
                         cloned += 1 if ok else 0
                     continue
@@ -329,7 +369,9 @@ class InferenceQueue:
         if cloned or rep_queued:
             logger.info(
                 "Sparse backfill: cloned %d, queued %d representatives, %d deferred to a later run",
-                cloned, rep_queued, deferred,
+                cloned,
+                rep_queued,
+                deferred,
             )
         return {"sparse_cloned": cloned, "sparse_queued": rep_queued, "sparse_deferred": deferred}
 
@@ -353,8 +395,14 @@ class InferenceQueue:
         """Number of captures currently waiting for inference."""
         return self._queue.qsize()
 
-    async def _process_one(self, capture_id: int, app_name: str, window_title: str, ocr_text: str,
-                           captured_at: str | None = None) -> None:
+    async def _process_one(
+        self,
+        capture_id: int,
+        app_name: str,
+        window_title: str,
+        ocr_text: str,
+        captured_at: str | None = None,
+    ) -> None:
         """Process a single inference item: call LLM, write to SQLite, embed.
 
         ``started_at`` is the capture's own timestamp (when the screenshot was
@@ -372,17 +420,25 @@ class InferenceQueue:
             result = None
             for _ in range(2):  # small models sometimes miss the format once
                 try:
-                    reply = await self._chat_fn([
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": user_prompt},
-                    ])
+                    reply = await self._chat_fn(
+                        [
+                            {"role": "system", "content": system_prompt},
+                            {"role": "user", "content": user_prompt},
+                        ]
+                    )
                 except Exception as exc:
                     self._failed_captures.add(capture_id)
                     if is_rejection(exc):
-                        logger.warning("Capture #%d: rejected by the provider: %s", capture_id, describe_error(exc))
+                        logger.warning(
+                            "Capture #%d: rejected by the provider: %s",
+                            capture_id,
+                            describe_error(exc),
+                        )
                         await self._mark_failed(capture_id)
                     else:
-                        logger.warning("Capture #%d: the provider failed: %s", capture_id, describe_error(exc))
+                        logger.warning(
+                            "Capture #%d: the provider failed: %s", capture_id, describe_error(exc)
+                        )
                         self._provider_failing = True
                     return
                 self._provider_failing = False
@@ -400,11 +456,20 @@ class InferenceQueue:
                        (capture_id, started_at, summary, tags, task_category,
                         productivity_state, app_name_override)
                        VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                    (capture_id, started_at, result.summary, json.dumps(result.tags),
-                     result.task_category, result.productivity_state, result.app_name_override),
+                    (
+                        capture_id,
+                        started_at,
+                        result.summary,
+                        json.dumps(result.tags),
+                        result.task_category,
+                        result.productivity_state,
+                        result.app_name_override,
+                    ),
                 )
                 activity_id: int = cur.lastrowid  # type: ignore[assignment]
-                await conn.execute("UPDATE activities SET vector_id = id WHERE id = ?", (activity_id,))
+                await conn.execute(
+                    "UPDATE activities SET vector_id = id WHERE id = ?", (activity_id,)
+                )
                 await conn.commit()
             self._failed_captures.discard(capture_id)
             self._waiting.discard(capture_id)
@@ -413,20 +478,26 @@ class InferenceQueue:
                 try:
                     await self._search_index.add_activities([(activity_id, result.summary)])
                 except Exception:
-                    logger.exception("Activity #%d isn't searchable yet; the next start adds it", activity_id)
+                    logger.exception(
+                        "Activity #%d isn't searchable yet; the next start adds it", activity_id
+                    )
             logger.info("Capture #%d → inference done → activity #%d", capture_id, activity_id)
 
             if self._event_bus is not None:
                 # Fire-and-forget: handler exceptions are swallowed inside the bus.
                 from brn_daemon.plugins.events import EventNames as _EN
-                await self._event_bus.emit(_EN.CAPTURE_INFERRED, {
-                    "summary": result.summary,
-                    "task_category": result.task_category,
-                    "productivity_state": result.productivity_state,
-                    "app_name": result.app_name_override or app_name or "",
-                    "timestamp": started_at,
-                    "tags": result.tags,
-                })
+
+                await self._event_bus.emit(
+                    _EN.CAPTURE_INFERRED,
+                    {
+                        "summary": result.summary,
+                        "task_category": result.task_category,
+                        "productivity_state": result.productivity_state,
+                        "app_name": result.app_name_override or app_name or "",
+                        "timestamp": started_at,
+                        "tags": result.tags,
+                    },
+                )
         except Exception:
             logger.exception("Inference failed for capture %d", capture_id)
             self._failed_captures.add(capture_id)
@@ -434,7 +505,9 @@ class InferenceQueue:
     async def _mark_failed(self, capture_id: int) -> None:
         self._waiting.discard(capture_id)
         async with get_conn(self._db_path_fn()) as conn:
-            await conn.execute("UPDATE captures SET classify_failed = 1 WHERE id = ?", (capture_id,))
+            await conn.execute(
+                "UPDATE captures SET classify_failed = 1 WHERE id = ?", (capture_id,)
+            )
             await conn.commit()
 
     async def _worker(self) -> None:

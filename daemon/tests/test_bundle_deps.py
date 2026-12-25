@@ -30,5 +30,7 @@ assert not loaded, loaded
 
 
 def test_daemon_runs_without_excluded_dependencies():
-    result = subprocess.run([sys.executable, "-c", CODE, *EXCLUDED], capture_output=True, text=True, timeout=300)
+    result = subprocess.run(
+        [sys.executable, "-c", CODE, *EXCLUDED], capture_output=True, text=True, timeout=300
+    )
     assert result.returncode == 0, result.stderr[-3000:]

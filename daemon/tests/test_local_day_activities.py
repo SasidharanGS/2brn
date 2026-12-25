@@ -1,6 +1,7 @@
 """The Timeline, the calendar dots and plugin payloads use the user's local day, like
 journals do, not the UTC day. Run under Asia/Kolkata (UTC+5:30), where activity between
 00:00 and 05:30 local used to land on the previous day."""
+
 import os
 import sys
 import time
@@ -45,21 +46,25 @@ async def _client_with(started_at: list[str]):
 
 
 async def test_timeline_day_is_the_local_day(tmp_home, kolkata):
-    async with await _client_with([
-        "2026-06-07T20:00:00.000000",  # 8 June 01:30 local
-        "2026-06-08T17:00:00.000000",  # 8 June 22:30 local
-        "2026-06-08T19:00:00.000000",  # 9 June 00:30 local
-    ]) as client:
+    async with await _client_with(
+        [
+            "2026-06-07T20:00:00.000000",  # 8 June 01:30 local
+            "2026-06-08T17:00:00.000000",  # 8 June 22:30 local
+            "2026-06-08T19:00:00.000000",  # 9 June 00:30 local
+        ]
+    ) as client:
         day = (await client.get("/activities?date=2026-06-08")).json()
     assert [a["id"] for a in day] == [1, 2]
 
 
 async def test_calendar_dots_are_local_days_including_across_a_month_start(tmp_home, kolkata):
-    async with await _client_with([
-        "2026-05-31T20:00:00.000000",  # 1 June 01:30 local: a June dot, not May
-        "2026-06-15T10:00:00.000000",  # 15 June
-        "2026-06-30T19:00:00.000000",  # 1 July 00:30 local: not June
-    ]) as client:
+    async with await _client_with(
+        [
+            "2026-05-31T20:00:00.000000",  # 1 June 01:30 local: a June dot, not May
+            "2026-06-15T10:00:00.000000",  # 15 June
+            "2026-06-30T19:00:00.000000",  # 1 July 00:30 local: not June
+        ]
+    ) as client:
         june = (await client.get("/activities/dates?month=2026-06")).json()
         may = (await client.get("/activities/dates?month=2026-05")).json()
     assert june == ["2026-06-01", "2026-06-15"]

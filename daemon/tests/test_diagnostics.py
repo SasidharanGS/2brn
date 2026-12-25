@@ -1,4 +1,5 @@
-""""Copy diagnostics" must never leak what 2brn captures or knows about the user."""
+""" "Copy diagnostics" must never leak what 2brn captures or knows about the user."""
+
 import ast
 import logging
 import sys
@@ -31,13 +32,28 @@ WINDOW_TITLE = "Inbox (3) — Re: divorce lawyer appointment"
 PASSWORD = "hunter2-secret"
 
 SECRETS = [
-    API_KEY, API_TOKEN, BEARER, "eyJhbGciOiJIUzI1NiJ9", EMAIL, HOME_PATH, "Quarterly plan",
-    OTHER_HOME_PATH, "salary-review", "jane", OCR_TEXT, "layoffs", WINDOW_TITLE, "divorce", PASSWORD,
+    API_KEY,
+    API_TOKEN,
+    BEARER,
+    "eyJhbGciOiJIUzI1NiJ9",
+    EMAIL,
+    HOME_PATH,
+    "Quarterly plan",
+    OTHER_HOME_PATH,
+    "salary-review",
+    "jane",
+    OCR_TEXT,
+    "layoffs",
+    WINDOW_TITLE,
+    "divorce",
+    PASSWORD,
 ]
 
 
 def _record(name, msg, args=(), level=logging.INFO, exc_info=None):
-    return logging.LogRecord(name=name, level=level, pathname="", lineno=0, msg=msg, args=args, exc_info=exc_info)
+    return logging.LogRecord(
+        name=name, level=level, pathname="", lineno=0, msg=msg, args=args, exc_info=exc_info
+    )
 
 
 def _assert_clean(text: str) -> None:
@@ -47,17 +63,22 @@ def _assert_clean(text: str) -> None:
 
 # ── safe_message: own loggers keep the static template + numeric args only ──
 
+
 def test_numeric_args_are_kept():
     rec = _record("brn_daemon.inference", "Capture #%d → inference done → activity #%d", (12, 34))
     assert safe_message(rec) == "Capture #12 → inference done → activity #34"
 
 
 def test_text_args_are_redacted():
-    rec = _record("brn_daemon.inference", "Failed to parse inference response | raw: %s", (OCR_TEXT,))
+    rec = _record(
+        "brn_daemon.inference", "Failed to parse inference response | raw: %s", (OCR_TEXT,)
+    )
     assert safe_message(rec) == f"Failed to parse inference response | raw: {REDACTED}"
 
 
-@pytest.mark.parametrize("arg", [API_KEY, API_TOKEN, BEARER, EMAIL, HOME_PATH, OCR_TEXT, WINDOW_TITLE, PASSWORD])
+@pytest.mark.parametrize(
+    "arg", [API_KEY, API_TOKEN, BEARER, EMAIL, HOME_PATH, OCR_TEXT, WINDOW_TITLE, PASSWORD]
+)
 def test_every_kind_of_sensitive_arg_is_redacted(arg):
     rec = _record("brn_daemon.capture", "Could not get active app: %s (%r)", (arg, arg))
     out = safe_message(rec)
@@ -66,7 +87,11 @@ def test_every_kind_of_sensitive_arg_is_redacted(arg):
 
 
 def test_mixed_args_with_width_and_precision():
-    rec = _record("brn_daemon.joplin_watcher", "Embedded %3d chunks (%.1f%%) from note '%s'", (5, 12.345, WINDOW_TITLE))
+    rec = _record(
+        "brn_daemon.joplin_watcher",
+        "Embedded %3d chunks (%.1f%%) from note '%s'",
+        (5, 12.345, WINDOW_TITLE),
+    )
     assert safe_message(rec) == f"Embedded   5 chunks (12.3%) from note '{REDACTED}'"
 
 
@@ -89,16 +114,24 @@ def test_exception_adds_class_name_only():
     try:
         raise RuntimeError(f"provider echoed: {OCR_TEXT} key={API_KEY}")
     except RuntimeError:
-        rec = _record("brn_daemon.inference", "Inference failed for capture %d", (7,),
-                      level=logging.ERROR, exc_info=sys.exc_info())
+        rec = _record(
+            "brn_daemon.inference",
+            "Inference failed for capture %d",
+            (7,),
+            level=logging.ERROR,
+            exc_info=sys.exc_info(),
+        )
     out = safe_message(rec)
     assert out == "Inference failed for capture 7 [RuntimeError]"
     _assert_clean(out)
 
 
 def test_third_party_messages_are_withheld():
-    rec = _record("openai", f"Request to provider failed: messages=[{OCR_TEXT}] Authorization: {BEARER}",
-                  level=logging.ERROR)
+    rec = _record(
+        "openai",
+        f"Request to provider failed: messages=[{OCR_TEXT}] Authorization: {BEARER}",
+        level=logging.ERROR,
+    )
     assert safe_message(rec) == WITHHELD
     # A logger merely *starting* with our name isn't ours.
     assert safe_message(_record("brn_daemon_fork", "x %s", (OCR_TEXT,))) == WITHHELD
@@ -106,17 +139,21 @@ def test_third_party_messages_are_withheld():
 
 # ── scrub: second line of defence over everything ──
 
-@pytest.mark.parametrize("text", [
-    f"key {API_KEY} here",
-    f"token {API_TOKEN}",
-    f"Authorization: {BEARER}",
-    f"contact {EMAIL}",
-    f"open {HOME_PATH} now",
-    f"open {OTHER_HOME_PATH}",
-    f"password={PASSWORD}",
-    f"api_key: '{PASSWORD}'",
-    f"https://jane:{PASSWORD}@gateway.internal/v1",
-])
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"key {API_KEY} here",
+        f"token {API_TOKEN}",
+        f"Authorization: {BEARER}",
+        f"contact {EMAIL}",
+        f"open {HOME_PATH} now",
+        f"open {OTHER_HOME_PATH}",
+        f"password={PASSWORD}",
+        f"api_key: '{PASSWORD}'",
+        f"https://jane:{PASSWORD}@gateway.internal/v1",
+    ],
+)
 def test_scrub_removes_secrets(text):
     _assert_clean(scrub(text))
 
@@ -136,12 +173,22 @@ def test_provider_location():
 # ── build_report ──
 
 STATUS = {
-    "paused": False, "capture_count_today": 42, "last_captured_at": "2026-11-29T09:58:12",
-    "dropped_inferences": 1, "inference_queue_depth": 2, "failed_captures": 3,
-    "activity_memories": 1200, "note_memories": 30,
-    "daemon_version": "0.1.0", "python_version": "3.12.4", "capture_interval_seconds": 60,
-    "chat_provider_type": "openai_compatible", "chat_model": "gpt-4o-mini", "chat_provider_location": "remote",
-    "lan_access": False, "joplin_enabled": True,
+    "paused": False,
+    "capture_count_today": 42,
+    "last_captured_at": "2026-11-29T09:58:12",
+    "dropped_inferences": 1,
+    "inference_queue_depth": 2,
+    "failed_captures": 3,
+    "activity_memories": 1200,
+    "note_memories": 30,
+    "daemon_version": "0.1.0",
+    "python_version": "3.12.4",
+    "capture_interval_seconds": 60,
+    "chat_provider_type": "openai_compatible",
+    "chat_model": "gpt-4o-mini",
+    "chat_provider_location": "remote",
+    "lan_access": False,
+    "joplin_enabled": True,
 }
 
 
@@ -149,10 +196,24 @@ def _fixture_lines():
     buf = LogBuffer()
     for rec in [
         _record("brn_daemon.capture_pipeline", "Capture #%d → inference queued", (12,)),
-        _record("brn_daemon.capture", "Could not get active app: %s", (WINDOW_TITLE,), level=logging.DEBUG),
-        _record("brn_daemon.inference", "Failed to parse inference response | raw: %s", (OCR_TEXT,), level=logging.WARNING),
+        _record(
+            "brn_daemon.capture",
+            "Could not get active app: %s",
+            (WINDOW_TITLE,),
+            level=logging.DEBUG,
+        ),
+        _record(
+            "brn_daemon.inference",
+            "Failed to parse inference response | raw: %s",
+            (OCR_TEXT,),
+            level=logging.WARNING,
+        ),
         _record("brn_daemon.purge", "Could not delete file %s", (HOME_PATH,), level=logging.ERROR),
-        _record("brn_daemon.routes.plugins_routes", "Could not save env %s for plugin %s", (API_KEY, PASSWORD)),
+        _record(
+            "brn_daemon.routes.plugins_routes",
+            "Could not save env %s for plugin %s",
+            (API_KEY, PASSWORD),
+        ),
         _record("openai", f"AuthenticationError: {BEARER} for {EMAIL}", level=logging.ERROR),
     ]:
         buf.append(rec)
@@ -181,6 +242,7 @@ def test_report_with_no_logs():
 
 
 # ── the route, end to end through the real logging pipeline ──
+
 
 @pytest.fixture
 def buffered_logging():
@@ -242,11 +304,17 @@ def test_every_daemon_log_call_uses_a_literal_format_string():
     offenders = []
     for path in src.rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text(), filename=str(path))):
-            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-                    and node.func.attr in _LOG_METHODS and isinstance(node.func.value, ast.Name)
-                    and node.func.value.id in {"logger", "log", "_log", "logging", "_logger"}):
+            if not (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr in _LOG_METHODS
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id in {"logger", "log", "_log", "logging", "_logger"}
+            ):
                 continue
             args = node.args[1:] if node.func.attr == "log" else node.args
-            if not args or not (isinstance(args[0], ast.Constant) and isinstance(args[0].value, str)):
+            if not args or not (
+                isinstance(args[0], ast.Constant) and isinstance(args[0].value, str)
+            ):
                 offenders.append(f"{path.relative_to(src)}:{node.lineno}")
     assert not offenders, f"log calls without a literal format string: {offenders}"

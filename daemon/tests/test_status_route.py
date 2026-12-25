@@ -1,5 +1,6 @@
 """/status reports the daemon's real version and whether the app started it, and
 /shutdown stops it (the desktop app uses both: see ui/electron/main.ts)."""
+
 import tomllib
 from pathlib import Path
 
@@ -32,6 +33,7 @@ async def test_status_reports_version_and_whether_the_app_started_it(tmp_home, m
 
 async def test_status_reports_how_many_captures_are_waiting(tmp_home):
     from brn_daemon.inference import InferenceQueue
+
     await init_db()
     app = main_mod.create_app()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as client:
@@ -50,6 +52,7 @@ async def test_shutdown_stops_the_daemon(tmp_home, monkeypatch):
 
 
 # ── Capture held back where excluded apps can't be checked (#258) ───────────
+
 
 async def test_status_reports_capture_held_back_and_why(tmp_home):
     await init_db()
@@ -77,7 +80,9 @@ async def test_capture_loop_holds_back_when_the_window_list_cant_be_read(monkeyp
 
     ctx = AppContext()
     monkeypatch.setattr(main_mod, "get_windows_snapshot", unreadable)
-    monkeypatch.setattr(main_mod, "capture_all_monitors_with_rects", lambda: pytest.fail("must not grab"))
+    monkeypatch.setattr(
+        main_mod, "capture_all_monitors_with_rects", lambda: pytest.fail("must not grab")
+    )
     assert await main_mod._grab_or_hold(ctx) is None
     assert ctx.capture_unavailable == NO_WINDOW_LIST
 

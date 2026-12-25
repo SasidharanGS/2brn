@@ -13,6 +13,7 @@ daemon to shut down. The data directory itself is wiped in ``main.lifespan``
 once every service has stopped, and the supervisor (the Electron app or the
 launchd agent) restarts the daemon into a fresh, first-run state.
 """
+
 import shutil
 import tempfile
 from datetime import date
@@ -46,7 +47,9 @@ async def export_data(screenshots: bool = False, ctx: AppContext = Depends(get_c
     filename = f"2brn-export-{date.today().isoformat()}.zip"
     dest = tmp_dir / filename
     try:
-        await build_export_zip(dest, include_screenshots=screenshots, screenshot_key=ctx.screenshot_key)
+        await build_export_zip(
+            dest, include_screenshots=screenshots, screenshot_key=ctx.screenshot_key
+        )
     except Exception:
         shutil.rmtree(tmp_dir, ignore_errors=True)
         raise
@@ -64,7 +67,9 @@ async def delete_all_data(body: DeleteAllRequest, ctx: AppContext = Depends(get_
     if body.confirm != DELETE_CONFIRMATION:
         raise HTTPException(400, f"Type {DELETE_CONFIRMATION} to confirm")
     if not is_safe_to_wipe(get_brn_home()):
-        raise HTTPException(409, "BRN_HOME is your home folder (or above it) — refusing to delete it")
+        raise HTTPException(
+            409, "BRN_HOME is your home folder (or above it) — refusing to delete it"
+        )
 
     ctx.paused = True  # stop capturing right away
     # Plugin keychain entries are named from the plugins table, so read it before the wipe.

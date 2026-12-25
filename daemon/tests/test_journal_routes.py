@@ -1,4 +1,5 @@
 """Tests for GET /journal/{date}, PUT /journal/{date}, POST /journal/{date}/generate."""
+
 import pytest
 from unittest.mock import AsyncMock, MagicMock
 from httpx import AsyncClient, ASGITransport
@@ -13,7 +14,9 @@ async def journal_client(tmp_home):
     from brn_daemon.main import create_app
     from brn_daemon.chat import ChatService
 
-    fake_chat_fn = AsyncMock(return_value='{"summary":"x","tags":[],"task_category":"work","task_category_confidence":0.9,"productivity_state":"productive","productivity_confidence":0.9}')
+    fake_chat_fn = AsyncMock(
+        return_value='{"summary":"x","tags":[],"task_category":"work","task_category_confidence":0.9,"productivity_state":"productive","productivity_confidence":0.9}'
+    )
     fake_stream_fn = AsyncMock()
 
     from brn_daemon.journal import JournalGenerator
@@ -35,6 +38,7 @@ async def journal_client(tmp_home):
 
     # Init the DB
     from brn_daemon.db import init_db
+
     await init_db()
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:

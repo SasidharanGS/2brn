@@ -10,6 +10,7 @@ Output shape:
 `args_template` is a JSON object whose string leaves may contain `{var}`
 placeholders. Allowed variables depend on the trigger (see events.py).
 """
+
 import json
 import logging
 import re
@@ -57,7 +58,7 @@ def validate_trigger(trigger: str) -> None:
     for pat in SCHEDULED_PATTERNS:
         if pat.match(trigger):
             if trigger.startswith("every_") and trigger.endswith("s"):
-                interval = int(trigger[len("every_"):-1])
+                interval = int(trigger[len("every_") : -1])
                 if interval < MIN_SCHEDULE_INTERVAL_SECONDS:
                     raise RuleParseError(
                         f"Scheduled trigger '{trigger}' has a minimum interval of "
@@ -79,11 +80,14 @@ def validate_trigger(trigger: str) -> None:
 
 
 def _build_system_prompt(available_tools: list[dict[str, Any]]) -> str:
-    tools_block = "\n".join(
-        f"- {t['name']}: {t.get('description', '').strip()[:300]}\n"
-        f"  arguments schema: {json.dumps(t.get('input_schema', {}))[:600]}"
-        for t in available_tools
-    ) or "  (no tools available)"
+    tools_block = (
+        "\n".join(
+            f"- {t['name']}: {t.get('description', '').strip()[:300]}\n"
+            f"  arguments schema: {json.dumps(t.get('input_schema', {}))[:600]}"
+            for t in available_tools
+        )
+        or "  (no tools available)"
+    )
 
     triggers_list = ", ".join(sorted(ALLOWED_EVENT_TRIGGERS))
 
@@ -156,9 +160,7 @@ async def parse_rule(
     validate_trigger(trigger)
     tool_names = {t["name"] for t in available_tools}
     if tool_name not in tool_names:
-        raise RuleParseError(
-            f"Tool '{tool_name}' not in plugin's tool list: {sorted(tool_names)}"
-        )
+        raise RuleParseError(f"Tool '{tool_name}' not in plugin's tool list: {sorted(tool_names)}")
 
     # Reject args_template keys the tool's schema doesn't declare — guards against a
     # mis-parse / prompt-injection populating arbitrary argument names for a real tool.
@@ -186,6 +188,7 @@ def render_args(template: Any, payload: dict[str, Any]) -> Any:
     a warning (we prefer "best effort" over hard failure here so a stale rule
     doesn't crash the orchestrator)."""
     if isinstance(template, str):
+
         def repl(match: re.Match[str]) -> str:
             key = match.group(1)
             if key not in payload:
@@ -195,6 +198,7 @@ def render_args(template: Any, payload: dict[str, Any]) -> Any:
             if isinstance(val, (list, dict)):
                 return json.dumps(val)
             return str(val)
+
         return _TEMPLATE_RE.sub(repl, template)
     if isinstance(template, list):
         return [render_args(item, payload) for item in template]

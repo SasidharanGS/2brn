@@ -67,7 +67,9 @@ def test_load_config_roundtrip_monthly(tmp_path, monkeypatch):
 def test_load_config_roundtrip_weekly(tmp_path, monkeypatch):
     monkeypatch.setenv("BRN_HOME", str(tmp_path))
     cfg = Config()
-    cfg.blog_schedule = BlogScheduleConfig(frequency="weekly", days_of_week=["mon", "fri"], hour=8, minute=0)
+    cfg.blog_schedule = BlogScheduleConfig(
+        frequency="weekly", days_of_week=["mon", "fri"], hour=8, minute=0
+    )
     save_config(cfg)
     loaded = load_config()
     assert loaded.blog_schedule.frequency == "weekly"
@@ -122,6 +124,7 @@ from brn_daemon.main import create_app
 async def test_get_settings_returns_blog_schedule_with_frequency(tmp_path, monkeypatch):
     monkeypatch.setenv("BRN_HOME", str(tmp_path))
     from brn_daemon.db import init_db
+
     await init_db()
     app = create_app()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
@@ -137,12 +140,22 @@ async def test_get_settings_returns_blog_schedule_with_frequency(tmp_path, monke
 async def test_put_settings_monthly_blog_schedule(tmp_path, monkeypatch):
     monkeypatch.setenv("BRN_HOME", str(tmp_path))
     from brn_daemon.db import init_db
+
     await init_db()
     app = create_app()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        resp = await client.put("/settings", json={
-            "blog_schedule": {"frequency": "monthly", "day": 15, "hour": 10, "minute": 0, "days_of_week": []}
-        })
+        resp = await client.put(
+            "/settings",
+            json={
+                "blog_schedule": {
+                    "frequency": "monthly",
+                    "day": 15,
+                    "hour": 10,
+                    "minute": 0,
+                    "days_of_week": [],
+                }
+            },
+        )
         assert resp.status_code == 200
         resp2 = await client.get("/settings")
     data = resp2.json()
@@ -153,12 +166,22 @@ async def test_put_settings_monthly_blog_schedule(tmp_path, monkeypatch):
 async def test_put_settings_weekly_blog_schedule(tmp_path, monkeypatch):
     monkeypatch.setenv("BRN_HOME", str(tmp_path))
     from brn_daemon.db import init_db
+
     await init_db()
     app = create_app()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        resp = await client.put("/settings", json={
-            "blog_schedule": {"frequency": "weekly", "days_of_week": ["mon", "fri"], "hour": 8, "minute": 0, "day": 1}
-        })
+        resp = await client.put(
+            "/settings",
+            json={
+                "blog_schedule": {
+                    "frequency": "weekly",
+                    "days_of_week": ["mon", "fri"],
+                    "hour": 8,
+                    "minute": 0,
+                    "day": 1,
+                }
+            },
+        )
         assert resp.status_code == 200
         resp2 = await client.get("/settings")
     data = resp2.json()
@@ -169,22 +192,42 @@ async def test_put_settings_weekly_blog_schedule(tmp_path, monkeypatch):
 async def test_put_settings_invalid_frequency_returns_422(tmp_path, monkeypatch):
     monkeypatch.setenv("BRN_HOME", str(tmp_path))
     from brn_daemon.db import init_db
+
     await init_db()
     app = create_app()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        resp = await client.put("/settings", json={
-            "blog_schedule": {"frequency": "hourly", "hour": 1, "minute": 0, "day": 1, "days_of_week": []}
-        })
+        resp = await client.put(
+            "/settings",
+            json={
+                "blog_schedule": {
+                    "frequency": "hourly",
+                    "hour": 1,
+                    "minute": 0,
+                    "day": 1,
+                    "days_of_week": [],
+                }
+            },
+        )
     assert resp.status_code == 422
 
 
 async def test_put_settings_monthly_day_29_returns_422(tmp_path, monkeypatch):
     monkeypatch.setenv("BRN_HOME", str(tmp_path))
     from brn_daemon.db import init_db
+
     await init_db()
     app = create_app()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        resp = await client.put("/settings", json={
-            "blog_schedule": {"frequency": "monthly", "day": 29, "hour": 10, "minute": 0, "days_of_week": []}
-        })
+        resp = await client.put(
+            "/settings",
+            json={
+                "blog_schedule": {
+                    "frequency": "monthly",
+                    "day": 29,
+                    "hour": 10,
+                    "minute": 0,
+                    "days_of_week": [],
+                }
+            },
+        )
     assert resp.status_code == 422

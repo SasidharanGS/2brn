@@ -1,5 +1,6 @@
 """request_shutdown stops the server cleanly, running the lifespan shutdown, on every OS
 (on Windows, signalling the process would end it without running any of that)."""
+
 import asyncio
 import socket
 import subprocess
@@ -83,7 +84,8 @@ def real_server(tmp_path):
     """``(url, process, marker)`` of a running server; its shutdown code writes the marker."""
     port, marker = _free_port(), tmp_path / "marker"
     proc = subprocess.Popen(
-        [sys.executable, "-c", SERVER, str(port), str(marker)], stderr=subprocess.PIPE, text=True)
+        [sys.executable, "-c", SERVER, str(port), str(marker)], stderr=subprocess.PIPE, text=True
+    )
     try:
         deadline = time.monotonic() + 30
         while True:
@@ -128,6 +130,7 @@ def test_a_reply_still_streaming_doesnt_hold_up_the_shutdown(real_server):
 
 def test_a_newer_database_ends_the_daemon_with_its_own_exit_code(tmp_home, monkeypatch):
     """The desktop app only sees the exit code, and tells the user to update."""
+
     async def refuse():
         raise NewerDatabaseError("update 2brn")
 

@@ -1,5 +1,6 @@
 """Screenshot encryption fails closed: on, with no key loaded, nothing is captured
 until the password is entered (never plaintext screenshots)."""
+
 import keyring
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -47,14 +48,18 @@ async def test_status_and_settings_say_capture_is_locked(locked_app):
 
 async def test_unlock_needs_the_right_password(locked_app):
     async with await _client(locked_app) as client:
-        resp = await client.post("/settings/screenshot-password/unlock", json={"password": "not-the-password"})
+        resp = await client.post(
+            "/settings/screenshot-password/unlock", json={"password": "not-the-password"}
+        )
     assert resp.status_code == 401
     assert locked_app.state.context.screenshot_key is None
 
 
 async def test_unlock_resumes_capture_and_saves_the_password(locked_app, kr):
     async with await _client(locked_app) as client:
-        resp = await client.post("/settings/screenshot-password/unlock", json={"password": "password-the-first"})
+        resp = await client.post(
+            "/settings/screenshot-password/unlock", json={"password": "password-the-first"}
+        )
         assert resp.status_code == 200
         assert (await client.get("/status")).json()["status"] == "capturing"
     assert locked_app.state.context.screenshot_key is not None

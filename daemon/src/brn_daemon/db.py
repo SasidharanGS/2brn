@@ -524,7 +524,12 @@ async def _v7_vectors(conn: aiosqlite.Connection) -> None:
 
 
 MIGRATIONS = [
-    _v1_baseline, _v2_monitor_name, _v3_chat_history, _v4_chat_period, _v5_chat_sources,
-    _v6_classify_failed, _v7_vectors,
+    _v1_baseline,
+    _v2_monitor_name,
+    _v3_chat_history,
+    _v4_chat_period,
+    _v5_chat_sources,
+    _v6_classify_failed,
+    _v7_vectors,
 ]
 SCHEMA_VERSION = len(MIGRATIONS)

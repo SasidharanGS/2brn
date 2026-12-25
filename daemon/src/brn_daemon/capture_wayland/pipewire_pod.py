@@ -70,33 +70,63 @@ def pod_object(obj_type: int, param_id: int, props: list[tuple[int, bytes]]) -> 
 
 def enum_format_pod() -> bytes:
     """Raw video in a 4-byte RGB layout, any size, at most 1 frame per second."""
-    return pod_object(OBJ_FORMAT, PARAM_ENUM_FORMAT, [
-        (FORMAT_MEDIA_TYPE, pod_id(MEDIA_TYPE_VIDEO)),
-        (FORMAT_MEDIA_SUBTYPE, pod_id(MEDIA_SUBTYPE_RAW)),
-        (FORMAT_VIDEO_FORMAT, pod_choice(CHOICE_ENUM, T_ID, "I",
-                                         VIDEO_BGRX, VIDEO_BGRX, VIDEO_RGBX, VIDEO_BGRA, VIDEO_RGBA)),
-        (FORMAT_VIDEO_SIZE, pod_choice(CHOICE_RANGE, T_RECTANGLE, "II",
-                                       (1920, 1080), (1, 1), (16384, 16384))),
-        # Lets a compositor throttle to 1 fps; it still sends the last change.
-        (FORMAT_VIDEO_MAX_FRAMERATE, pod_choice(CHOICE_RANGE, T_FRACTION, "II",
-                                                (1, 1), (0, 1), (1, 1))),
-    ])
+    return pod_object(
+        OBJ_FORMAT,
+        PARAM_ENUM_FORMAT,
+        [
+            (FORMAT_MEDIA_TYPE, pod_id(MEDIA_TYPE_VIDEO)),
+            (FORMAT_MEDIA_SUBTYPE, pod_id(MEDIA_SUBTYPE_RAW)),
+            (
+                FORMAT_VIDEO_FORMAT,
+                pod_choice(
+                    CHOICE_ENUM,
+                    T_ID,
+                    "I",
+                    VIDEO_BGRX,
+                    VIDEO_BGRX,
+                    VIDEO_RGBX,
+                    VIDEO_BGRA,
+                    VIDEO_RGBA,
+                ),
+            ),
+            (
+                FORMAT_VIDEO_SIZE,
+                pod_choice(CHOICE_RANGE, T_RECTANGLE, "II", (1920, 1080), (1, 1), (16384, 16384)),
+            ),
+            # Lets a compositor throttle to 1 fps; it still sends the last change.
+            (
+                FORMAT_VIDEO_MAX_FRAMERATE,
+                pod_choice(CHOICE_RANGE, T_FRACTION, "II", (1, 1), (0, 1), (1, 1)),
+            ),
+        ],
+    )
 
 
 def buffers_pod() -> bytes:
     """Shared-memory buffers only: we never ask for (or can read) DMA-BUF. A Flags choice,
     so it intersects with whatever set of data types the producer offers (a plain Int
     would have to match it exactly)."""
-    return pod_object(OBJ_PARAM_BUFFERS, PARAM_BUFFERS, [
-        (BUFFERS_DATATYPE, pod_choice(CHOICE_FLAGS, T_INT, "i", (1 << DATA_MEMFD) | (1 << DATA_MEMPTR))),
-    ])
+    return pod_object(
+        OBJ_PARAM_BUFFERS,
+        PARAM_BUFFERS,
+        [
+            (
+                BUFFERS_DATATYPE,
+                pod_choice(CHOICE_FLAGS, T_INT, "i", (1 << DATA_MEMFD) | (1 << DATA_MEMPTR)),
+            ),
+        ],
+    )
 
 
 def meta_pod(meta_type: int, size: int) -> bytes:
-    return pod_object(OBJ_PARAM_META, PARAM_META, [
-        (META_TYPE, pod_id(meta_type)),
-        (META_SIZE, pod_int(size)),
-    ])
+    return pod_object(
+        OBJ_PARAM_META,
+        PARAM_META,
+        [
+            (META_TYPE, pod_id(meta_type)),
+            (META_SIZE, pod_int(size)),
+        ],
+    )
 
 
 def stream_params_pods() -> list[bytes]:
@@ -119,10 +149,10 @@ def parse_video_format(data: bytes) -> tuple[int, int, int] | None:
     off, end = 16, min(8 + size, len(data))
     while off + 16 <= end:
         key, _flags, vsize, vtype = struct.unpack_from("<IIII", data, off)
-        body = data[off + 16: off + 16 + vsize]
+        body = data[off + 16 : off + 16 + vsize]
         if vtype == T_CHOICE and len(body) >= 16:  # a fixed value can still come as a Choice
             _kind, _cflags, csize, vtype = struct.unpack_from("<IIII", body)
-            body = body[16: 16 + csize]
+            body = body[16 : 16 + csize]
         values[key] = (vtype, body)
         off += 16 + vsize + (-vsize % 8)
     fmt, rect = values.get(FORMAT_VIDEO_FORMAT), values.get(FORMAT_VIDEO_SIZE)
@@ -161,6 +191,6 @@ def to_rgb(frame: RawFrame) -> tuple[int, int, bytes]:
     if frame.crop:
         x, y, cw, ch = frame.crop
         if cw and ch and x >= 0 and y >= 0 and x + cw <= w and y + ch <= h:
-            pixels = pixels[y: y + ch, x: x + cw]
+            pixels = pixels[y : y + ch, x : x + cw]
     rgb = pixels[:, :, list(CHANNELS[frame.video_format])]
     return rgb.shape[1], rgb.shape[0], np.ascontiguousarray(rgb).tobytes()

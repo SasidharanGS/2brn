@@ -134,7 +134,7 @@
       <span class="layer l2">How it works</span>
       <h2>How long data is kept</h2>
       <div class="flow">
-        <div class="step"><h4>Daily at 02:00</h4><p>Captures older than <code>purge_months</code> (default <strong>12</strong>, whole calendar months) are selected.</p></div>
+        <div class="step"><h4>Daily at 02:00</h4><p>Captures older than <code>purge_months</code> (default <strong>12</strong>, whole calendar months) are selected. Captures older than <code>screenshot_months</code> (<strong>3</strong> on a new install) stay, but lose their screenshot.</p></div>
         <div class="step"><h4>Rows first</h4><p>Activity and capture rows are deleted, and the vectors no activity uses any more.</p></div>
         <div class="step"><h4>Then files</h4><p>Screenshot files older than 1 h that no capture uses any more are deleted. Captures of an unchanged screen share one file, which goes with the last of them.</p></div>
         <div class="step"><h4>Old backup</h4><p>The copy made before a database upgrade is deleted once it is a week old, with the <code>chroma/</code> folder that older versions kept their search index in.</p></div>

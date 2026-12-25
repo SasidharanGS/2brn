@@ -8,7 +8,11 @@ import pytest
 
 from brn_daemon.db import get_brn_home, get_db_backup_path, get_db_path, init_db
 from brn_daemon.main import _purge_job
-from brn_daemon.purge import purge_old_captures, sweep_orphaned_screenshots
+from brn_daemon.purge import (
+    forget_old_screenshots,
+    purge_old_captures,
+    sweep_orphaned_screenshots,
+)
 
 
 async def test_purge_removes_old_screenshots(tmp_home):
@@ -248,3 +252,25 @@ async def test_the_daily_purge_deletes_a_week_old_database_backup(tmp_home, age_
 
     assert backup.exists() is kept
     assert old_index.exists() is kept
+
+
+async def _rows() -> list[tuple]:
+    async with aiosqlite.connect(get_db_path()) as conn:
+        return list(
+            await (await conn.execute("SELECT file_path FROM captures ORDER BY id")).fetchall()
+        )
+
+
+async def test_screenshots_can_go_before_the_rest_of_their_captures(tmp_home):
+    await init_db()
+    old, shared, new = _screenshot("old.jpg"), _screenshot("shared.jpg"), _screenshot("new.jpg")
+    await _add_capture(str(old), days_ago=100)
+    await _add_capture(str(shared), days_ago=100)
+    await _add_capture(str(shared), days_ago=1)
+    await _add_capture(str(new))
+
+    await forget_old_screenshots(months=3)
+    await sweep_orphaned_screenshots()
+
+    assert await _rows() == [(None,), (None,), (str(shared),), (str(new),)]
+    assert [p.exists() for p in (old, shared, new)] == [False, True, True]

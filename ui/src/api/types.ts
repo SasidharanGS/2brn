@@ -168,6 +168,7 @@ export interface AppSettings {
   max_idle_tick_seconds: number
   similarity_threshold: number
   purge_months: number
+  screenshot_months: number
   paused: boolean
   blog_mirror_enabled: boolean
   screenshot_encryption_enabled: boolean
@@ -194,6 +195,7 @@ export interface SettingsUpdateRequest {
   max_idle_tick_seconds?: number
   similarity_threshold?: number
   purge_months?: number
+  screenshot_months?: number
   blog_mirror_enabled?: boolean
   journal_schedule?: ScheduleConfig
   blog_schedule?: BlogScheduleConfig
@@ -417,4 +419,11 @@ export interface ChatConversation {
   created_at: string
   updated_at: string
   messages: ChatStoredMessage[]
+}
+
+/** Bytes in the data folder. */
+export interface StorageUse {
+  screenshots: number
+  database: number
+  other: number
 }

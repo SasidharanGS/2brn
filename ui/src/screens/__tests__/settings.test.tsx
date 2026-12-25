@@ -13,6 +13,7 @@ vi.mock('../../api/client', () => ({
     addExclusion: vi.fn(),
     setScreenshotPassword: vi.fn(),
     updateSettings: vi.fn(),
+    getStorage: vi.fn(),
     setPaused: vi.fn(),
     getStatus: vi.fn(),
     getConnectionInfo: vi.fn(),
@@ -22,7 +23,7 @@ vi.mock('../../api/client', () => ({
 import { api } from '../../api/client'
 
 const baseSettings = {
-  paused: false, purge_months: 3, has_chat_key: false, secret_store_available: true,
+  paused: false, purge_months: 6, screenshot_months: 6, has_chat_key: false, secret_store_available: true,
   screenshot_encryption_enabled: false,
   chat_provider: { type: 'openai', base_url: '', model: '' },
   capture_interval_seconds: 30, change_cooldown_seconds: 2, max_idle_tick_seconds: 60, similarity_threshold: 0.9,
@@ -38,6 +39,8 @@ beforeEach(() => {
   ;(api.getExclusions as Mock).mockResolvedValue([])
   ;(api.getSeenApps as Mock).mockResolvedValue(['Safari', 'VSCodium'])
   ;(api.addExclusion as Mock).mockResolvedValue({ ok: true })
+  ;(api.getStorage as Mock).mockResolvedValue({ screenshots: 8_148_808_313, database: 240_000_000, other: 1_100 })
+  ;(api.updateSettings as Mock).mockResolvedValue({ ok: true })
   ;(globalThis as unknown as { window: Window }).window.electronAPI = {
     setWindowColor: vi.fn(),
     isDaemonOwned: () => Promise.resolve(true),
@@ -65,6 +68,22 @@ describe('Settings (unified screen)', () => {
     expect(await screen.findByText('Appearance')).toBeInTheDocument()
     expect(screen.getByText('AI model')).toBeInTheDocument()
     expect(screen.getByText('Screenshot Encryption')).toBeInTheDocument()
+  })
+
+  it('shows the space used, and asks before keeping screenshots for a shorter time', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    renderSettings()
+    expect(await screen.findByText('Screenshots 8.1 GB · Database 240 MB · Backups and logs 1.1 KB')).toBeInTheDocument()
+    const period = screen.getByLabelText('Keep screenshots for')
+    fireEvent.change(period, { target: { value: '3' } })
+    expect(api.updateSettings).not.toHaveBeenCalled()
+    confirm.mockReturnValue(true)
+    fireEvent.change(period, { target: { value: '3' } })
+    await waitFor(() => expect((api.updateSettings as Mock).mock.calls[0][0]).toEqual({ screenshot_months: 3 }))
+    confirm.mockClear()
+    fireEvent.change(screen.getByLabelText('Keep activity for'), { target: { value: '12' } })
+    expect(confirm).not.toHaveBeenCalled()
+    confirm.mockRestore()
   })
 
   it('applies a theme at once and remembers it', async () => {

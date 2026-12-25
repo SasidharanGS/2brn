@@ -241,3 +241,14 @@ async def test_the_daemon_runs_it_soon_after_start_up_and_then_hourly(tmp_home, 
         first = job.trigger.get_next_fire_time(None, now)
         second = job.trigger.get_next_fire_time(first, first + timedelta(seconds=1))
         assert second - first == timedelta(hours=1)
+
+
+async def test_only_a_new_install_starts_with_the_shorter_screenshot_period(tmp_home, monkeypatch):
+    for name in ("SearchModel", "start_wayland_capture", "stop_wayland_capture"):
+        monkeypatch.setattr(main, name, MagicMock())
+    monkeypatch.setattr(main, "_capture_loop", AsyncMock())
+    async with main.lifespan(main.create_app()):
+        assert main.load_config().screenshot_months == 3
+    (tmp_home / "config.json").write_text('{"purge_months": 6}')
+    async with main.lifespan(main.create_app()):
+        assert main.load_config().screenshot_months == 6

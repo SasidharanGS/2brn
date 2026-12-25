@@ -1,8 +1,8 @@
 """Export my data / delete all my data (Settings → Data).
 
-Both endpoints are gated to **loopback + the master token** by the auth
-middleware (``main._require_api_token``): only the desktop UI can export or
-wipe — never a paired phone.
+Every endpoint is gated to **loopback + the master token** by the auth
+middleware (``main._require_api_token``): only the desktop UI can measure,
+export or wipe — never a paired phone.
 
 Export builds the zip in a private temp directory and streams it back; the
 Electron main process picks where to save it, so no caller-supplied path is
@@ -14,6 +14,7 @@ once every service has stopped, and the supervisor (the Electron app or the
 launchd agent) restarts the daemon into a fresh, first-run state.
 """
 
+import asyncio
 import shutil
 import tempfile
 from datetime import date
@@ -38,6 +39,37 @@ DELETE_CONFIRMATION = "DELETE"
 
 class DeleteAllRequest(BaseModel):
     confirm: str
+
+
+class StorageResponse(BaseModel):
+    """Bytes used in the data folder."""
+
+    screenshots: int
+    database: int
+    other: int  # backups, logs
+
+
+def _measure_storage() -> StorageResponse:
+    home = get_brn_home()
+    used = StorageResponse(screenshots=0, database=0, other=0)
+    for path in home.rglob("*"):
+        try:
+            size = path.stat().st_size if path.is_file() else 0
+        except OSError:
+            continue  # deleted meanwhile
+        relative = path.relative_to(home)
+        if relative.parts[0] == "screenshots":
+            used.screenshots += size
+        elif relative.as_posix() in ("2brn.db", "2brn.db-wal", "2brn.db-shm"):
+            used.database += size
+        else:
+            used.other += size
+    return used
+
+
+@router.get("/data/storage", response_model=StorageResponse)
+async def get_storage():
+    return await asyncio.get_running_loop().run_in_executor(None, _measure_storage)
 
 
 @router.get("/data/export")

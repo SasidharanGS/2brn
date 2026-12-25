@@ -148,7 +148,7 @@ const SETTINGS = {
   chat_provider: { type: 'ollama', base_url: 'http://localhost:11434', model: 'qwen3:14b' },
   has_chat_key: false, secret_store_available: true,
   capture_interval_seconds: 60, change_cooldown_seconds: 5, max_idle_tick_seconds: 16, similarity_threshold: 0.95,
-  purge_months: 12, paused: false, blog_mirror_enabled: false,
+  purge_months: 12, screenshot_months: 3, paused: false, blog_mirror_enabled: false,
   screenshot_encryption_enabled: true, screenshot_encryption_locked: false,
   journal_schedule: { hour: 21, minute: 0 },
   blog_schedule: { frequency: 'weekly', hour: 18, minute: 0, day: 1, days_of_week: ['fri'] },
@@ -191,6 +191,7 @@ const GET = {
     search_index: { activity_memories: 3120, note_memories: 0 }, last_error: null,
   },
   '/logs': { lines: [] },
+  '/data/storage': { screenshots: 2_430_000_000, database: 61_000_000, other: 5_200_000 },
 }
 
 /** The daemon's JSON answer to a GET. A list nothing above fills in is empty. */

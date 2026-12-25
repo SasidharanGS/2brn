@@ -122,6 +122,8 @@ function render(d: TrayDeps): void {
 /** Create the menu-bar icon and keep it in step with the daemon. Call once, when ready. */
 export function installTray(d: TrayDeps): void {
   tray = new Tray(icon(state))
+  // Windows shows the menu on a right click only; a left click opens the app there.
+  if (process.platform === 'win32') tray.on('click', d.openWindow)
   render(d)
   void refresh(d)
   setInterval(() => { void refresh(d) }, POLL_MS)

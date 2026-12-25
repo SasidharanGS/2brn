@@ -9,6 +9,7 @@ from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 
 from brn_daemon.context import AppContext, get_context
+from brn_daemon.repository import count_captures_today
 
 router = APIRouter()
 
@@ -35,12 +36,12 @@ async def get_logs(
     return LogsResponse(lines=log_buffer.get(level=level, limit=limit))
 
 
-def _daemon_section(ctx: AppContext) -> dict:
+async def _daemon_section(ctx: AppContext) -> dict:
     """Capture/inference state read from the app context."""
     _iq = ctx.inference_queue
     return {
         "status": "paused" if ctx.paused else "capturing",
-        "capture_count_today": ctx.capture_count_today,
+        "capture_count_today": await count_captures_today(),
         "last_captured_at": ctx.last_captured_at,
         "paused": bool(ctx.paused),
         "dropped_inferences": _iq.dropped_count if _iq is not None else 0,
@@ -64,7 +65,7 @@ async def get_debug_status(ctx: AppContext = Depends(get_context)):
 
     cfg = await asyncio.get_event_loop().run_in_executor(None, load_config)
 
-    daemon_section = _daemon_section(ctx)
+    daemon_section = await _daemon_section(ctx)
     _iq = ctx.inference_queue
 
     # Gateway reachability — try /actuator/health with 3s timeout
@@ -121,7 +122,7 @@ async def get_diagnostics(ctx: AppContext = Depends(get_context)) -> str:
     cfg = await asyncio.get_event_loop().run_in_executor(None, load_config)
     _iq = ctx.inference_queue
     status = {
-        **_daemon_section(ctx),
+        **await _daemon_section(ctx),
         **await _memory_counts(ctx),
         "daemon_version": _daemon_version(),
         "python_version": platform.python_version(),

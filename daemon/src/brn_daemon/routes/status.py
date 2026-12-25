@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 from brn_daemon.context import AppContext, get_context
 from brn_daemon.encryption import is_locked
+from brn_daemon.repository import count_captures_today
 from brn_daemon.shutdown import request_shutdown
 
 router = APIRouter()
@@ -49,7 +50,7 @@ async def get_status(ctx: AppContext = Depends(get_context)):
     return StatusResponse(
         status=status,
         unavailable_reason=ctx.capture_unavailable if status == "unavailable" else None,
-        capture_count_today=ctx.capture_count_today,
+        capture_count_today=await count_captures_today(),
         unclassified_count=ctx.inference_queue.unclassified_count if ctx.inference_queue else 0,
         last_captured_at=ctx.last_captured_at,
         daemon_version=DAEMON_VERSION,

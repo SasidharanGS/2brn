@@ -13,14 +13,19 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 import secrets
+import sqlite3
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 from brn_daemon.chat_citations import strip_citations
 from brn_daemon.db import get_conn, screenshot_path
+from brn_daemon.timeutil import local_day_bounds_utc
+
+logger = logging.getLogger(__name__)
 
 # Captures still waiting for an activity: readable text, and not refused by the provider.
 # length(trim(...)) >= 20 mirrors is_text_sparse as a coarse pre-filter; callers check the
@@ -94,6 +99,21 @@ async def delete_device(device_id: int) -> bool:
         cur = await conn.execute("DELETE FROM devices WHERE id = ?", (device_id,))
         await conn.commit()
         return (cur.rowcount or 0) > 0
+
+
+async def count_captures_today() -> int:
+    """0 if the database can't be read: the app must still see that the daemon is up."""
+    lo, hi = local_day_bounds_utc(date.today().isoformat())
+    try:
+        async with get_conn() as conn:
+            cur = await conn.execute(
+                "SELECT COUNT(*) FROM captures WHERE captured_at >= ? AND captured_at <= ?",
+                (lo, hi),
+            )
+            return (await cur.fetchone() or (0,))[0]
+    except sqlite3.Error:
+        logger.exception("Could not count today's captures")
+        return 0
 
 
 async def capture_screenshot(capture_id: int) -> Path | None:

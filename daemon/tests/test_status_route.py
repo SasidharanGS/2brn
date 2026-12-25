@@ -2,14 +2,16 @@
 /shutdown stops it (the desktop app uses both: see ui/electron/main.ts)."""
 
 import tomllib
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 from httpx import ASGITransport, AsyncClient
 
 from brn_daemon import main as main_mod
-from brn_daemon.db import init_db
+from brn_daemon.db import get_db_path, init_db
 from brn_daemon.routes import status
+from brn_daemon.timeutil import DB_TS_FMT
 
 
 async def _get(path: str, method: str = "GET"):
@@ -108,3 +110,23 @@ async def test_capture_loop_holds_back_when_the_screen_cant_be_grabbed(monkeypat
     monkeypatch.setattr(main_mod, "capture_all_monitors_with_rects", no_grab)
     assert await main_mod._grab_or_hold(ctx) is None
     assert ctx.capture_unavailable == SCREENCAST_PENDING
+
+
+async def test_captures_today_come_from_the_database(db):
+    now = datetime.now(UTC)
+    for at in (now, now - timedelta(days=2)):
+        await db.execute(
+            "INSERT INTO captures (captured_at, trigger) VALUES (?, 'change')",
+            (at.strftime(DB_TS_FMT),),
+        )
+    await db.commit()
+    assert (await _get("/status")).json()["capture_count_today"] == 1
+
+
+async def test_status_answers_when_the_database_is_damaged(tmp_home):
+    app = main_mod.create_app()
+    get_db_path().parent.mkdir(parents=True, exist_ok=True)
+    get_db_path().write_bytes(b"not a database" * 100)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as client:
+        response = await client.get("/status")
+    assert (response.status_code, response.json()["capture_count_today"]) == (200, 0)

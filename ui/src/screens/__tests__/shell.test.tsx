@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ThemeProvider } from '../../theme/ThemeContext'
 import Shell from '../Shell'
 
-vi.mock('../../api/client', () => ({ api: { getStatus: vi.fn(), getInsightsSummary: vi.fn() } }))
+vi.mock('../../api/client', () => ({ api: { getStatus: vi.fn(), getInsightsSummary: vi.fn(), getSettings: vi.fn() } }))
 
 import { api } from '../../api/client'
 
@@ -22,6 +22,7 @@ const summary = (described: number, focused: number) => (api.getInsightsSummary 
 
 beforeEach(() => {
   ;(api.getStatus as Mock).mockResolvedValue({ status: 'capturing', capture_count_today: 1 })
+  ;(api.getSettings as Mock).mockResolvedValue({ chat_provider: { model: 'm' } })
   window.electronAPI = { onThemeChanged: () => () => {}, getTheme: async () => 'light', setWindowColor: () => {} } as unknown as Window['electronAPI']
 })
 
@@ -56,4 +57,12 @@ it('keeps plugins, devices and settings in a group that starts closed', () => {
   unmount()
   renderShell('/devices')
   expect(screen.getByRole('link', { name: 'devices' })).toBeInTheDocument()
+})
+
+it.each([['m', 'catching up, 40 left'], ['', '40 waiting for an AI model']])('says what the captures wait for (model "%s")', async (model, text) => {
+  summary(0, 0)
+  ;(api.getStatus as Mock).mockResolvedValue({ status: 'capturing', capture_count_today: 50, unclassified_count: 40 })
+  ;(api.getSettings as Mock).mockResolvedValue({ chat_provider: { model } })
+  renderShell('/')
+  expect(await screen.findByText(text)).toBeInTheDocument()
 })

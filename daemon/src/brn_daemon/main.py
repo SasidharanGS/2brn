@@ -240,14 +240,6 @@ async def lifespan(app: FastAPI):
         next_run_time=datetime.now().astimezone() + STARTUP_DELAY,
     )
     schedule_purge(scheduler)
-    scheduler.add_job(
-        _reset_capture_count_job,
-        "cron",
-        hour=0,
-        minute=0,
-        id="reset_capture_count",
-        args=[ctx],
-    )
     scheduler.start()
     ctx.scheduler = scheduler
 
@@ -401,10 +393,6 @@ async def _purge_job() -> None:
     delete_old_db_backup()
 
 
-async def _reset_capture_count_job(ctx: AppContext) -> None:
-    ctx.capture_count_today = 0
-
-
 async def _grab_or_hold(ctx: AppContext) -> tuple[list, list] | None:
     """This tick's window snapshot and monitor grabs, or None when capture must be held
     back: the windows on screen can't be read (so excluded apps can't be kept out), or
@@ -529,7 +517,6 @@ async def _capture_loop(ctx: AppContext, cfg, inference_queue: InferenceQueue):
                         )
 
             ctx.last_captured_at = datetime.now(UTC).isoformat()
-            ctx.capture_count_today += 1
 
         except asyncio.CancelledError:
             break

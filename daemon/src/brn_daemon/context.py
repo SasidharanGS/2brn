@@ -39,7 +39,6 @@ class AppContext:
 
     # ── Mutable runtime state ──────────────────────────────────────────────
     paused: bool = False
-    capture_count_today: int = 0
     last_captured_at: str | None = None
     # Set True to force the capture loop to refresh its app-exclusion cache on
     # the next tick (instead of waiting out the 30s TTL).

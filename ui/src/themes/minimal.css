@@ -1,14 +1,6 @@
-/* Minimal: monochrome and text first (docs/design-handoff). Two colours, a grey and a line,
-   and one accent, a muted red kept for what is live or important. Square, lowercase, thin.
-   Categories and states are shades of the text colour, never hues. */
-
-@font-face {
-  font-family: 'Inter';
-  font-style: normal;
-  font-weight: 100 900; /* only 300 and 400 are used */
-  font-display: swap;
-  src: url('/fonts/Inter-Variable.ttf') format('truetype-variations');
-}
+/* Minimal: monochrome (docs/design-handoff). Two colours, a grey and a line, and one accent,
+   a muted red kept for what is open or wrong. Square, lowercase, thin. Categories and states
+   are shades of the text colour, never hues. */
 
 :root[data-theme='minimal'] {
   --k-bg: light-dark(#f5f5f0, #181818);
@@ -37,6 +29,7 @@
   --k-badge-ok-fg: var(--k-fg);
   --k-notice-border: var(--k-muted);
   --k-switch-off-bg: var(--k-bg);
+  --k-switch-off-border: var(--k-muted);
   --k-switch-knob-on: var(--k-bg);
   --k-switch-knob-off: var(--k-fg);
   --k-tip-bg: var(--k-fg);
@@ -45,6 +38,7 @@
   --k-glow: none;
   --k-good: var(--k-muted);
   --k-ins-bar: var(--ink-3);
+  --k-bubble-user: var(--k-surface-3);
 
   /* the shades: more ink for more focus */
   --ink-0: var(--k-rule);
@@ -69,230 +63,34 @@
   --k-cat-other: color-mix(in oklab, var(--k-fg) 26%, var(--k-bg));
   --k-cat-unclassified: var(--k-rule);
 
-  /* type and spacing are in rem, and the root grows with the window */
-  font-size: clamp(15.5px, 0.42vw + 11.9px, 19px);
-  --k-font: 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif;
-  --k-font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  --k-text-hero: clamp(2rem, 2.6vw, 2.9rem);
-  --k-text-heading: clamp(1.4rem, 3vw, 2.2rem);
-  --k-text-xl: 1.05rem;
-  --k-text-lg: 0.95rem;
-  --k-text-title: 0.85rem;
-  --k-text-body: 0.8rem;
-  --k-text-sm: 0.8rem;
-  --k-text-meta: 0.65rem;
-  --k-text-label: 0.65rem;
-  --k-heading-weight: 400;
-  --k-emphasis-weight: 400;
-  --k-body-weight: 300;
-  --k-label-weight: 300;
-  --k-label-tracking: 0.25em;
-  --k-tracking-tight: -0.02em;
+  /* thin, lowercase, square */
+  --k-heading-weight: 500;
   --k-text-transform: lowercase;
   --k-label-transform: lowercase;
   --k-seg-transform: lowercase;
-  --k-field-label-size: 0.65rem;
-  --k-field-label-weight: 300;
-  --k-field-label-tracking: 0.25em;
-
   --k-radius: 0px;
   --k-radius-sm: 0px;
-  --k-radius-pill: 3px;
+  --k-radius-xs: 0px;
+  --k-radius-pill: 0px;
+  .k-dot { border-radius: 0; }
+  .k-nav, .k-home-link { text-transform: lowercase; }
 
-  --k-page-pad: clamp(0.81rem, 1.836vw, 1.89rem);
-  --k-page-max: 760px;
-  --k-page-align: 0;
-  --k-space-2xs: 0.135rem;
-  --k-space-xs: 0.27rem;
-  --k-space-sm: 0.54rem;
-  --k-space-md: 1.08rem;
-  --k-space-lg: 2.16rem;
-  --k-space-xl: 4.32rem;
-  --k-btn-pad: 6px 12px;
-  --k-btn-text: 0.65rem;
-  --k-card-pad: var(--k-space-lg);
-  --k-empty-pad: var(--k-space-xl) var(--k-space-lg);
-  --k-control-pad: 6px 0;
-  --k-cal-w: clamp(264px, 22vw, 320px);
-  --k-tl-gap: var(--k-space-lg);
-  --k-ins-gap: var(--k-space-sm);
-  --k-chat-pad: var(--k-space-lg);
-  --k-chat-bar-pad: 0 0 var(--k-space-md);
-  --k-chat-scroll-pad: var(--k-space-lg) 0;
-  --k-chat-msg-gap: var(--k-space-lg);
-  --k-chat-measure: 560px;
-  --k-chat-msg-align: auto;
+  /* The open screen: the accent, and a line down its left side */
+  .k-nav.active { color: var(--k-accent); box-shadow: inset 2px 0 0 var(--k-accent); }
 
-  /* ── Page ── */
-  body::after { display: none; }
-  *:focus-visible { outline: 1px solid var(--k-accent); }
-  ::-webkit-scrollbar { width: 8px; height: 8px; }
-  ::-webkit-scrollbar-thumb { background: var(--k-rule); border-radius: 0; }
-  .k-page { animation: none; }
-
-  /* ── Window ── */
-  .k-titlebar { font-family: var(--k-font); font-size: var(--k-text-title); font-weight: 400; letter-spacing: 0.02em; }
-  .k-sidebar { width: clamp(168px, 13vw, 208px); padding: var(--k-space-md) var(--k-space-md) var(--k-space-sm); }
-  .k-sidebar nav { gap: 5px; padding: 0; }
-  .k-nav {
-    position: relative; gap: var(--k-space-sm); padding: 7px 0 7px 12px; border-radius: 0;
-    font-size: 0.75rem; font-weight: 300; letter-spacing: 0.1em; text-transform: lowercase; transition: color 0.2s ease;
-  }
-  .k-nav.active { color: var(--k-accent); font-weight: 400; }
-  /* a small bar on the left of the open screen */
-  .k-nav::before {
-    content: ''; position: absolute; left: 0; top: 50%; transform: translateY(-50%);
-    width: 2px; height: 0; background: var(--k-accent); transition: height 0.2s ease;
-  }
-  .k-nav.active::before { height: 15px; }
-  .k-nav .k-icon { width: auto; }
-  .k-nav.active svg { stroke-width: 1.7; }
-  .k-panel-btn {
-    gap: 7px; margin: var(--k-space-xs) 0 0; padding: 7px 0; border-radius: 0;
-    font-family: var(--k-font); font-size: var(--k-text-meta); font-weight: 300; letter-spacing: 0.1em; transition: color 0.2s ease, border-color 0.2s ease;
-  }
-  .k-panel-btn .k-icon { font-size: 13px; }
-  .k-panel-btn:hover, .k-panel-btn[aria-pressed='true'] { color: var(--k-fg); border-color: var(--k-muted); }
-  /* Capturing is live, so its dot is the accent; paused stays grey; trouble is all accent */
-  .k-daemon { margin-top: calc(2 * var(--k-space-xs)); padding: var(--k-space-sm) 0 0; }
-  .k-daemon-status { gap: 8px; font-size: var(--k-text-meta); font-weight: 300; letter-spacing: 0.1em; }
-  .k-daemon[data-status='capturing'] .k-daemon-status { color: var(--k-muted); }
-  .k-daemon[data-status='capturing'] .k-daemon-status::before { background: var(--k-accent); }
-  /* The strip is plain text, with a live dot before the current state */
-  .k-strip { height: 40px; gap: var(--k-space-md); padding: 0 var(--k-page-pad); font-size: var(--k-text-meta); font-weight: 300; letter-spacing: 0.1em; }
-  .k-stat { gap: 8px; }
-  .k-stat + .k-stat::before { height: 14px; margin-right: calc(var(--k-space-md) - 8px); }
-  .k-stat b { gap: 8px; padding: 0; background: none; color: var(--k-fg); font-family: var(--k-font); font-size: inherit; font-weight: 400; letter-spacing: 0.05em; }
-  .k-stat-now::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--k-accent); }
-  .k-modes { gap: 0; border-radius: 0; }
-  .k-modes button { padding: 5px 9px; border-radius: 0; font-size: 15px; }
-  .k-modes button[aria-pressed='true'] { background: var(--k-accent); color: var(--k-on-accent); }
-
-  /* ── Controls: outlines and lines, filled with ink rather than colour ── */
-  .k-askbox:focus-within, .k-composer:focus-within { border-color: var(--k-accent); }
-  .k-home-tile:hover { border-color: var(--k-accent); }
-  .k-home-link { text-transform: lowercase; }
-  .k-btn--ghost:hover:not(:disabled) { border-color: var(--k-fg); }
-  .k-btn--primary, .k-btn--soft { background: none; color: var(--k-muted); border-color: var(--k-rule); }
-  .k-btn--primary:hover:not(:disabled), .k-btn--soft:hover:not(:disabled) { background: none; color: var(--k-accent); border-color: var(--k-accent); }
-  .k-btn--danger { border-color: var(--k-rule); }
-  .k-btn--danger:hover:not(:disabled) { border-color: var(--k-accent); }
-  .k-input { border: none; border-bottom: 1px solid var(--k-rule); }
-  .k-input:focus { border-bottom-color: var(--k-accent); }
-  .k-toggle-btn.active, .k-debug-level[aria-pressed='true'], .k-chat-tool[data-active='true'], .k-fchip[aria-pressed='true'] {
+  /* Buttons and choices fill with ink, so the accent stays rare */
+  .k-btn--primary, .k-askbox-btn, .k-composer-send, .k-toggle-btn.active, .k-seg-btn[data-active='true'],
+  .k-fchip[aria-pressed='true'], .k-chat-tool[data-active='true'], .k-cal-day[aria-pressed='true'] {
     background: var(--k-fg); color: var(--k-bg); border-color: var(--k-fg);
   }
-  .k-icon-btn { border-radius: 0; }
-  .k-icon-btn:hover:not(:disabled) { opacity: 1; color: var(--k-fg); }
-  .k-tip:hover::after, .k-tip:focus-visible::after { border-radius: 0; box-shadow: none; font-weight: 400; }
-  .k-dot { border-radius: 0; }
-  .k-tag { background: none; color: var(--k-muted); font-size: var(--k-text-meta); font-weight: 300; }
-  .k-fchip { padding: 3px 10px; font-size: var(--k-text-meta); font-weight: 300; }
-  .k-fchip[aria-pressed='true'] .k-dot { background: var(--k-bg); }
-  /* Chat's filter: no dots, and a cross to take a chosen one away */
-  .k-fchip--multi { padding: 6px 11px; }
-  .k-fchip--multi .k-dot { display: none; }
-  .k-fchip--multi[aria-pressed='true'] { background: var(--k-accent); color: var(--k-on-accent); border-color: var(--k-accent); font-weight: 400; }
-  .k-fchip--multi[aria-pressed='true']::after { content: '×' / ''; font-size: 0.7rem; line-height: 1; opacity: 0.85; }
-  .k-empty:not([data-dashed]) { border: none; }
-  .k-empty-title { color: var(--k-fg); font-size: var(--k-text-lg); }
-
-  /* ── Side panels ── */
-  .k-cal { padding: var(--k-space-md); gap: var(--k-space-md); }
-  .k-cal-title { font-size: 0.75rem; font-weight: 400; letter-spacing: 0.1em; }
-  .k-cal-grid { gap: 2px; }
-  .k-cal-dow { font-size: 0.58rem; font-weight: 300; letter-spacing: 0.1em; }
-  .k-cal-day { height: auto; aspect-ratio: 1 / 1; border-radius: 0; font-size: var(--k-text-meta); font-weight: 300; }
-  .k-cal-day:hover:not(:disabled):not([aria-pressed='true']) { background: none; color: var(--k-fg); }
-  .k-cal-day[data-today='true'] { font-weight: 400; }
-  .k-cal-day[data-future='true'] { color: var(--k-rule); opacity: 1; }
-  .k-cal-day[aria-pressed='true'] { background: var(--k-fg); color: var(--k-bg); font-weight: 300; }
-  .k-cal-card { padding: var(--k-space-sm); border: 1px solid var(--k-rule); border-radius: 0; }
-  .k-cal-value, .k-cal-value[data-muted='true'] { font-size: var(--k-text-body); font-weight: 400; color: var(--k-fg); }
-  .k-cal-action { border: none; padding: 2px 4px; color: var(--k-muted); font-size: var(--k-text-meta); letter-spacing: 0.1em; }
-  .k-cal-action:hover { opacity: 1; color: var(--k-fg); }
-  .k-debug-bar { padding: var(--k-space-sm) var(--k-space-md); font-family: var(--k-font); font-size: var(--k-text-meta); letter-spacing: 0.1em; }
-  .k-debug-title { color: var(--k-fg); font-weight: 400; }
-  .k-debug-tabs { gap: var(--k-space-md); padding: var(--k-space-sm) var(--k-space-md); }
-  .k-debug-tab { padding: 0; border: none; font-family: var(--k-font); font-size: var(--k-text-meta); font-weight: 300; letter-spacing: 0.1em; }
-  .k-debug-tab[aria-selected='true'], .k-debug-lvl[data-level='WARNING'], .k-debug-row[data-tone='strong'] > span:last-child { color: var(--k-fg); }
-  .k-debug-body { padding: var(--k-space-md); }
-  .k-debug-foot { padding: var(--k-space-xs) var(--k-space-md); }
-  .k-debug-level { border-radius: 0; }
-
-  /* ── Timeline: rules and rows instead of boxes and cards ── */
-  .k-tl-panel { border: none; padding: 0; gap: var(--k-space-md); }
-  .k-tl-search { padding: var(--k-space-sm) var(--k-space-md); border-radius: 0; }
-  .k-tl-search:focus-within, .k-tl-search[data-active='true'] { border-color: var(--k-muted); }
-  .k-tl-search input { font-size: var(--k-text-body); }
-  .k-tl-filters { gap: var(--k-space-sm) var(--k-space-md); }
-  .k-tl-lane { border-radius: 0; box-shadow: inset 0 0 0 1px var(--k-rule); }
-  .k-tl-list { gap: 0; }
-  .k-tl-row { padding: var(--k-space-sm) 0; border: none; border-top: 1px solid var(--k-rule); }
-  .k-tl-row[aria-expanded='true'] { box-shadow: none; }
-  .k-tl-row-main { gap: var(--k-space-md); }
-  .k-tl-row-time, .k-tl-row-detail { font-size: var(--k-text-meta); }
-
-  /* ── Insights ── */
-  .k-ins-card { padding: var(--k-space-md); gap: var(--k-space-md); }
-  .k-ins-num, .k-ins-axis, .k-ins-hour-labels span, .k-ins-donut-pct, .k-ins-cmp-value, .k-ins-delta, .k-ins-rec-dur { font-family: var(--k-font); }
-  .k-ins-num, .k-ins-quiet, .k-ins-donut-name, .k-ins-legend-item, .k-ins-delta, .k-ins-rec-dur { font-size: var(--k-text-meta); }
-  .k-ins-quiet, .k-ins-axis, .k-ins-bar-label, .k-ins-legend-item, .k-ins-app-name, .k-ins-hour-labels span, .k-ins-cmp-label, .k-ins-rec-title { font-weight: 300; }
-  .k-ins-app-name, .k-ins-cmp-label, .k-ins-cmp-value, .k-ins-rec-title { font-size: var(--k-text-body); color: var(--k-fg); }
-  .k-ins-num { letter-spacing: 0.05em; }
-  .k-ins-donut-name, .k-ins-legend-item { letter-spacing: 0.1em; }
-  .k-ins-axis, .k-ins-bar-label { font-size: 0.58rem; }
-  .k-ins-hour-labels span { font-size: 0.55rem; }
-  .k-ins-donut-pct { font-size: var(--k-text-lg); font-weight: 400; }
-  .k-ins-rec-dur { color: var(--k-muted); }
-  .k-ins-bar, .k-ins-hour { border-radius: 0; opacity: 1; }
-  .k-ins-seg { opacity: 1; stroke-width: 18; }
-  .k-ins-seg[data-active] { stroke-width: 22; }
-  .k-ins-app-track { height: 8px; border-radius: 0; background: var(--ink-0); }
-  .k-ins-app-bar { border-radius: 0; }
-  .k-ins-hour[data-empty] { background: var(--ink-0); }
-
-  /* ── Chat: labelled blocks instead of bubbles ── */
-  .k-chat-history { padding-left: 0; }
-  .k-msg-role { position: static; width: auto; height: auto; clip-path: none; }
-  .k-msg { flex-direction: column; align-items: stretch; gap: var(--k-space-xs); }
-  .k-bubble { display: flex; flex-direction: column; gap: var(--k-space-xs); max-width: none; padding: 0; border: none; background: none; line-height: inherit; }
-  .k-msg[data-role='user'] .k-bubble { background: none; line-height: 1.7; }
-  .k-msg-cursor { display: none; }
-  .k-sources { margin-top: var(--k-space-sm); padding-top: 0; border-top: none; }
-  .k-composer { padding: 0; gap: 0; border: 1px solid var(--k-rule); align-items: stretch; }
-  .k-composer textarea { padding: var(--k-space-sm) var(--k-space-md); border: none; }
-  .k-composer textarea:focus-visible { outline: none; }
-  .k-composer-send {
-    min-height: 0; padding: 0 var(--k-space-md); border-left: 1px solid var(--k-rule); background: none; color: var(--k-muted); font-size: 16px;
-    transition: color 0.2s ease, background 0.2s ease;
+  .k-btn--primary:hover:not(:disabled), .k-askbox-btn:hover:not(:disabled), .k-composer-send:hover:not(:disabled) {
+    background: var(--ink-3); border-color: var(--ink-3);
   }
-  .k-composer-send:hover:not(:disabled) { background: var(--k-fg); color: var(--k-bg); }
-  .k-composer-send:disabled { opacity: 0.5; }
+  .k-btn--soft { color: var(--k-fg); border-color: var(--k-fg); }
+  .k-fchip[aria-pressed='true'] .k-dot { background: var(--k-bg); }
 
-  /* ── Documents: size, space and tracking make the order; headings are small labels ── */
-  .k-prose { font-size: var(--k-text-lg); font-weight: 300; line-height: 1.75; }
-  .k-prose p { margin: 0 0 var(--k-space-lg); }
-  .k-prose p:last-child { margin-bottom: 0; }
-  .k-prose strong { font-weight: 400; }
-  .k-prose a { color: var(--k-muted); text-decoration: none; transition: color 0.2s ease; }
-  .k-prose a:hover { color: var(--k-fg); }
-  .k-prose code { font-family: var(--k-font-mono); font-size: 0.85em; }
-  .k-prose h1, .k-prose h2, .k-prose h3, .k-prose h4 { margin: 0 0 var(--k-space-sm); font-size: var(--k-text-meta); font-weight: 300; letter-spacing: 0.25em; color: var(--k-muted); }
-  .k-prose ul, .k-prose ol { list-style: none; padding: 0; margin: 0 0 var(--k-space-lg); }
-  /* The marker is positioned, not a grid column: react-markdown emits every text run and
-     <strong>/<em> as a separate child, and a grid would put each in its own cell (#372). */
-  .k-prose li { position: relative; padding-left: 1.6em; margin-bottom: var(--k-space-sm); font-size: var(--k-text-body); line-height: 1.6; }
-  .k-prose li::before { content: '—'; position: absolute; left: 0; color: var(--k-muted); }
-  .k-prose ol > li::before { content: counter(list-item) '.'; }
-  .k-prose li > p { margin: 0; }
-  .k-prose li ul, .k-prose li ol { margin: var(--k-space-xs) 0 0; }
-  .k-prose--journal h1 { margin-bottom: var(--k-space-md); letter-spacing: 0.15em; }
-  .k-prose--blog h1 { margin-bottom: var(--k-space-lg); font-size: var(--k-text-xl); font-weight: 400; line-height: 1.2; letter-spacing: var(--k-tracking-tight); color: var(--k-fg); }
-  /* Answers read at the body size, with tighter gaps than a long document (#372) */
-  .k-prose--chat { font-size: var(--k-text-body); line-height: 1.7; }
-  .k-prose--chat p, .k-prose--chat ul, .k-prose--chat ol { margin-bottom: var(--k-space-md); }
-  .k-prose--chat li { font-size: inherit; }
-  .k-prose--chat > :last-child { margin-bottom: 0; }
-  .k-prose--chat h1, .k-prose--chat h2 { font-size: var(--k-text-title); font-weight: 400; letter-spacing: 0; color: var(--k-fg); }
+  /* Without a fill behind them, these need a shade or a line to be seen */
+  .k-tl-lane, .k-ins-app-track, .k-ins-hour[data-empty] { background: var(--ink-0); }
+  .k-cal-card { box-shadow: inset 0 0 0 1px var(--k-rule); }
+  .k-btn--danger { border-color: var(--k-rule); }
 }

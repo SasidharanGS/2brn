@@ -25,7 +25,7 @@ class StatusResponse(BaseModel):
     # read yet: see unavailable_reason)
     status: str
     # While status is "unavailable": "wayland" | "gnome_extension" | "no_window_list"
-    # | "screencast_pending" | "screencast_cancelled" | "screencast_stopped"
+    # | "screen_unreadable" | "screencast_pending" | "screencast_cancelled" | "screencast_stopped"
     # | "screencast_unavailable" (see capture.CaptureUnavailable)
     unavailable_reason: str | None
     capture_count_today: int

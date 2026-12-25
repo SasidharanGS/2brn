@@ -17,6 +17,7 @@ from pathlib import Path, PureWindowsPath
 from typing import Any, NamedTuple
 
 import mss
+import mss.exception
 from PIL import Image
 
 from brn_daemon.db import get_brn_home
@@ -80,10 +81,13 @@ NO_WINDOW_LIST = "no_window_list"  # the window list can't be read on this syste
 # screencast_cancelled (the user said no), screencast_stopped (sharing ended), and
 # screencast_unavailable (no portal, or it failed).
 
+# The OS refuses to give the screen: on Windows, while the computer is locked.
+SCREEN_UNREADABLE = "screen_unreadable"
+
 
 class CaptureUnavailable(Exception):
     """Capture must not run: there is no way to see which windows are on screen, and so
-    no way to keep excluded apps out of screenshots, or (Wayland) no way to grab the
+    no way to keep excluded apps out of screenshots, or no way to grab the
     screen. ``reason`` (one of the constants above) is what /status reports."""
 
     def __init__(self, reason: str):
@@ -1041,11 +1045,14 @@ def capture_all_monitors_with_rects() -> list[tuple[int, "Image.Image", dict]]:
     results = []
     # A new grabber each time: mss reads the list of displays once per instance, and on
     # Windows an instance must be closed on the thread that made it.
-    with mss.MSS() as sct:
-        for idx, monitor in enumerate(sct.monitors[1:], start=1):
-            raw = sct.grab(monitor)
-            img = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
-            results.append((idx, img, dict(monitor)))
+    try:
+        with mss.MSS() as sct:
+            for idx, monitor in enumerate(sct.monitors[1:], start=1):
+                raw = sct.grab(monitor)
+                img = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
+                results.append((idx, img, dict(monitor)))
+    except mss.exception.ScreenShotError as exc:
+        raise CaptureUnavailable(SCREEN_UNREADABLE) from exc
     return results
 
 

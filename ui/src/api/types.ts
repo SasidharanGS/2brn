@@ -10,7 +10,7 @@ export interface DaemonStatus {
    *  isn't offered by the desktop. */
   unavailable_reason:
     | 'wayland' | 'gnome_extension' | 'no_window_list'
-    | 'screencast_pending' | 'screencast_cancelled' | 'screencast_stopped' | 'screencast_unavailable'
+    | 'screen_unreadable' | 'screencast_pending' | 'screencast_cancelled' | 'screencast_stopped' | 'screencast_unavailable'
     | null
   capture_count_today: number
   /** Captures the model hasn't described yet. Older daemons don't send it. */

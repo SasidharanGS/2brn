@@ -112,6 +112,34 @@ async def test_capture_loop_holds_back_when_the_screen_cant_be_grabbed(monkeypat
     assert ctx.capture_unavailable == SCREENCAST_PENDING
 
 
+async def test_a_locked_screen_holds_capture_back_and_is_logged_once(monkeypatch, caplog):
+    import mss.exception
+
+    from brn_daemon import capture
+    from brn_daemon.context import AppContext
+
+    class Locked:
+        monitors = [{}, {}]
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            pass
+
+        def grab(self, monitor):
+            raise mss.exception.ScreenShotError("BitBlt")
+
+    ctx = AppContext()
+    monkeypatch.setattr(capture, "is_wayland_session", lambda: False)
+    monkeypatch.setattr(capture.mss, "MSS", Locked)
+    monkeypatch.setattr(main_mod, "get_windows_snapshot", lambda: [])
+    for _ in range(3):
+        assert await main_mod._grab_or_hold(ctx) is None
+    assert ctx.capture_unavailable == "screen_unreadable"
+    assert len(caplog.records) == 1
+
+
 async def test_captures_today_come_from_the_database(db):
     now = datetime.now(UTC)
     for at in (now, now - timedelta(days=2)):

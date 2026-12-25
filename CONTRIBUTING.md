@@ -45,7 +45,7 @@ pnpm electron:dev
 ```bash
 cd daemon
 uv run ruff check src/                 # lint
-uv run ruff format src/                # format
+uv run ruff format .                   # format
 uv run pyright src/brn_daemon          # type-check
 uv run --extra dev pytest tests/ -v    # tests
 ```

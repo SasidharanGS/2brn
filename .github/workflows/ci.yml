@@ -40,6 +40,10 @@ jobs:
         run: uv run ruff check src/
         working-directory: daemon
 
+      - name: Ruff format
+        run: uv run ruff format --check .
+        working-directory: daemon
+
       - name: Pyright typecheck
         run: uv run pyright src/brn_daemon
         working-directory: daemon

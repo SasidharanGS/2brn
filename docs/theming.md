@@ -22,10 +22,12 @@ of `ui/src/theme/tokens.css`.
 ### Going further
 
 - **Other tokens.** Everything else in `tokens.css` has a value that follows from the 15
-  colours (tints, badges, glows) or a shape (corners, sizes, spacing, casing, fonts). Set one
-  in your theme only where you want it to differ.
+  colours (tints, badges, glows) or a style (corners, casing, weight, fonts). Set one in your
+  theme only where you want it to differ.
 - **Rules.** When tokens aren't enough, restyle the `.k-*` classes inside your theme's block.
-  `minimal.css` does this a lot, for example to turn chat bubbles into labelled blocks.
+  `minimal.css` does this to fill buttons with ink instead of the accent.
+- **Not the layout.** Text sizes, spacing, widths and alignment are the same in every theme,
+  so nothing moves when you switch.
 - **Icons.** Navigation and empty screens carry a line icon and an emoji. You get the line
   icon; `modern.css` shows how to get the emoji.
 
@@ -54,7 +56,8 @@ JavaScript. The window opens in the page colour of the last run (`electron/main.
   only for things that are disabled or decorative.
 
 `themes/__tests__/themes.test.ts` fails when a theme misses a colour, sets a token that
-doesn't exist, or has text below 4.5:1, and when anything outside `themes/` names a theme.
+doesn't exist, changes the layout, or has text below 4.5:1, and when anything outside
+`themes/` names a theme.
 
 ## Checking a change by eye
 

@@ -22,7 +22,7 @@ html.macos .k-titlebar::before { content: ''; position: absolute; inset: 0 auto 
 }
 .k-sidebar nav { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 0.125rem; padding: 0.75rem 0.5rem 0.5rem; }
 .k-nav {
-  display: flex; align-items: center; gap: 0.625rem; padding: 0.5rem 0.75rem; border-radius: 9px; user-select: none;
+  display: flex; align-items: center; gap: 0.625rem; padding: 0.5rem 0.75rem; border-radius: var(--k-radius-sm); user-select: none;
   color: var(--k-muted); font-size: 14px; text-decoration: none; text-transform: capitalize; transition: color 0.15s ease, background 0.15s ease;
 }
 .k-nav:hover, .k-panel-btn:hover { color: var(--k-fg); }
@@ -31,7 +31,7 @@ html.macos .k-titlebar::before { content: ''; position: absolute; inset: 0 auto 
 .k-nav.active .k-icon { color: var(--k-accent); }
 .k-panel-btn {
   display: flex; align-items: center; justify-content: center; gap: 0.6em; margin: 0 0.75rem 0.25rem; padding: 0.375rem 0; cursor: pointer;
-  background: var(--k-surface-2); color: var(--k-dim); border: 1px solid var(--k-rule); border-radius: 7px;
+  background: var(--k-surface-2); color: var(--k-dim); border: 1px solid var(--k-rule); border-radius: var(--k-radius-xs);
   font-family: var(--k-font-mono); font-size: 12px; line-height: 1.5; transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
 }
 .k-panel-btn[aria-pressed='true'] { background: var(--k-accent-soft); color: var(--k-accent); border-color: color-mix(in srgb, var(--k-accent) 35%, transparent); }
@@ -53,9 +53,9 @@ html.macos .k-titlebar::before { content: ''; position: absolute; inset: 0 auto 
 .k-stat b:not(.k-tag) { font-family: var(--k-font-mono); font-weight: 500; color: var(--k-muted); }
 .k-stat b[data-tone='ok'] { color: var(--k-ok); }
 .k-stat b[data-tone='warn'] { color: var(--k-warn); }
-.k-modes { margin-left: auto; display: flex; gap: 1px; padding: 2px; background: var(--k-surface-2); border: 1px solid var(--k-rule); border-radius: 6px; }
+.k-modes { margin-left: auto; display: flex; gap: 1px; padding: 2px; background: var(--k-surface-2); border: 1px solid var(--k-rule); border-radius: var(--k-radius-xs); }
 .k-modes button {
-  padding: 2px 0.375rem; border: none; border-radius: 4px; cursor: pointer; background: none; color: var(--k-dim);
+  padding: 2px 0.375rem; border: none; border-radius: calc(var(--k-radius-xs) - 2px); cursor: pointer; background: none; color: var(--k-dim);
   font-size: 13px; line-height: 1.5; transition: color 0.2s ease, background 0.2s ease;
 }
 .k-modes .k-icon { line-height: inherit; }

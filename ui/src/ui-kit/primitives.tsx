@@ -15,7 +15,7 @@ export { Icon }
 export function Page({ children, max }: { children: ReactNode; max?: number | string }) {
   return (
     <div className="k-page" style={{ padding: 'var(--k-page-pad)' }}>
-      <div style={{ maxWidth: max ?? 'var(--k-page-max)', margin: '0 var(--k-page-align)' }}>
+      <div style={{ maxWidth: max ?? 'var(--k-page-max)', margin: '0 auto' }}>
         {children}
       </div>
     </div>

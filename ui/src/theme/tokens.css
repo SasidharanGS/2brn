@@ -1,6 +1,7 @@
 /* The tokens every component reads. A theme (themes/*.css) sets the 15 colours in the first
    list; everything after it has a value that follows from them, or a shape, which a theme
-   changes only where it differs. light-dark(a, b) is a in light mode and b in dark mode.
+   changes only where it differs. Sizes and spacing are the same in every theme.
+   light-dark(a, b) is a in light mode and b in dark mode.
 
    Every theme must set:
      --k-bg            the page
@@ -55,9 +56,26 @@
   --k-state-procrastinating: #f87171;
   --k-state-idle: #64748b;
 
-  /* fonts and type */
+  /* fonts, weight and casing */
   --k-font: 'Geist Variable', -apple-system, sans-serif;
   --k-font-mono: 'Geist Mono Variable', 'JetBrains Mono', monospace;
+  --k-heading-weight: 600;
+  --k-emphasis-weight: 500;
+  --k-body-weight: 400;
+  --k-label-weight: 500;
+  --k-text-transform: none;
+  --k-label-transform: uppercase;
+  --k-seg-transform: capitalize;
+
+  /* corners */
+  --k-radius: 12px;
+  --k-radius-sm: 9px;
+  --k-radius-xs: 6px;
+  --k-radius-pill: 999px;
+
+  /* ── Layout: no theme sets anything below this line ── */
+
+  /* type */
   --k-text-hero: 23px;
   --k-text-heading: 19px;
   --k-text-xl: 18px;
@@ -67,28 +85,12 @@
   --k-text-sm: 13px;
   --k-text-meta: 12px;
   --k-text-label: 11px;
-  --k-heading-weight: 600;
-  --k-emphasis-weight: 500;
-  --k-body-weight: 400;
-  --k-label-weight: 500;
   --k-label-tracking: 0.1em;
   --k-tracking-tight: -0.01em;
-  --k-text-transform: none;
-  --k-label-transform: uppercase;
-  --k-seg-transform: capitalize;
-  --k-field-label-size: 13px;
-  --k-field-label-weight: 500;
-  --k-field-label-tracking: 0;
-
-  /* corners */
-  --k-radius: 12px;
-  --k-radius-sm: 9px;
-  --k-radius-pill: 999px;
 
   /* spacing */
   --k-page-pad: 2rem;
   --k-page-max: 700px;
-  --k-page-align: auto;
   --k-space-2xs: 0.25rem;
   --k-space-xs: 0.375rem;
   --k-space-sm: 0.625rem;
@@ -100,13 +102,6 @@
   --k-card-pad: 1.5rem;
   --k-empty-pad: 2.5rem;
   --k-control-pad: 0.25rem 0.5rem;
-  --k-cal-w: 216px;
   --k-tl-gap: 16px;
   --k-ins-gap: 16px;
-  --k-chat-pad: 0;
-  --k-chat-bar-pad: 10px 20px;
-  --k-chat-scroll-pad: 20px 24px;
-  --k-chat-msg-gap: 1rem;
-  --k-chat-measure: none;
-  --k-chat-msg-align: 0;
 }

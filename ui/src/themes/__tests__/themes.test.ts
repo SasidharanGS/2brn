@@ -58,6 +58,15 @@ describe.each(THEMES.map(t => t.id))('%s', id => {
     expect([...own.keys(), ...usedIn(css)].filter(t => !base.has(t) && !palette.includes(t))).toEqual([])
   })
 
+  it('leaves text sizes, spacing and position to the shared layout', () => {
+    const layout = tokens(read('theme/tokens.css').split('--k-text-hero')[1])
+    expect([...own.keys()].filter(t => t === '--k-text-hero' || layout.has(t))).toEqual([])
+    // an icon may be scaled to match the others
+    const rules = css.replace(/[^{};]*icon[^{};]*\{[^}]*\}/g, '')
+    const moves = /(?<![\w-])(font-size|letter-spacing|line-height|(min-|max-)?(width|height)|padding|margin|gap|display|position|flex|grid|align|justify)[\w-]*\s*:[^;}]*/g
+    expect(rules.match(moves) ?? []).toEqual([])
+  })
+
   it.each([['light', 0], ['dark', 1]] as const)('has readable text in %s mode', (_, mode) => {
     const get = (name: string) => color(`var(--k-${name})`, own, mode)
     const card = over(get('surface'), get('bg'))

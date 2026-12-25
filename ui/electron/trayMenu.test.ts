@@ -91,6 +91,7 @@ describe('trayTooltip', () => {
     [{ paused: true, resumeAt: null }, '2brn: paused'],
     [{ paused: false, resumeAt: null, locked: true }, '2brn: stopped, screenshot password needed'],
     [{ paused: false, resumeAt: null, unavailable: 'wayland' }, "2brn: stopped, can't see open windows on this Wayland desktop"],
+    [{ paused: false, resumeAt: null, unavailable: 'screen_unreadable' }, "2brn: stopped, can't read the screen while it's locked or off"],
     [{ paused: false, resumeAt: null, unavailable: 'no_window_list' }, "2brn: stopped, can't see open windows to skip excluded apps"],
     [null, '2brn: background service not running'],
   ])('%o → %s', (state, expected) => {

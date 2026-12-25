@@ -24,6 +24,7 @@ const time = (d: Date) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2
 // Why capture is stopped, by unavailable_reason: excluded apps can't be checked, or on
 // Wayland the screen-sharing session (ScreenCast portal) isn't running.
 const UNAVAILABLE_WHY: Record<string, string> = {
+  screen_unreadable: "can't read the screen while it's locked or off",
   wayland: "can't see open windows on this Wayland desktop",
   gnome_extension: "2brn's GNOME extension is off: install it in Settings → Run setup again, then log out and back in",
   screencast_pending: 'waiting for you to allow screen sharing',

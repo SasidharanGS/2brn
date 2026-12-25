@@ -73,6 +73,7 @@ class FakeWindow:
     closed: bool = False  # closed after EnumWindows listed it
     cls: str = "Chrome_WidgetWin_1"  # window class
     children: tuple = ()  # child hwnds, in FakeUser32.children
+    exstyle: int = 0
 
 
 class FakeUser32:
@@ -102,6 +103,10 @@ class FakeUser32:
 
     def IsWindowVisible(self, hwnd):
         return self.windows[hwnd].visible
+
+    def GetWindowLongW(self, hwnd, index):
+        assert index == -20  # GWL_EXSTYLE
+        return self.windows[hwnd].exstyle
 
     def IsIconic(self, hwnd):
         return self.windows[hwnd].iconic
@@ -246,6 +251,22 @@ def test_windows_snapshot_lists_every_showing_window_front_to_back(windows):
         (0x1000, 5151),
     ]  # PROCESS_QUERY_LIMITED_INFORMATION
     assert windows["kernel32"].closed == [4242, 5151]
+
+
+def test_windows_names_the_other_monitor_after_its_largest_window(windows):
+    right = (1920, 0, 4480, 1440)
+    windows["user32"].windows |= {
+        0x2000: FakeWindow(title="Overlay", pid=5151, frame=right, exstyle=0x20 | 0x08000000),
+        0x3000: FakeWindow(title="Passwords.kdbx", pid=5151, frame=(2000, 100, 2600, 700)),
+        0x4000: FakeWindow(title="Docs", frame=(1920, 0, 4480, 1400)),
+        0x5000: FakeWindow(title="Behind it", pid=5151, frame=(1920, 0, 4480, 1400)),
+        0x6000: FakeWindow(title="Program Manager", frame=(0, 0, 4480, 1440), exstyle=0x80),
+    }
+    snapshot = get_windows_snapshot()
+    assert get_app_for_monitor(LEFT_MONITOR, snapshot)[1] == "Example Domain - Google Chrome"
+    assert get_app_for_monitor(RIGHT_MONITOR, snapshot) == ("Google Chrome", "Docs")
+    desktop = [w for w in snapshot if w.title in ("Overlay", "Program Manager")]
+    assert get_app_for_monitor(RIGHT_MONITOR, desktop) == ("", "")
 
 
 def test_windows_bounds_fall_back_to_the_window_rect_when_dwm_cant_say(windows):

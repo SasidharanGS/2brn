@@ -111,6 +111,8 @@ class WindowInfo:
     title: str
     rect: tuple[int, int, int, int]  # left, top, right, bottom in screen pixels (as mss uses)
     active: bool = False  # the foreground window
+    # Windows: the desktop, the taskbar or a see-through overlay, not an app's window
+    decoration: bool = False
     # GNOME Wayland: the window's WM_CLASS (a native Wayland app's app id), when app_name
     # is GNOME's name for the app. Exclusions match either name. Empty elsewhere.
     wm_class: str = ""
@@ -163,6 +165,8 @@ def _win32() -> _Win32:
     user32.GetClassNameW.restype = ctypes.c_int
     user32.IsWindowVisible.argtypes = [wintypes.HWND]
     user32.IsWindowVisible.restype = wintypes.BOOL
+    user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
+    user32.GetWindowLongW.restype = wintypes.LONG
     user32.IsIconic.argtypes = [wintypes.HWND]
     user32.IsIconic.restype = wintypes.BOOL
     user32.GetForegroundWindow.argtypes = []
@@ -215,6 +219,9 @@ def _win32() -> _Win32:
 _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 _DWMWA_EXTENDED_FRAME_BOUNDS = 9
 _DWMWA_CLOAKED = 14
+_GWL_EXSTYLE = -20
+# WS_EX_TRANSPARENT (clicks go through it), WS_EX_TOOLWINDOW (not in Alt+Tab), WS_EX_NOACTIVATE
+_DECORATION_STYLES = 0x20 | 0x80 | 0x08000000
 
 
 def _active_window_windows() -> WindowInfo | None:
@@ -298,7 +305,13 @@ def _window_info_windows(hwnd: int, *, active: bool) -> WindowInfo | None:
                 app_name = _exe_app_name(path.value)
         finally:
             api.kernel32.CloseHandle(process)
-    return WindowInfo(app_name, title.value, (rect.left, rect.top, rect.right, rect.bottom), active)
+    return WindowInfo(
+        app_name,
+        title.value,
+        (rect.left, rect.top, rect.right, rect.bottom),
+        active,
+        decoration=bool(api.user32.GetWindowLongW(hwnd, _GWL_EXSTYLE) & _DECORATION_STYLES),
+    )
 
 
 def _collector(hwnds: list[int]) -> Callable[[int, int], bool]:
@@ -826,8 +839,9 @@ def _visible_windows_gnome() -> list[WindowInfo]:
     ]
 
 
-def _foreground_app_for_monitor(monitor_rect: dict, windows: list[WindowInfo]) -> tuple[str, str]:
-    """Windows/Linux: the foreground window's app info if its centre is on this monitor."""
+def _app_for_monitor_from_list(monitor_rect: dict, windows: list[WindowInfo]) -> tuple[str, str]:
+    """Windows/Linux: the foreground window's app info if its centre is on this monitor.
+    Otherwise, on Windows, that of the largest window there (the front one if two tie)."""
     for win in windows:
         if not win.active:
             continue
@@ -838,7 +852,20 @@ def _foreground_app_for_monitor(monitor_rect: dict, windows: list[WindowInfo]) -
             and monitor_rect["top"] <= y < monitor_rect["top"] + monitor_rect["height"]
         ):
             return win.app_name, win.title
-    return "", ""
+    if platform.system() != "Windows":
+        return "", ""
+    best, best_area = ("", ""), 0.0
+    for win in windows:
+        # Active: it's centred on another monitor, so it only spills onto this one.
+        if win.active or win.decoration or not win.title:
+            continue
+        left, top, right, bottom = win.rect
+        area = _rect_overlap(
+            {"X": left, "Y": top, "Width": right - left, "Height": bottom - top}, monitor_rect
+        )
+        if area > best_area:
+            best, best_area = (win.app_name, win.title), area
+    return best
 
 
 def _rect_overlap(w_bounds: dict, monitor: dict) -> float:
@@ -949,11 +976,11 @@ def get_app_for_monitor(monitor_rect: dict, windows: list) -> tuple[str, str]:
     Skips desktop layers (< 0), overlay/menu-bar layers (> 25) and macOS's own overlays.
     kCGWindowName may be None for Electron apps — returns "" for title in that case.
     Falls back to get_active_app() if windows is empty or no overlap is found.
-    On Windows and Linux the label is the foreground window: it goes to the monitor
-    that contains its centre and every other monitor gets ("", "").
+    On Windows and Linux the foreground window labels the monitor that contains its centre.
+    Every other monitor gets its largest window on Windows, and ("", "") on Linux.
     """
     if platform.system() != "Darwin":
-        return _foreground_app_for_monitor(monitor_rect, windows)
+        return _app_for_monitor_from_list(monitor_rect, windows)
     if not windows:
         return get_active_app()
 

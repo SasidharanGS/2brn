@@ -5,6 +5,8 @@ every test is deterministic and independent of image content. 64-bit hashes at
 threshold 0.95 tolerate at most 3 differing bits.
 """
 
+from dataclasses import replace
+
 import pytest
 from PIL import Image
 
@@ -291,3 +293,30 @@ def test_a_private_browser_window_anywhere_drops_the_frame():
 
     app, marker = next(iter(PRIVATE_WINDOW_MARKERS.items()))
     assert shows_private_window([("Code", "main.py"), (app, f"Bank — {marker}")], set())
+
+
+# ── a screen that flickers back ──────────────────────────────────────────────
+
+
+def test_a_screen_that_flickers_back_is_not_kept_again():
+    policy = _policy()
+    hashes = [HASH_ZERO, HASH_FAR] * 4
+    kept = [policy.select([_frame()], [h], now=100.0 + t * 6) for t, h in enumerate(hashes)]
+    assert [len(k) for k in kept] == [1, 1, 0, 0, 0, 0, 0, 0]
+    assert policy.next_tick_seconds(now=143.0) > 1.0  # and the loop slows down as if idle
+
+
+def test_the_heartbeat_still_keeps_a_screen_that_flickered_back():
+    policy = _policy()
+    policy.select([_frame()], [HASH_ZERO], now=100.0)
+    policy.select([_frame()], [HASH_FAR], now=110.0)
+    kept = policy.select([_frame()], [HASH_ZERO], now=160.0)
+    assert [(k.trigger, k.unchanged) for k in kept] == [("heartbeat", False)]
+
+
+def test_going_back_to_another_window_is_a_change():
+    policy = _policy()
+    other = replace(_frame(), window_title="other")
+    policy.select([_frame()], [HASH_ZERO], now=0.0)
+    policy.select([_frame()], [HASH_FAR], now=10.0)
+    assert len(policy.select([other], [HASH_ZERO], now=20.0)) == 1

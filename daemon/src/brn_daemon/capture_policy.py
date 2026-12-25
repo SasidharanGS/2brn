@@ -10,7 +10,8 @@ are worth pushing into the expensive tiers. Two triggers keep a frame:
   become the comparison baseline, so slow drift accumulates until it trips
   the threshold. Change keeps are rate-limited per monitor — a video or
   animation otherwise trips the trigger on every tick and pays JPEG + OCR +
-  inference at tick rate.
+  inference at tick rate. A window that flickers back to exactly the screen kept
+  before the last one hasn't changed either.
 - ``heartbeat``: every ``heartbeat_seconds``, every monitor's frame is kept
   even if unchanged, so the capture timeline never has gaps longer than the
   heartbeat. Sessions and insights rely on that bound when deriving duration
@@ -145,6 +146,8 @@ class CapturePolicy:
         self._change_cooldown_seconds = change_cooldown_seconds
         self._max_idle_tick_seconds = max_idle_tick_seconds
         self._baseline_phashes: dict[int, str] = {}  # monitor → phash of last kept frame
+        # monitor → the last two kept screens, newest first: (phash, app name, window title)
+        self._kept_screens: dict[int, list[tuple[str, str, str]]] = {}
         self._last_change_at: dict[int, float] = {}  # monitor → time of last changed keep
         self._last_heartbeat = 0.0
         self._tick_seconds = MIN_TICK_SECONDS
@@ -167,11 +170,20 @@ class CapturePolicy:
         for frame, phash in zip(frames, phashes, strict=True):
             baseline = self._baseline_phashes.get(frame.monitor_index)
             unchanged = is_duplicate(phash, baseline, threshold=self._similarity_threshold)
-            any_change = any_change or not unchanged
+            screen = (phash, frame.app_name, frame.window_title)
+            kept_screens = self._kept_screens.get(frame.monitor_index, [])
+            flickered_back = screen in kept_screens[1:]
+            any_change = any_change or not (unchanged or flickered_back)
             if not is_heartbeat:
-                if unchanged or self._in_change_cooldown(frame.monitor_index, now):
+                if (
+                    unchanged
+                    or flickered_back
+                    or self._in_change_cooldown(frame.monitor_index, now)
+                ):
                     continue
             self._baseline_phashes[frame.monitor_index] = phash
+            if not unchanged:
+                self._kept_screens[frame.monitor_index] = [screen, *kept_screens[:1]]
             if not unchanged:
                 self._last_change_at[frame.monitor_index] = now
             kept.append(

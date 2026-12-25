@@ -57,6 +57,8 @@ The workflow stops with an error if they don't match.
    Download the installer for a machine you have, and check that it installs and opens.
    Edit the notes if needed.
 6. **Publish** the draft. It's now public and marked *Latest*.
+7. **Update Homebrew**: `gh workflow run update.yml -R SasidharanGS/homebrew-tap` points
+   [the tap](https://github.com/SasidharanGS/homebrew-tap) at the new release.
 
 ## Testing a build first (pre-releases)
 

@@ -1,4 +1,5 @@
 """Export my data / delete all my data (#193)."""
+
 import io
 import json
 import zipfile
@@ -40,15 +41,17 @@ class FakeKeyring:
 
 @pytest.fixture
 def fake_keyring(monkeypatch):
-    kr = FakeKeyring({
-        ("2brn", "chat_api_key"),
-        ("2brn", "embed_api_key"),
-        ("2brn", "screenshot_password"),
-        ("2brn", "gateway_token"),
-        ("2brn-plugins", "plugin.github.GITHUB_TOKEN"),
-        ("2brn", "plugin.github.GITHUB_TOKEN"),  # legacy, pre-migration location
-        ("unrelated-app", "secret"),
-    })
+    kr = FakeKeyring(
+        {
+            ("2brn", "chat_api_key"),
+            ("2brn", "embed_api_key"),
+            ("2brn", "screenshot_password"),
+            ("2brn", "gateway_token"),
+            ("2brn-plugins", "plugin.github.GITHUB_TOKEN"),
+            ("2brn", "plugin.github.GITHUB_TOKEN"),  # legacy, pre-migration location
+            ("unrelated-app", "secret"),
+        }
+    )
     monkeypatch.setattr(config, "keyring", kr)
     return kr
 
@@ -115,7 +118,12 @@ async def test_export_contains_readable_journals_blog_and_activities(tmp_home):
     assert resp.headers["content-type"] == "application/zip"
     zf = zipfile.ZipFile(io.BytesIO(resp.content))
     names = set(zf.namelist())
-    assert {"README.txt", "journals/2026-11-01.md", "blog/2026-11-01.md", "activities.json"} <= names
+    assert {
+        "README.txt",
+        "journals/2026-11-01.md",
+        "blog/2026-11-01.md",
+        "activities.json",
+    } <= names
     assert not any(n.startswith("screenshots/") for n in names), "screenshots are opt-in"
     assert zf.read("journals/2026-11-01.md").decode() == "# Monday"
     assert zf.read("blog/2026-11-01.md").decode() == "Post body"
@@ -172,7 +180,9 @@ async def test_delete_all_requires_typed_confirmation(tmp_home, fake_keyring, sh
     assert len(fake_keyring.store) == 7
 
 
-async def test_delete_all_removes_keychain_entries_and_schedules_wipe(tmp_home, fake_keyring, shutdown_calls):
+async def test_delete_all_removes_keychain_entries_and_schedules_wipe(
+    tmp_home, fake_keyring, shutdown_calls
+):
     app = await _app()
     await _seed(tmp_home)
     async with await _client(app) as client:
@@ -231,7 +241,10 @@ async def test_delete_all_stops_if_keychain_removal_fails(tmp_home, monkeypatch,
 
 
 async def test_delete_all_refuses_when_brn_home_is_the_home_folder(
-    tmp_path, monkeypatch, fake_keyring, shutdown_calls,
+    tmp_path,
+    monkeypatch,
+    fake_keyring,
+    shutdown_calls,
 ):
     monkeypatch.setenv("BRN_HOME", str(tmp_path))
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -281,7 +294,9 @@ async def test_wipe_then_restart_is_a_fresh_first_run(tmp_home):
             cur = await conn.execute(f"SELECT COUNT(*) FROM {table}")
             assert (await cur.fetchone())[0] == 0, table
     assert not (tmp_home / "2brn.db.bak").exists()
-    assert sorted(p.name for p in tmp_home.iterdir() if not p.name.startswith("2brn.db")) == ["screenshots"]
+    assert sorted(p.name for p in tmp_home.iterdir() if not p.name.startswith("2brn.db")) == [
+        "screenshots"
+    ]
 
 
 def test_delete_all_keychain_entries_tolerates_missing_entries(monkeypatch):

@@ -38,19 +38,26 @@ def test_a_stream_without_a_position_makes_every_monitor_the_whole_desktop():
 
 
 def test_parse_streams_reads_position_and_size_variants():
-    results = {"streams": ("a(ua{sv})", [
-        (41, {"position": ("(ii)", (10, 20)), "size": ("(ii)", (300, 200))}),
-        (42, {"size": ("(ii)", (640, 480))}),
-    ])}
+    results = {
+        "streams": (
+            "a(ua{sv})",
+            [
+                (41, {"position": ("(ii)", (10, 20)), "size": ("(ii)", (300, 200))}),
+                (42, {"size": ("(ii)", (640, 480))}),
+            ],
+        )
+    }
     assert portal._parse_streams(results) == [
-        Stream(41, (10, 20), (300, 200)), Stream(42, None, (640, 480)),
+        Stream(41, (10, 20), (300, 200)),
+        Stream(42, None, (640, 480)),
     ]
     assert portal._parse_streams({}) == []
 
 
 def test_request_path_is_built_from_the_unique_name_and_token():
-    assert portal.request_path(":1.42", "brn7") == \
-        "/org/freedesktop/portal/desktop/request/1_42/brn7"
+    assert (
+        portal.request_path(":1.42", "brn7") == "/org/freedesktop/portal/desktop/request/1_42/brn7"
+    )
 
 
 def test_restore_token_round_trip(tmp_path):
@@ -108,8 +115,11 @@ def bus(tmp_path):
     pytest.importorskip("jeepney")
     config = tmp_path / "bus.conf"
     config.write_text(BUS_CONFIG.format(dir=tmp_path))
-    proc = subprocess.Popen([daemon, f"--config-file={config}", "--nofork", "--print-address=1"],
-                            stdout=subprocess.PIPE, text=True)
+    proc = subprocess.Popen(
+        [daemon, f"--config-file={config}", "--nofork", "--print-address=1"],
+        stdout=subprocess.PIPE,
+        text=True,
+    )
     assert proc.stdout is not None
     address = proc.stdout.readline().strip()
     yield address
@@ -152,7 +162,11 @@ def test_first_start_asks_for_every_monitor_and_stores_the_token(fake, sessions,
     streams = session.start()
     assert streams == [Stream(41, (0, 0), (2560, 1440)), Stream(42, (2560, 0), (1920, 1080))]
     assert fake.call_names() == [
-        "Get", "CreateSession", "SelectSources", "Start", "OpenPipeWireRemote",
+        "Get",
+        "CreateSession",
+        "SelectSources",
+        "Start",
+        "OpenPipeWireRemote",
     ]
     options = fake.options("SelectSources")
     assert options["types"] == ("u", portal.SOURCE_MONITOR)

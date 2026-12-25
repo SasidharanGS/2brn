@@ -42,8 +42,9 @@ class WaylandCapture:
                 return
             self._starting, self._reason = True, SCREENCAST_PENDING
             self._session = portal.ScreenCastSession(self.token_path)
-        threading.Thread(target=self._run, args=(self._session,), name="screencast-start",
-                         daemon=True).start()
+        threading.Thread(
+            target=self._run, args=(self._session,), name="screencast-start", daemon=True
+        ).start()
 
     def _run(self, session: portal.ScreenCastSession) -> None:
         try:
@@ -71,8 +72,9 @@ class WaylandCapture:
                 session.close()
                 return
             self._capture = capture
-            self._monitors = list(zip((s.node_id for s in streams),
-                                      portal.monitor_rects(streams), strict=True))
+            self._monitors = list(
+                zip((s.node_id for s in streams), portal.monitor_rects(streams), strict=True)
+            )
             self._reason = None
 
     def grab(self) -> list[tuple[int, Image.Image, dict]]:
@@ -80,7 +82,11 @@ class WaylandCapture:
         CaptureUnavailable when the session isn't running."""
         with self._lock:
             reason, session, capture, monitors = (
-                self._reason, self._session, self._capture, self._monitors)
+                self._reason,
+                self._session,
+                self._capture,
+                self._monitors,
+            )
         if reason is not None or session is None or capture is None:
             raise CaptureUnavailable(reason or portal.SCREENCAST_STOPPED)
         if session.closed.is_set() or capture.stopped:

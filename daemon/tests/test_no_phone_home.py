@@ -15,5 +15,7 @@ socket.socket.connect = refuse
 socket.create_connection = refuse
 import brn_daemon.main
 """
-    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=300)
+    result = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, timeout=300
+    )
     assert result.returncode == 0, result.stderr[-2000:]

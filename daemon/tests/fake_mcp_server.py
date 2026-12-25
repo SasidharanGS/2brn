@@ -11,6 +11,7 @@ Notifications are accepted but not responded to.
 
 Run: python -m tests.fake_mcp_server
 """
+
 import json
 import sys
 import time
@@ -47,28 +48,47 @@ def main() -> None:
             continue
 
         if method == "initialize":
-            _ok(req_id, {
-                "protocolVersion": params.get("protocolVersion", "2024-11-05"),
-                "capabilities": {"tools": {}},
-                "serverInfo": {"name": "fake-mcp", "version": "0.0.1"},
-            })
+            _ok(
+                req_id,
+                {
+                    "protocolVersion": params.get("protocolVersion", "2024-11-05"),
+                    "capabilities": {"tools": {}},
+                    "serverInfo": {"name": "fake-mcp", "version": "0.0.1"},
+                },
+            )
         elif method == "tools/list":
-            _ok(req_id, {"tools": [
-                {"name": "echo", "description": "echo args back",
-                 "inputSchema": {"type": "object"}},
-                {"name": "boom", "description": "always errors",
-                 "inputSchema": {"type": "object"}},
-                {"name": "slow", "description": "blocks 5s",
-                 "inputSchema": {"type": "object"}},
-            ]})
+            _ok(
+                req_id,
+                {
+                    "tools": [
+                        {
+                            "name": "echo",
+                            "description": "echo args back",
+                            "inputSchema": {"type": "object"},
+                        },
+                        {
+                            "name": "boom",
+                            "description": "always errors",
+                            "inputSchema": {"type": "object"},
+                        },
+                        {
+                            "name": "slow",
+                            "description": "blocks 5s",
+                            "inputSchema": {"type": "object"},
+                        },
+                    ]
+                },
+            )
         elif method == "tools/call":
             name = params.get("name")
             args = params.get("arguments", {})
             if name == "echo":
                 _ok(req_id, {"content": [{"type": "text", "text": json.dumps(args)}]})
             elif name == "boom":
-                _ok(req_id, {"isError": True,
-                             "content": [{"type": "text", "text": "intentional failure"}]})
+                _ok(
+                    req_id,
+                    {"isError": True, "content": [{"type": "text", "text": "intentional failure"}]},
+                )
             elif name == "slow":
                 time.sleep(5)
                 _ok(req_id, {"content": [{"type": "text", "text": "done"}]})

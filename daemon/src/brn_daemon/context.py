@@ -11,6 +11,7 @@ are handed it explicitly.
 The payoff: routers no longer import from ``main`` (the circular edge is gone),
 and every field is typed instead of an ``Any`` from ``dict.get``.
 """
+
 from __future__ import annotations
 
 import asyncio

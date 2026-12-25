@@ -38,11 +38,13 @@ async def get_captures(date: str = Query(..., description="YYYY-MM-DD")):
         cur = await conn.execute(
             "SELECT id, captured_at, app_name, window_title, file_path, trigger, monitor_index "
             "FROM captures WHERE captured_at >= ? AND captured_at <= ? ORDER BY captured_at",
-            (lo, hi)
+            (lo, hi),
         )
         rows = await cur.fetchall()
     return [
-        CaptureRecord(**dict(r), is_encrypted=bool(r["file_path"] and r["file_path"].endswith(ENCRYPTED_EXT)))
+        CaptureRecord(
+            **dict(r), is_encrypted=bool(r["file_path"] and r["file_path"].endswith(ENCRYPTED_EXT))
+        )
         for r in rows
     ]
 

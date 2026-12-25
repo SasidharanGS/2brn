@@ -1,4 +1,5 @@
 """Tests for screenshot encryption."""
+
 import os
 from pathlib import Path
 
@@ -161,6 +162,7 @@ def test_encrypt_existing_screenshots(tmp_home):
     ok, fail = encrypt_existing_screenshots(key)
     assert ok == 2 and fail == 0
     from pathlib import Path
+
     assert not Path(p1).exists()
     assert Path(p1 + ".enc").exists()
     # Round-trip
@@ -175,6 +177,7 @@ def test_decrypt_all_screenshots(tmp_home):
     ok, fail = decrypt_all_screenshots(key)
     assert ok == 1 and fail == 0
     from pathlib import Path
+
     d = get_brn_home() / "screenshots" / "2026" / "05" / "23"
     assert (d / "a.jpg").exists()
     assert not (d / ("a.jpg" + ENCRYPTED_EXT[4:])).exists()
@@ -187,7 +190,9 @@ def test_change_password_keeps_screenshots_readable(tmp_home):
     encrypt_existing_screenshots(data_key)
     blob = Path(p + ".enc").read_bytes()
 
-    save_encryption_state(change_password(load_encryption_state(), "password-the-first", "password-the-second"))
+    save_encryption_state(
+        change_password(load_encryption_state(), "password-the-first", "password-the-second")
+    )
     # No screenshot was rewritten, and the new password unlocks the same data key.
     assert Path(p + ".enc").read_bytes() == blob
     assert verify_password("password-the-first") is None
@@ -196,22 +201,31 @@ def test_change_password_keeps_screenshots_readable(tmp_home):
 
 def test_change_password_refuses_the_wrong_old_password(tmp_home):
     initialize_encryption("password-the-first")
-    assert change_password(load_encryption_state(), "not-the-password", "password-the-second") is None
+    assert (
+        change_password(load_encryption_state(), "not-the-password", "password-the-second") is None
+    )
 
 
 def test_change_password_on_version_1_state_keeps_its_screenshots(tmp_home):
     # Before data keys, the password-derived key encrypted the screenshots directly.
     salt = b"\xaa" * SALT_LENGTH
     old_key = derive_key("password-the-first", salt)
-    save_encryption_state(EncryptionState(salt=salt, verifier=encrypt_bytes(VERIFIER_PLAINTEXT, old_key)))
+    save_encryption_state(
+        EncryptionState(salt=salt, verifier=encrypt_bytes(VERIFIER_PLAINTEXT, old_key))
+    )
     p = _write_screenshot("a.jpg", b"contents-a")
     encrypt_existing_screenshots(old_key)
     assert verify_password("password-the-first") == old_key
 
-    save_encryption_state(change_password(load_encryption_state(), "password-the-first", "password-the-second"))
+    save_encryption_state(
+        change_password(load_encryption_state(), "password-the-first", "password-the-second")
+    )
     state = load_encryption_state()
     assert state is not None and state.version == 2
-    assert decrypt_bytes(Path(p + ".enc").read_bytes(), verify_password("password-the-second")) == b"contents-a"
+    assert (
+        decrypt_bytes(Path(p + ".enc").read_bytes(), verify_password("password-the-second"))
+        == b"contents-a"
+    )
 
 
 def test_decrypt_all_leaves_a_file_it_cannot_decrypt(tmp_home):

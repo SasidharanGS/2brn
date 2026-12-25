@@ -76,6 +76,7 @@ def test_joplin_fields_persist(tmp_home):
 def test_save_config_no_leftover_temp_on_success(tmp_home):
     """os.replace ensures no .tmp file remains after a successful save."""
     from brn_daemon.config import save_config, load_config
+
     cfg = load_config()
     save_config(cfg)
     tmp_files = list(tmp_home.glob("*.tmp"))
@@ -86,6 +87,7 @@ def test_save_config_writes_valid_json(tmp_home):
     """Config file must be valid JSON and contain expected keys after save."""
     import json
     from brn_daemon.config import save_config, load_config
+
     cfg = load_config()
     cfg.paused = True
     save_config(cfg)
@@ -242,13 +244,16 @@ def test_capture_tuning_round_trip(tmp_home):
     assert reloaded.similarity_threshold == 0.9
 
 
-@pytest.mark.parametrize("field, value", [
-    ("capture_interval_seconds", 0),
-    ("change_cooldown_seconds", -1.0),
-    ("max_idle_tick_seconds", 0.5),
-    ("similarity_threshold", 0.5),   # boundary: must be strictly above 0.5
-    ("similarity_threshold", 1.01),
-])
+@pytest.mark.parametrize(
+    "field, value",
+    [
+        ("capture_interval_seconds", 0),
+        ("change_cooldown_seconds", -1.0),
+        ("max_idle_tick_seconds", 0.5),
+        ("similarity_threshold", 0.5),  # boundary: must be strictly above 0.5
+        ("similarity_threshold", 1.01),
+    ],
+)
 def test_out_of_range_capture_tuning_is_rejected(field, value):
     with pytest.raises(ValueError):
         Config(**{field: value})
@@ -256,6 +261,7 @@ def test_out_of_range_capture_tuning_is_rejected(field, value):
 
 def test_secret_store_available_with_a_real_backend():
     from brn_daemon.config import secret_store_available
+
     assert secret_store_available()  # the autouse in-memory store
 
 
@@ -266,11 +272,13 @@ def test_secret_store_missing_when_keyring_has_no_backend(backend):
     import keyring
 
     from brn_daemon.config import secret_store_available
+
     keyring.set_keyring(importlib.import_module(f"keyring.backends.{backend}").Keyring())
     assert not secret_store_available()
 
 
 def test_secret_store_missing_without_keyring_package(monkeypatch):
     from brn_daemon import config
+
     monkeypatch.setattr(config, "keyring", None)
     assert not config.secret_store_available()

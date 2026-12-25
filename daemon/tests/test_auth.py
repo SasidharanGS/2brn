@@ -1,4 +1,5 @@
 """Tests for loopback API authentication (review finding F-SEC-1)."""
+
 import sys
 
 import pytest
@@ -27,6 +28,7 @@ def test_env_token_overrides_file(tmp_home, monkeypatch):
 
 async def test_protected_routes_require_token(tmp_home):
     from brn_daemon.db import init_db
+
     await init_db()
     app = main_mod.create_app()
     app.state.context.api_token = "secret-token"
@@ -36,9 +38,7 @@ async def test_protected_routes_require_token(tmp_home):
         # Protected route: missing / wrong token → 401.
         assert (await client.get("/captures?date=2026-01-01")).status_code == 401
         assert (
-            await client.get(
-                "/captures?date=2026-01-01", headers={"Authorization": "Bearer wrong"}
-            )
+            await client.get("/captures?date=2026-01-01", headers={"Authorization": "Bearer wrong"})
         ).status_code == 401
         # Correct token → passes auth.
         ok = await client.get(
@@ -52,6 +52,7 @@ async def test_auth_inert_when_no_token_loaded(tmp_home):
     token loaded, so auth is inert and the rest of the suite is unaffected.
     """
     from brn_daemon.db import init_db
+
     await init_db()
     app = main_mod.create_app()
     assert app.state.context.api_token in (None, "")
@@ -67,6 +68,7 @@ def _lan_transport(app):
 async def test_master_token_rejected_over_lan(tmp_home):
     """The master token authenticates only on loopback — never over the LAN."""
     from brn_daemon.db import init_db
+
     await init_db()
     app = main_mod.create_app()
     app.state.context.api_token = "secret-token"
@@ -81,6 +83,7 @@ async def test_device_token_accepted_over_lan_then_revoked(tmp_home):
     """A per-device token works over the LAN and stops working once revoked."""
     from brn_daemon.db import init_db
     from brn_daemon.repository import create_device, delete_device
+
     await init_db()
     app = main_mod.create_app()
     app.state.context.api_token = "secret-token"
@@ -105,6 +108,7 @@ async def test_device_cannot_manage_devices_over_lan(tmp_home):
     """A valid device token still can't touch /devices* (loopback + master only)."""
     from brn_daemon.db import init_db
     from brn_daemon.repository import create_device
+
     await init_db()
     app = main_mod.create_app()
     app.state.context.api_token = "secret-token"
@@ -117,6 +121,7 @@ async def test_device_cannot_manage_devices_over_lan(tmp_home):
 async def test_master_manages_devices_on_loopback(tmp_home):
     """The desktop (loopback + master token) can list devices."""
     from brn_daemon.db import init_db
+
     await init_db()
     app = main_mod.create_app()
     app.state.context.api_token = "secret-token"
@@ -127,12 +132,15 @@ async def test_master_manages_devices_on_loopback(tmp_home):
         assert resp.json() == []
 
 
-@pytest.mark.parametrize("method,path,body", [
-    ("GET",    "/connection-info",  None),
-    ("POST",   "/ingest/note",      {"text": "hi"}),
-    ("GET",    "/ingest/notes",     None),
-    ("DELETE", "/ingest/notes/1",   None),
-])
+@pytest.mark.parametrize(
+    "method,path,body",
+    [
+        ("GET", "/connection-info", None),
+        ("POST", "/ingest/note", {"text": "hi"}),
+        ("GET", "/ingest/notes", None),
+        ("DELETE", "/ingest/notes/1", None),
+    ],
+)
 async def test_mobile_endpoints_require_token(tmp_home, method, path, body):
     """Every new mobile-bridge endpoint returns 401 when no token is provided."""
     from brn_daemon.db import init_db
@@ -147,9 +155,7 @@ async def test_mobile_endpoints_require_token(tmp_home, method, path, body):
             resp = await client.post(path, json=body)
         else:
             resp = await client.delete(path)
-        assert resp.status_code == 401, (
-            f"{method} {path} returned {resp.status_code}, expected 401"
-        )
+        assert resp.status_code == 401, f"{method} {path} returned {resp.status_code}, expected 401"
 
 
 async def test_the_token_check_looks_at_the_path_that_is_routed(tmp_home, monkeypatch):
@@ -159,6 +165,7 @@ async def test_the_token_check_looks_at_the_path_that_is_routed(tmp_home, monkey
     from starlette.requests import Request
 
     from brn_daemon.db import init_db
+
     await init_db()
     app = main_mod.create_app()
     app.state.context.api_token = "secret-token"

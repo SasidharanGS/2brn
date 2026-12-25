@@ -72,7 +72,9 @@ def is_private_browser_window(app_name: str, window_title: str) -> bool:
     return marker is not None and marker in window_title
 
 
-def shows_private_window(windows: Iterable[tuple[str, str]], excluded_apps: Collection[str]) -> bool:
+def shows_private_window(
+    windows: Iterable[tuple[str, str]], excluded_apps: Collection[str]
+) -> bool:
     """True when any (app_name, window_title) on a monitor is from an excluded app or is a
     private browser window. The whole frame is then dropped: a screenshot shows every
     window on screen, not only the largest. Excluded names match case-insensitively."""
@@ -147,7 +149,9 @@ class CapturePolicy:
         self._last_heartbeat = 0.0
         self._tick_seconds = MIN_TICK_SECONDS
 
-    def select(self, frames: Sequence[Frame], phashes: Sequence[str], now: float) -> list[KeptFrame]:
+    def select(
+        self, frames: Sequence[Frame], phashes: Sequence[str], now: float
+    ) -> list[KeptFrame]:
         """Apply the keep policy to one tick's frames.
 
         Resets the heartbeat clock whenever a heartbeat tick happens, even if
@@ -170,12 +174,14 @@ class CapturePolicy:
             self._baseline_phashes[frame.monitor_index] = phash
             if not unchanged:
                 self._last_change_at[frame.monitor_index] = now
-            kept.append(KeptFrame(
-                frame=frame,
-                trigger="heartbeat" if is_heartbeat else "change",
-                phash=phash,
-                unchanged=unchanged,
-            ))
+            kept.append(
+                KeptFrame(
+                    frame=frame,
+                    trigger="heartbeat" if is_heartbeat else "change",
+                    phash=phash,
+                    unchanged=unchanged,
+                )
+            )
 
         # Pace the loop on the raw change signal, not on what was kept: a
         # cooldown-suppressed change still means the screen is active.

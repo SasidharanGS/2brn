@@ -10,6 +10,7 @@ Enforcement is wired in ``main.create_app`` and is active only once a token has
 been loaded into the app context (which happens in the real daemon lifespan), so
 the test harness, which doesn't run the lifespan, is unaffected.
 """
+
 from __future__ import annotations
 
 import logging

@@ -137,7 +137,9 @@ class FakeDwmapi:
         if attribute == 14:  # DWMWA_CLOAKED
             value_ref._obj.value = win.cloaked
             return 0
-        if attribute == 9 and win.frame is not None and not win.closed:  # DWMWA_EXTENDED_FRAME_BOUNDS
+        if (
+            attribute == 9 and win.frame is not None and not win.closed
+        ):  # DWMWA_EXTENDED_FRAME_BOUNDS
             r = value_ref._obj
             r.left, r.top, r.right, r.bottom = win.frame
             return 0
@@ -146,7 +148,12 @@ class FakeDwmapi:
 
 class FakeKernel32:
     def __init__(self, can_open=True):
-        self.exe_paths = {4242: CHROME_EXE, 5151: KEEPASSXC_EXE, 6000: FRAME_HOST_EXE, 7000: STORE_APP_EXE}
+        self.exe_paths = {
+            4242: CHROME_EXE,
+            5151: KEEPASSXC_EXE,
+            6000: FRAME_HOST_EXE,
+            7000: STORE_APP_EXE,
+        }
         self.can_open = can_open
         self.opened, self.closed = [], []
 
@@ -168,10 +175,16 @@ class FakeVersion:
     """version.dll: each exe's description, stored under US English / Unicode."""
 
     def __init__(self, descriptions=None):
-        self.descriptions = descriptions if descriptions is not None else {
-            CHROME_EXE: "Google Chrome", KEEPASSXC_EXE: "KeePassXC",
-            FRAME_HOST_EXE: "Application Frame Host", STORE_APP_EXE: "Vault",
-        }
+        self.descriptions = (
+            descriptions
+            if descriptions is not None
+            else {
+                CHROME_EXE: "Google Chrome",
+                KEEPASSXC_EXE: "KeePassXC",
+                FRAME_HOST_EXE: "Application Frame Host",
+                STORE_APP_EXE: "Vault",
+            }
+        )
         self._translation = ctypes.create_string_buffer(struct.pack("<HH", 0x0409, 0x04B0), 4)
         self._texts: dict[str, ctypes.Array] = {}
 
@@ -200,8 +213,12 @@ class FakeVersion:
 def windows(monkeypatch):
     """Pretend to be on Windows with fake DLLs; returns them for tweaking."""
     user32 = FakeUser32()
-    dlls = {"user32": user32, "kernel32": FakeKernel32(), "version": FakeVersion(),
-            "dwmapi": FakeDwmapi(user32)}
+    dlls = {
+        "user32": user32,
+        "kernel32": FakeKernel32(),
+        "version": FakeVersion(),
+        "dwmapi": FakeDwmapi(user32),
+    }
     monkeypatch.setattr(capture.platform, "system", lambda: "Windows")
     monkeypatch.setattr(capture, "_win32", lambda: SimpleNamespace(**dlls, WNDENUMPROC=lambda f: f))
     return dlls
@@ -211,16 +228,23 @@ def test_windows_snapshot_lists_every_showing_window_front_to_back(windows):
     user32 = windows["user32"]
     user32.windows = {
         0x1234: FakeWindow(),
-        0x2000: FakeWindow(title="Passwords.kdbx - KeePassXC", pid=5151, frame=(600, 200, 1400, 800)),
+        0x2000: FakeWindow(
+            title="Passwords.kdbx - KeePassXC", pid=5151, frame=(600, 200, 1400, 800)
+        ),
         0x3000: FakeWindow(title="Hidden helper", visible=False),
         0x4000: FakeWindow(title="Minimised", iconic=True),
         0x5000: FakeWindow(title="On another desktop", cloaked=2),  # DWM_CLOAKED_SHELL
     }
     assert get_windows_snapshot() == [
-        WindowInfo("Google Chrome", "Example Domain - Google Chrome", (0, 0, 1920, 1040), active=True),
+        WindowInfo(
+            "Google Chrome", "Example Domain - Google Chrome", (0, 0, 1920, 1040), active=True
+        ),
         WindowInfo("KeePassXC", "Passwords.kdbx - KeePassXC", (600, 200, 1400, 800)),
     ]
-    assert windows["kernel32"].opened == [(0x1000, 4242), (0x1000, 5151)]  # PROCESS_QUERY_LIMITED_INFORMATION
+    assert windows["kernel32"].opened == [
+        (0x1000, 4242),
+        (0x1000, 5151),
+    ]  # PROCESS_QUERY_LIMITED_INFORMATION
     assert windows["kernel32"].closed == [4242, 5151]
 
 
@@ -281,15 +305,18 @@ def test_windows_store_app_is_named_after_its_own_process(windows):
     """A Store app's frame belongs to ApplicationFrameHost.exe; the app is the process
     of the frame's CoreWindow child."""
     user32 = windows["user32"]
-    user32.windows[0x1234] = FakeWindow(title="Vault", pid=6000, cls="ApplicationFrameWindow",
-                                        children=(0x1235, 0x1236))
+    user32.windows[0x1234] = FakeWindow(
+        title="Vault", pid=6000, cls="ApplicationFrameWindow", children=(0x1235, 0x1236)
+    )
     user32.children = {0x1235: FakeWindow(pid=6000), 0x1236: FakeWindow(pid=7000)}
     assert get_active_app() == ("Vault", "Vault")
     assert shows_private_window(windows_on_monitor(LEFT_MONITOR, get_windows_snapshot()), {"Vault"})
 
 
 def test_windows_suspended_store_app_keeps_the_frame_host_name(windows):
-    windows["user32"].windows[0x1234] = FakeWindow(title="Vault", pid=6000, cls="ApplicationFrameWindow")
+    windows["user32"].windows[0x1234] = FakeWindow(
+        title="Vault", pid=6000, cls="ApplicationFrameWindow"
+    )
     assert get_active_app() == ("Application Frame Host", "Vault")
 
 
@@ -297,7 +324,9 @@ def test_windows_excluded_app_behind_another_window_drops_the_frame(windows, mon
     """A password manager in a corner of the screen, behind the foreground browser,
     still keeps the frame from being saved, with the names Windows reports."""
     windows["user32"].windows[0x2000] = FakeWindow(
-        title="Passwords.kdbx - KeePassXC", pid=5151, frame=(1500, 700, 1900, 1000),
+        title="Passwords.kdbx - KeePassXC",
+        pid=5151,
+        frame=(1500, 700, 1900, 1000),
     )
     snapshot = get_windows_snapshot()
     excluded = set(DEFAULT_EXCLUDED_APPS_BY_OS["Windows"])
@@ -309,6 +338,7 @@ def test_windows_excluded_app_behind_another_window_drops_the_frame(windows, mon
 
 
 # ── Linux (X11) ──────────────────────────────────────────────────────────────
+
 
 class FakeXError(Exception):
     """Xlib.error.XError: the server refused a request, e.g. BadWindow."""
@@ -331,12 +361,25 @@ class FakeXDisplay:
     def __init__(self):
         self.atoms: dict[str, int] = {}
         self.windows = {
-            0x1C00004: FakeXWindow(("keepassxc", "KeePassXC"), "Passwords.kdbx - KeePassXC", None, (), 2,
-                                   (100, 100, 900, 700)),
-            0x2200007: FakeXWindow(("Mail", "thunderbird"), "Inbox - Mozilla Thunderbird", None,
-                                   ("_NET_WM_STATE_HIDDEN",), 2, (0, 0, 1920, 1080)),  # minimised, kept mapped
-            0x2400001: FakeXWindow(("org.gnome.Nautilus", "Org.gnome.Nautilus"), "Home", None, (), 1,
-                                   (0, 0, 1200, 800)),  # on another workspace: IsUnviewable
+            0x1C00004: FakeXWindow(
+                ("keepassxc", "KeePassXC"),
+                "Passwords.kdbx - KeePassXC",
+                None,
+                (),
+                2,
+                (100, 100, 900, 700),
+            ),
+            0x2200007: FakeXWindow(
+                ("Mail", "thunderbird"),
+                "Inbox - Mozilla Thunderbird",
+                None,
+                ("_NET_WM_STATE_HIDDEN",),
+                2,
+                (0, 0, 1920, 1080),
+            ),  # minimised, kept mapped
+            0x2400001: FakeXWindow(
+                ("org.gnome.Nautilus", "Org.gnome.Nautilus"), "Home", None, (), 1, (0, 0, 1200, 800)
+            ),  # on another workspace: IsUnviewable
             0x3A00003: FakeXWindow(),
         }
         self.active: int | None = 0x3A00003
@@ -426,7 +469,9 @@ def x11(monkeypatch):
     return display
 
 
-FIREFOX = WindowInfo("firefox", 'Café "menu" — Mozilla Firefox', (1920, 27, 4480, 1440), active=True)
+FIREFOX = WindowInfo(
+    "firefox", 'Café "menu" — Mozilla Firefox', (1920, 27, 4480, 1440), active=True
+)
 KEEPASSXC = WindowInfo("KeePassXC", "Passwords.kdbx - KeePassXC", (100, 100, 900, 700))
 
 
@@ -481,8 +526,14 @@ def test_x11_excluded_app_behind_another_window_drops_the_frame(x11):
     with the names X11 reports; the right monitor, showing only Firefox, is kept."""
     snapshot = get_windows_snapshot()
     excluded = set(DEFAULT_EXCLUDED_APPS_BY_OS["Linux"])
-    left = [get_app_for_monitor(LEFT_MONITOR, snapshot), *windows_on_monitor(LEFT_MONITOR, snapshot)]
-    right = [get_app_for_monitor(RIGHT_MONITOR, snapshot), *windows_on_monitor(RIGHT_MONITOR, snapshot)]
+    left = [
+        get_app_for_monitor(LEFT_MONITOR, snapshot),
+        *windows_on_monitor(LEFT_MONITOR, snapshot),
+    ]
+    right = [
+        get_app_for_monitor(RIGHT_MONITOR, snapshot),
+        *windows_on_monitor(RIGHT_MONITOR, snapshot),
+    ]
     assert shows_private_window(left, excluded)
     assert not shows_private_window(right, excluded)
 
@@ -521,10 +572,13 @@ def test_x11_unreachable_display_holds_capture(x11, monkeypatch):
     assert exc.value.reason == NO_WINDOW_LIST
 
 
-@pytest.mark.parametrize("env", [
-    {"XDG_SESSION_TYPE": "wayland"},
-    {"WAYLAND_DISPLAY": "wayland-0"},  # XWayland: DISPLAY is set too, but shows only X11 apps
-])
+@pytest.mark.parametrize(
+    "env",
+    [
+        {"XDG_SESSION_TYPE": "wayland"},
+        {"WAYLAND_DISPLAY": "wayland-0"},  # XWayland: DISPLAY is set too, but shows only X11 apps
+    ],
+)
 def test_unsupported_wayland_desktop_holds_capture(x11, monkeypatch, env):
     monkeypatch.setattr(capture, "_x11", lambda: pytest.fail("must not talk to X"))
     monkeypatch.setenv("XDG_CURRENT_DESKTOP", "LXQt")
@@ -539,11 +593,19 @@ def test_unsupported_wayland_desktop_holds_capture(x11, monkeypatch, env):
 
 # ── GNOME on Wayland: 2brn's GNOME extension ─────────────────────────────────
 
+
 def _gnome_window(app, wm_class, title, x, y, width, height, *, monitor=0, focused=False):
     """One window as the extension's List method reports it (windows.js)."""
     return {
-        "app": app, "wm_class": wm_class, "title": title, "x": x, "y": y,
-        "width": width, "height": height, "monitor": monitor, "focused": focused,
+        "app": app,
+        "wm_class": wm_class,
+        "title": title,
+        "x": x,
+        "y": y,
+        "width": width,
+        "height": height,
+        "monitor": monitor,
+        "focused": focused,
     }
 
 
@@ -571,13 +633,27 @@ def gnome(monkeypatch):
 
 def test_gnome_snapshot_is_what_the_extension_reports(gnome):
     gnome.windows = [
-        _gnome_window("KeePassXC", "org.keepassxc.KeePassXC", "Passwords.kdbx", 1920, 40, 600, 400,
-                      monitor=1, focused=True),
+        _gnome_window(
+            "KeePassXC",
+            "org.keepassxc.KeePassXC",
+            "Passwords.kdbx",
+            1920,
+            40,
+            600,
+            400,
+            monitor=1,
+            focused=True,
+        ),
         _gnome_window("Firefox", "firefox", "Docs — Mozilla Firefox", 0, 0, 1920, 1080),
     ]
     assert get_windows_snapshot() == [
-        WindowInfo("KeePassXC", "Passwords.kdbx", (1920, 40, 2520, 440), active=True,
-                   wm_class="org.keepassxc.KeePassXC"),
+        WindowInfo(
+            "KeePassXC",
+            "Passwords.kdbx",
+            (1920, 40, 2520, 440),
+            active=True,
+            wm_class="org.keepassxc.KeePassXC",
+        ),
         WindowInfo("Firefox", "Docs — Mozilla Firefox", (0, 0, 1920, 1080), wm_class="firefox"),
     ]
     assert gnome.calls == [GNOME_LIST]
@@ -605,7 +681,9 @@ def test_gnome_excluded_app_matches_either_of_its_names(gnome, monkeypatch):
     """GNOME names a window's app after its .desktop file; its WM_CLASS (or Wayland app
     id) can differ. An exclusion naming either one drops the frame."""
     gnome.windows = [
-        _gnome_window("Passwords and Keys", "org.gnome.seahorse.Application", "Login", 1800, 300, 400, 400),
+        _gnome_window(
+            "Passwords and Keys", "org.gnome.seahorse.Application", "Login", 1800, 300, 400, 400
+        ),
         _gnome_window("Firefox", "firefox", "Docs", 0, 0, 1920, 1040, focused=True),
     ]
     on_left = windows_on_monitor(LEFT_MONITOR, get_windows_snapshot())
@@ -616,25 +694,35 @@ def test_gnome_excluded_app_matches_either_of_its_names(gnome, monkeypatch):
     assert not shows_private_window(on_left, {"KeePassXC"})
 
 
-@pytest.mark.parametrize("app,wm_class,title", [
-    ("Firefox", "firefox", "Mozilla Firefox Private Browsing"),
-    ("Google Chrome", "google-chrome", "New Incognito Tab - Google Chrome"),  # native Wayland Chrome
-    ("Brave Web Browser", "brave-browser", "New Private Tab - Brave"),
-])
+@pytest.mark.parametrize(
+    "app,wm_class,title",
+    [
+        ("Firefox", "firefox", "Mozilla Firefox Private Browsing"),
+        (
+            "Google Chrome",
+            "google-chrome",
+            "New Incognito Tab - Google Chrome",
+        ),  # native Wayland Chrome
+        ("Brave Web Browser", "brave-browser", "New Private Tab - Brave"),
+    ],
+)
 def test_gnome_private_browser_windows_are_private(gnome, app, wm_class, title):
     gnome.windows = [_gnome_window(app, wm_class, title, 0, 0, 1920, 1040, focused=True)]
     assert shows_private_window(windows_on_monitor(LEFT_MONITOR, get_windows_snapshot()), set())
 
 
-@pytest.mark.parametrize("app,wm_class", [
-    # GNOME's name for the app (its .desktop Name) and the Wayland app id / X11 class.
-    ("1Password", "1Password"),
-    ("Bitwarden", "Bitwarden"),
-    ("KeePassXC", "org.keepassxc.KeePassXC"),
-    ("Keeper Password Manager", "keeper-password-manager"),
-    ("Proton Pass", "proton-pass"),
-    ("Mots de passe et clés", "org.gnome.seahorse.Application"),  # Seahorse, in French
-])
+@pytest.mark.parametrize(
+    "app,wm_class",
+    [
+        # GNOME's name for the app (its .desktop Name) and the Wayland app id / X11 class.
+        ("1Password", "1Password"),
+        ("Bitwarden", "Bitwarden"),
+        ("KeePassXC", "org.keepassxc.KeePassXC"),
+        ("Keeper Password Manager", "keeper-password-manager"),
+        ("Proton Pass", "proton-pass"),
+        ("Mots de passe et clés", "org.gnome.seahorse.Application"),  # Seahorse, in French
+    ],
+)
 def test_gnome_default_exclusions_cover_the_seeded_password_managers(gnome, app, wm_class):
     gnome.windows = [_gnome_window(app, wm_class, "Vault", 0, 0, 800, 600)]
     on_left = windows_on_monitor(LEFT_MONITOR, get_windows_snapshot())
@@ -666,7 +754,9 @@ def test_wayland_grabs_through_the_portal_never_mss(monkeypatch, env):
 
 def test_wayland_capture_starts_only_on_wayland(monkeypatch):
     started = []
-    monkeypatch.setattr(capture, "_wayland_capture", SimpleNamespace(start=lambda: started.append(1)))
+    monkeypatch.setattr(
+        capture, "_wayland_capture", SimpleNamespace(start=lambda: started.append(1))
+    )
     monkeypatch.setattr(capture, "is_wayland_session", lambda: False)
     capture.start_wayland_capture()
     assert started == []
@@ -675,7 +765,12 @@ def test_wayland_capture_starts_only_on_wayland(monkeypatch):
     assert started == [1]
 
 
-GNOME_LIST = ("org.gnome.Shell", "/io/github/sasidharangs/TwoBrn", "io.github.sasidharangs.TwoBrn.Windows", "List")
+GNOME_LIST = (
+    "org.gnome.Shell",
+    "/io/github/sasidharangs/TwoBrn",
+    "io.github.sasidharangs.TwoBrn.Windows",
+    "List",
+)
 
 
 class FakeBusConnection:
@@ -700,7 +795,9 @@ def test_dbus_call_sends_the_method_call_and_keeps_the_connection(monkeypatch):
     opened = []
 
     def open_connection(bus):
-        opened.append((bus, FakeBusConnection(lambda message: new_method_return(message, "s", ("[]",)))))
+        opened.append(
+            (bus, FakeBusConnection(lambda message: new_method_return(message, "s", ("[]",))))
+        )
         return opened[-1][1]
 
     monkeypatch.setattr(capture, "_session_bus", None)
@@ -711,8 +808,10 @@ def test_dbus_call_sends_the_method_call_and_keeps_the_connection(monkeypatch):
     message, timeout = opened[0][1].sent[0]
     fields = message.header.fields
     assert (
-        fields[HeaderFields.destination], fields[HeaderFields.path],
-        fields[HeaderFields.interface], fields[HeaderFields.member],
+        fields[HeaderFields.destination],
+        fields[HeaderFields.path],
+        fields[HeaderFields.interface],
+        fields[HeaderFields.member],
     ) == GNOME_LIST
     assert timeout == capture._DBUS_TIMEOUT_SECONDS
 
@@ -722,13 +821,17 @@ def test_dbus_call_error_reply_raises_and_a_broken_connection_is_dropped(monkeyp
     from jeepney import DBusErrorResponse, new_error
 
     def no_such_object(message):
-        return new_error(message, "org.freedesktop.DBus.Error.UnknownObject", "s", ("No such object path",))
+        return new_error(
+            message, "org.freedesktop.DBus.Error.UnknownObject", "s", ("No such object path",)
+        )
 
     conn = FakeBusConnection(no_such_object)
     monkeypatch.setattr(capture, "_session_bus", conn)
     with pytest.raises(DBusErrorResponse):
         capture._dbus_call(*GNOME_LIST)
-    assert capture._session_bus is conn and not conn.closed  # an error reply leaves the connection fine
+    assert (
+        capture._session_bus is conn and not conn.closed
+    )  # an error reply leaves the connection fine
 
     def broken(message):
         raise ConnectionResetError("bus went away")
@@ -740,6 +843,7 @@ def test_dbus_call_error_reply_raises_and_a_broken_connection_is_dropped(monkeyp
 
 
 # ── KDE Plasma, Sway and Hyprland on Wayland ─────────────────────────────────
+
 
 @pytest.fixture
 def wayland(monkeypatch):
@@ -757,22 +861,36 @@ def wayland(monkeypatch):
 
 def _kwin_window(app, title, x, y, width, height, focused=False):
     """One window as the KWin script reports it (capture._KWIN_SCRIPT)."""
-    return {"app": app, "title": title, "x": x, "y": y, "width": width, "height": height, "focused": focused}
+    return {
+        "app": app,
+        "title": title,
+        "x": x,
+        "y": y,
+        "width": width,
+        "height": height,
+        "focused": focused,
+    }
 
 
 def test_kde_snapshot_is_what_kwin_reports(wayland):
     wayland.setenv("XDG_CURRENT_DESKTOP", "KDE")
     reported = [
-        _kwin_window("org.keepassxc.KeePassXC", "Passwords.kdbx", 1920.0, 40.0, 600.0, 400.0, focused=True),
+        _kwin_window(
+            "org.keepassxc.KeePassXC", "Passwords.kdbx", 1920.0, 40.0, 600.0, 400.0, focused=True
+        ),
         _kwin_window("firefox", "Docs — Mozilla Firefox", 0, 0, 1920, 1080),
     ]
-    wayland.setattr(capture, "_with_session_bus", lambda use: reported if use is capture._kwin_windows else None)
+    wayland.setattr(
+        capture, "_with_session_bus", lambda use: reported if use is capture._kwin_windows else None
+    )
     snapshot = get_windows_snapshot()
     assert snapshot == [
         WindowInfo("org.keepassxc.KeePassXC", "Passwords.kdbx", (1920, 40, 2520, 440), active=True),
         WindowInfo("firefox", "Docs — Mozilla Firefox", (0, 0, 1920, 1080)),
     ]
-    assert shows_private_window(windows_on_monitor(RIGHT_MONITOR, snapshot), DEFAULT_EXCLUDED_APPS_BY_OS["Linux"])
+    assert shows_private_window(
+        windows_on_monitor(RIGHT_MONITOR, snapshot), DEFAULT_EXCLUDED_APPS_BY_OS["Linux"]
+    )
 
 
 def test_kde_failure_holds_capture_and_says_why_once(wayland, caplog):
@@ -819,7 +937,9 @@ def _run_kwin_script(workspace: dict) -> list:
             return w;
         }}
     """
-    out = subprocess.run(["node", "-e", harness], capture_output=True, text=True, timeout=30, check=True)
+    out = subprocess.run(
+        ["node", "-e", harness], capture_output=True, text=True, timeout=30, check=True
+    )
     return json.loads(out.stdout)
 
 
@@ -828,27 +948,86 @@ def _run_kwin_script(workspace: dict) -> list:
 def test_kwin_script_reports_the_visible_windows_front_to_back(per_screen):
     windows = [  # bottom first, as workspace.stackingOrder lists them
         {"id": "a", "app": "firefox", "title": "Docs", "x": 0, "desktops": ["d1"]},
-        {"id": "b", "app": "KeePassXC", "title": "Vault", "x": 10, "desktops": ["d2"]},  # other screen's desktop
-        {"id": "c", "app": "dolphin", "title": "Files", "x": 20, "desktops": ["d3"]},  # not showing anywhere
-        {"id": "d", "app": "plasmashell", "title": "Panel", "x": 30, "state": {"onAllDesktops": True}},
-        {"id": "e", "app": "konsole", "title": "min", "x": 40, "desktops": ["d1"], "state": {"minimized": True}},
-        {"id": "f", "app": "kate", "title": "Elsewhere", "x": 50, "desktops": ["d1"], "state": {"activities": ["play"]}},
-        {"id": "g", "app": "okular", "title": "Here", "x": 60, "desktops": ["d1"], "state": {"activities": ["work"]}},
-        {"id": "h", "app": "spectacle", "title": "Popup", "x": 70},  # no desktops listed: on all of them
+        {
+            "id": "b",
+            "app": "KeePassXC",
+            "title": "Vault",
+            "x": 10,
+            "desktops": ["d2"],
+        },  # other screen's desktop
+        {
+            "id": "c",
+            "app": "dolphin",
+            "title": "Files",
+            "x": 20,
+            "desktops": ["d3"],
+        },  # not showing anywhere
+        {
+            "id": "d",
+            "app": "plasmashell",
+            "title": "Panel",
+            "x": 30,
+            "state": {"onAllDesktops": True},
+        },
+        {
+            "id": "e",
+            "app": "konsole",
+            "title": "min",
+            "x": 40,
+            "desktops": ["d1"],
+            "state": {"minimized": True},
+        },
+        {
+            "id": "f",
+            "app": "kate",
+            "title": "Elsewhere",
+            "x": 50,
+            "desktops": ["d1"],
+            "state": {"activities": ["play"]},
+        },
+        {
+            "id": "g",
+            "app": "okular",
+            "title": "Here",
+            "x": 60,
+            "desktops": ["d1"],
+            "state": {"activities": ["work"]},
+        },
+        {
+            "id": "h",
+            "app": "spectacle",
+            "title": "Popup",
+            "x": 70,
+        },  # no desktops listed: on all of them
     ]
-    calls = _run_kwin_script({
-        "windows": windows, "screens": ["DP-1", "DP-2"], "current": ["d1", "d2"],
-        "perScreen": per_screen, "active": "Docs",
-    })
+    calls = _run_kwin_script(
+        {
+            "windows": windows,
+            "screens": ["DP-1", "DP-2"],
+            "current": ["d1", "d2"],
+            "perScreen": per_screen,
+            "active": "Docs",
+        }
+    )
     assert len(calls) == 1
     reply_to, path, interface, method, token, payload = calls[0]
     assert (reply_to, path, interface, method, token) == (":1.42", "/", "", "Windows", "t0k")
     reported = json.loads(payload)
     # Without per-screen desktops (Plasma before 6.x), the current desktop is d1 only.
-    expected = ["Popup", "Here", "Panel", "Vault", "Docs"] if per_screen else ["Popup", "Here", "Panel", "Docs"]
+    expected = (
+        ["Popup", "Here", "Panel", "Vault", "Docs"]
+        if per_screen
+        else ["Popup", "Here", "Panel", "Docs"]
+    )
     assert [w["title"] for w in reported] == expected
     assert reported[-1] == {
-        "app": "firefox", "title": "Docs", "x": 0, "y": 0, "width": 100, "height": 100, "focused": True,
+        "app": "firefox",
+        "title": "Docs",
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 100,
+        "focused": True,
     }
     assert not any(w["focused"] for w in reported[:-1])
 
@@ -930,8 +1109,10 @@ def test_kwin_windows_loads_runs_and_unloads_the_script():
     kwin = FakeKWin(windows, impostor=[_kwin_window("decoy", "nothing to hide", 0, 0, 10, 10)])
     assert capture._kwin_windows(kwin) == windows  # the impostor and the stale answer are ignored
     assert [(path, member) for path, member, _ in kwin.calls] == [
-        ("/Scripting", "unloadScript"), ("/Scripting", "loadScript"),
-        ("/Scripting/Script7", "run"), ("/Scripting", "unloadScript"),
+        ("/Scripting", "unloadScript"),
+        ("/Scripting", "loadScript"),
+        ("/Scripting/Script7", "run"),
+        ("/Scripting", "unloadScript"),
     ]
     assert kwin.calls[1][2][1] == capture._KWIN_SCRIPT_NAME
     assert 'callDBus(":1.99", "/", "", "Windows", "' in kwin.script
@@ -987,9 +1168,16 @@ def _fake_socket_server(handle, name="s.sock"):
 
 def _sway_view(app_id, title, rect, *, visible=True, focused=False, xwayland_class=None):
     node = {
-        "type": "con", "name": title, "rect": dict(zip(("x", "y", "width", "height"), rect)),
-        "focused": focused, "visible": visible, "app_id": app_id, "pid": 1, "shell": "xdg_shell",
-        "nodes": [], "floating_nodes": [],
+        "type": "con",
+        "name": title,
+        "rect": dict(zip(("x", "y", "width", "height"), rect)),
+        "focused": focused,
+        "visible": visible,
+        "app_id": app_id,
+        "pid": 1,
+        "shell": "xdg_shell",
+        "nodes": [],
+        "floating_nodes": [],
     }
     if xwayland_class:
         node.update(app_id=None, shell="xwayland", window_properties={"class": xwayland_class})
@@ -997,24 +1185,45 @@ def _sway_view(app_id, title, rect, *, visible=True, focused=False, xwayland_cla
 
 
 SWAY_TREE = {
-    "type": "root", "name": "root", "rect": {"x": 0, "y": 0, "width": 4480, "height": 1440}, "floating_nodes": [],
-    "nodes": [{
-        "type": "output", "name": "DP-1", "floating_nodes": [],
-        "nodes": [{
-            "type": "workspace", "name": "1", "rect": {"x": 0, "y": 0, "width": 1920, "height": 1080},
-            "nodes": [{
-                "type": "con", "name": None, "layout": "tabbed", "floating_nodes": [],
-                "nodes": [
-                    _sway_view("firefox", "Docs", (0, 0, 1920, 1080), focused=True),
-                    _sway_view("foot", "hidden tab", (0, 0, 1920, 1080), visible=False),
-                ],
-            }],
-            "floating_nodes": [_sway_view(None, "Vault", (1800, 300, 400, 400), xwayland_class="KeePassXC")],
-        }, {
-            "type": "workspace", "name": "2", "nodes": [_sway_view("mpv", "other workspace", (0, 0, 10, 10), visible=False)],
+    "type": "root",
+    "name": "root",
+    "rect": {"x": 0, "y": 0, "width": 4480, "height": 1440},
+    "floating_nodes": [],
+    "nodes": [
+        {
+            "type": "output",
+            "name": "DP-1",
             "floating_nodes": [],
-        }],
-    }],
+            "nodes": [
+                {
+                    "type": "workspace",
+                    "name": "1",
+                    "rect": {"x": 0, "y": 0, "width": 1920, "height": 1080},
+                    "nodes": [
+                        {
+                            "type": "con",
+                            "name": None,
+                            "layout": "tabbed",
+                            "floating_nodes": [],
+                            "nodes": [
+                                _sway_view("firefox", "Docs", (0, 0, 1920, 1080), focused=True),
+                                _sway_view("foot", "hidden tab", (0, 0, 1920, 1080), visible=False),
+                            ],
+                        }
+                    ],
+                    "floating_nodes": [
+                        _sway_view(None, "Vault", (1800, 300, 400, 400), xwayland_class="KeePassXC")
+                    ],
+                },
+                {
+                    "type": "workspace",
+                    "name": "2",
+                    "nodes": [_sway_view("mpv", "other workspace", (0, 0, 10, 10), visible=False)],
+                    "floating_nodes": [],
+                },
+            ],
+        }
+    ],
 }
 
 
@@ -1035,7 +1244,9 @@ def test_sway_snapshot_lists_the_visible_windows(wayland):
         WindowInfo("firefox", "Docs", (0, 0, 1920, 1080), active=True),
         WindowInfo("KeePassXC", "Vault", (1800, 300, 2200, 700)),
     ]
-    assert shows_private_window(windows_on_monitor(RIGHT_MONITOR, snapshot), DEFAULT_EXCLUDED_APPS_BY_OS["Linux"])
+    assert shows_private_window(
+        windows_on_monitor(RIGHT_MONITOR, snapshot), DEFAULT_EXCLUDED_APPS_BY_OS["Linux"]
+    )
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Unix sockets")
@@ -1053,16 +1264,34 @@ def test_sway_unreachable_or_garbled_holds_capture(wayland):
 
 
 HYPR_MONITORS = [
-    {"id": 0, "name": "DP-1", "activeWorkspace": {"id": 1, "name": "1"}, "specialWorkspace": {"id": 0, "name": ""}},
-    {"id": 1, "name": "DP-2", "activeWorkspace": {"id": 3, "name": "3"},
-     "specialWorkspace": {"id": -98, "name": "special:magic"}},
+    {
+        "id": 0,
+        "name": "DP-1",
+        "activeWorkspace": {"id": 1, "name": "1"},
+        "specialWorkspace": {"id": 0, "name": ""},
+    },
+    {
+        "id": 1,
+        "name": "DP-2",
+        "activeWorkspace": {"id": 3, "name": "3"},
+        "specialWorkspace": {"id": -98, "name": "special:magic"},
+    },
 ]
 
 
-def _hypr_client(cls, title, at, size, workspace, *, mapped=True, hidden=False, pinned=False, focus=1):
+def _hypr_client(
+    cls, title, at, size, workspace, *, mapped=True, hidden=False, pinned=False, focus=1
+):
     return {
-        "class": cls, "title": title, "at": list(at), "size": list(size), "mapped": mapped, "hidden": hidden,
-        "pinned": pinned, "workspace": {"id": 0, "name": workspace}, "focusHistoryID": focus,
+        "class": cls,
+        "title": title,
+        "at": list(at),
+        "size": list(size),
+        "mapped": mapped,
+        "hidden": hidden,
+        "pinned": pinned,
+        "workspace": {"id": 0, "name": workspace},
+        "focusHistoryID": focus,
     }
 
 
@@ -1078,7 +1307,9 @@ HYPR_CLIENTS = [
 
 def _hyprland_server(conn):
     request = conn.recv(1024).decode()
-    conn.sendall(json.dumps({"j/monitors": HYPR_MONITORS, "j/clients": HYPR_CLIENTS}[request]).encode())
+    conn.sendall(
+        json.dumps({"j/monitors": HYPR_MONITORS, "j/clients": HYPR_CLIENTS}[request]).encode()
+    )
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Unix sockets")
@@ -1094,7 +1325,9 @@ def test_hyprland_snapshot_lists_the_visible_windows(wayland):
         WindowInfo("org.keepassxc.KeePassXC", "Vault", (2000, 100, 2600, 500)),
         WindowInfo("kitty", "pinned", (10, 10, 310, 210)),
     ]
-    assert shows_private_window(windows_on_monitor(RIGHT_MONITOR, snapshot), DEFAULT_EXCLUDED_APPS_BY_OS["Linux"])
+    assert shows_private_window(
+        windows_on_monitor(RIGHT_MONITOR, snapshot), DEFAULT_EXCLUDED_APPS_BY_OS["Linux"]
+    )
 
 
 def test_hyprland_unreachable_holds_capture(wayland):
@@ -1113,7 +1346,9 @@ def test_no_x11_display_holds_capture(x11, monkeypatch):
 
 
 @pytest.mark.parametrize("display,session", [(":0", "wayland"), (None, "x11"), (None, None)])
-def test_no_x11_display_gives_no_active_app_and_logs_once(x11, monkeypatch, caplog, display, session):
+def test_no_x11_display_gives_no_active_app_and_logs_once(
+    x11, monkeypatch, caplog, display, session
+):
     monkeypatch.setattr(capture, "_x11", lambda: pytest.fail("must not talk to X"))
     for name, value in (("DISPLAY", display), ("XDG_SESSION_TYPE", session)):
         if value is None:
@@ -1127,6 +1362,7 @@ def test_no_x11_display_gives_no_active_app_and_logs_once(x11, monkeypatch, capl
 
 
 # ── Monitor attribution and window lists (Windows and Linux) ─────────────────
+
 
 @pytest.mark.parametrize("system", ["Windows", "Linux"])
 def test_foreground_window_goes_to_the_monitor_holding_its_centre(monkeypatch, system):
@@ -1149,7 +1385,9 @@ def test_only_the_foreground_window_labels_a_frame(monkeypatch, system):
 @pytest.mark.parametrize("system", ["Windows", "Linux"])
 def test_no_windows_gives_no_app_info(monkeypatch, system):
     monkeypatch.setattr(capture.platform, "system", lambda: system)
-    monkeypatch.setattr(capture, "_active_window", lambda: pytest.fail("must not query the OS again"))
+    monkeypatch.setattr(
+        capture, "_active_window", lambda: pytest.fail("must not query the OS again")
+    )
     assert get_app_for_monitor(LEFT_MONITOR, []) == ("", "")
 
 
@@ -1161,8 +1399,14 @@ def test_windows_on_monitor_lists_every_window_overlapping_it(monkeypatch, syste
     sliver = WindowInfo("Helper", "", (10, 10, 15, 400))  # under 10 px wide
     elsewhere = WindowInfo("Mail", "Inbox", (2000, 0, 2800, 600))
     snapshot = [editor, vault, sliver, elsewhere]
-    assert windows_on_monitor(LEFT_MONITOR, snapshot) == [("Code", "main.py"), ("1Password", "Vault")]
-    assert windows_on_monitor(RIGHT_MONITOR, snapshot) == [("1Password", "Vault"), ("Mail", "Inbox")]
+    assert windows_on_monitor(LEFT_MONITOR, snapshot) == [
+        ("Code", "main.py"),
+        ("1Password", "Vault"),
+    ]
+    assert windows_on_monitor(RIGHT_MONITOR, snapshot) == [
+        ("1Password", "Vault"),
+        ("Mail", "Inbox"),
+    ]
 
 
 def test_other_systems_hold_capture(monkeypatch):
@@ -1180,6 +1424,7 @@ def test_macos_quartz_failure_holds_capture(monkeypatch):
 
 
 # ── Real APIs, where the platform has them ───────────────────────────────────
+
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Win32 API")
 def test_real_win32_signatures_and_snapshot():

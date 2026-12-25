@@ -64,6 +64,7 @@ from brn_daemon.main import _journal_job, _blog_job
 async def test_journal_job_calls_generate_and_emits_event(tmp_path, monkeypatch):
     monkeypatch.setenv("BRN_HOME", str(tmp_path))
     from brn_daemon.db import init_db
+
     await init_db()
 
     journal_gen = MagicMock()
@@ -79,6 +80,7 @@ async def test_journal_job_calls_generate_and_emits_event(tmp_path, monkeypatch)
 async def test_blog_job_calls_generate(tmp_path, monkeypatch):
     monkeypatch.setenv("BRN_HOME", str(tmp_path))
     from brn_daemon.db import init_db
+
     await init_db()
 
     blog_gen = MagicMock()
@@ -94,6 +96,7 @@ async def test_blog_job_calls_generate(tmp_path, monkeypatch):
 async def test_blog_job_does_not_emit_when_no_content(tmp_path, monkeypatch):
     monkeypatch.setenv("BRN_HOME", str(tmp_path))
     from brn_daemon.db import init_db
+
     await init_db()
 
     blog_gen = MagicMock()
@@ -113,6 +116,7 @@ from brn_daemon.main import create_app
 async def test_get_settings_returns_schedules(tmp_path, monkeypatch):
     monkeypatch.setenv("BRN_HOME", str(tmp_path))
     from brn_daemon.db import init_db
+
     await init_db()
 
     app = create_app()
@@ -129,14 +133,24 @@ async def test_get_settings_returns_schedules(tmp_path, monkeypatch):
 async def test_update_settings_persists_schedules(tmp_path, monkeypatch):
     monkeypatch.setenv("BRN_HOME", str(tmp_path))
     from brn_daemon.db import init_db
+
     await init_db()
 
     app = create_app()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        resp = await client.put("/settings", json={
-            "journal_schedule": {"hour": 8, "minute": 0},
-            "blog_schedule": {"frequency": "daily", "hour": 22, "minute": 30, "day": 1, "days_of_week": []},
-        })
+        resp = await client.put(
+            "/settings",
+            json={
+                "journal_schedule": {"hour": 8, "minute": 0},
+                "blog_schedule": {
+                    "frequency": "daily",
+                    "hour": 22,
+                    "minute": 30,
+                    "day": 1,
+                    "days_of_week": [],
+                },
+            },
+        )
         assert resp.status_code == 200
 
         resp2 = await client.get("/settings")
@@ -150,11 +164,15 @@ async def test_update_settings_persists_schedules(tmp_path, monkeypatch):
 async def test_update_settings_rejects_invalid_hour(tmp_path, monkeypatch):
     monkeypatch.setenv("BRN_HOME", str(tmp_path))
     from brn_daemon.db import init_db
+
     await init_db()
 
     app = create_app()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        resp = await client.put("/settings", json={
-            "journal_schedule": {"hour": 25, "minute": 0},
-        })
+        resp = await client.put(
+            "/settings",
+            json={
+                "journal_schedule": {"hour": 25, "minute": 0},
+            },
+        )
     assert resp.status_code == 422

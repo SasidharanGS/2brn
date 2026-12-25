@@ -64,7 +64,8 @@ def _is_ollama(provider_type: str, base_url: str) -> bool:
     """Ollama, also when it was set up by its OpenAI-style address (as the setup wizard
     did up to 0.2.0)."""
     return provider_type == "ollama" or (
-        provider_type == "openai_compatible" and re.search(rf":{OLLAMA_PORT}(/|$)", base_url) is not None
+        provider_type == "openai_compatible"
+        and re.search(rf":{OLLAMA_PORT}(/|$)", base_url) is not None
     )
 
 
@@ -88,7 +89,9 @@ def _proxy(url: str) -> str | None:
 def _http_client(url: str, timeout: float) -> httpx2.AsyncClient:
     """Made for each call, so a proxy that is set or removed later counts too."""
     return openai.DefaultAsyncHttpx2Client(
-        timeout=timeout, proxy=_proxy(url), trust_env=False,
+        timeout=timeout,
+        proxy=_proxy(url),
+        trust_env=False,
         verify=httpx2.create_ssl_context(),  # still follows SSL_CERT_FILE
     )
 
@@ -181,11 +184,19 @@ class ChatClient:
                 try:
                     return await self._reply(messages, CHAT_TIMEOUT_SECONDS)
                 except Exception as exc:
-                    if (is_rejection(exc) or isinstance(exc, ProviderNotSetUp)
-                            or attempt == _MAX_RETRIES - 1):
+                    if (
+                        is_rejection(exc)
+                        or isinstance(exc, ProviderNotSetUp)
+                        or attempt == _MAX_RETRIES - 1
+                    ):
                         raise
-                    wait = 2 ** attempt
-                    logger.warning("Chat attempt %d failed, retrying in %ds: %s", attempt + 1, wait, describe_error(exc))
+                    wait = 2**attempt
+                    logger.warning(
+                        "Chat attempt %d failed, retrying in %ds: %s",
+                        attempt + 1,
+                        wait,
+                        describe_error(exc),
+                    )
                     await asyncio.sleep(wait)
         raise RuntimeError("Unreachable")
 
@@ -205,7 +216,11 @@ class ChatClient:
                             yield delta
                             continue
                         start = _THINKING.sub("", start + delta).lstrip()
-                        if start and not start.startswith("<think>") and not "<think>".startswith(start):
+                        if (
+                            start
+                            and not start.startswith("<think>")
+                            and not "<think>".startswith(start)
+                        ):
                             yield start
                             started = True
             except Exception as exc:
@@ -216,7 +231,9 @@ class ChatClient:
 
     async def check(self) -> None:
         """One tiny request, to see whether the provider answers. Raises if it doesn't."""
-        await self._reply([{"role": "user", "content": "Reply with the word OK."}], CHECK_TIMEOUT_SECONDS)
+        await self._reply(
+            [{"role": "user", "content": "Reply with the word OK."}], CHECK_TIMEOUT_SECONDS
+        )
 
     async def _reply(self, messages: list[dict], timeout: float) -> str:
         self._require_setup()
@@ -226,7 +243,9 @@ class ChatClient:
             else:
                 resp = await self._create(http, messages, stream=False, max_retries=0)
                 if not getattr(resp, "choices", None):  # a web page arrives as a str
-                    raise ValueError("Provider returned empty response (check base_url and model name)")
+                    raise ValueError(
+                        "Provider returned empty response (check base_url and model name)"
+                    )
                 text = resp.choices[0].message.content or ""
         return _THINKING.sub("", text)
 
@@ -240,7 +259,10 @@ class ChatClient:
                 return
             # Nothing above tries a chat again, so the SDK does, until the reply starts.
             async with await self._create(
-                http, messages, stream=True, max_retries=openai.DEFAULT_MAX_RETRIES,
+                http,
+                messages,
+                stream=True,
+                max_retries=openai.DEFAULT_MAX_RETRIES,
             ) as chunks:
                 async for chunk in chunks:
                     # Azure's content filter sends chunks with a choice but no delta.
@@ -251,14 +273,22 @@ class ChatClient:
         if not self._model:
             raise ProviderNotSetUp("No chat model is set up yet.")
         if not self._url:
-            raise ProviderNotSetUp("This provider needs an address. Enter its Base URL in Settings.")
+            raise ProviderNotSetUp(
+                "This provider needs an address. Enter its Base URL in Settings."
+            )
 
-    async def _create(self, http: httpx2.AsyncClient, messages: list[dict], *, stream: bool, max_retries: int) -> Any:
+    async def _create(
+        self, http: httpx2.AsyncClient, messages: list[dict], *, stream: bool, max_retries: int
+    ) -> Any:
         """One call through the openai SDK. If the provider refuses to be told not to
         reason, ask again without that, and don't tell it again."""
         client = openai.AsyncOpenAI(
-            base_url=self._url, api_key=self._api_key or "no-key", default_headers=self._extra_headers,
-            timeout=http.timeout, max_retries=max_retries, http_client=http,
+            base_url=self._url,
+            api_key=self._api_key or "no-key",
+            default_headers=self._extra_headers,
+            timeout=http.timeout,
+            max_retries=max_retries,
+            http_client=http,
         )
         request: dict[str, Any] = {"model": self._model, "messages": messages, "stream": stream}
         route = (self._url, self._model)
@@ -273,16 +303,24 @@ class ChatClient:
             return resp
         return await client.chat.completions.create(**request)
 
-    async def _ollama(self, http: httpx2.AsyncClient, messages: list[dict], *, stream: bool) -> AsyncGenerator[str, None]:
+    async def _ollama(
+        self, http: httpx2.AsyncClient, messages: list[dict], *, stream: bool
+    ) -> AsyncGenerator[str, None]:
         """One call to Ollama's /api/chat: a line of JSON per piece of the reply, or a
         single one when not streaming."""
         auth = {"Authorization": f"Bearer {self._api_key}"} if self._api_key else {}
         body = {
-            "model": self._model, "messages": messages, "stream": stream, "think": False,
+            "model": self._model,
+            "messages": messages,
+            "stream": stream,
+            "think": False,
             "options": {"num_ctx": OLLAMA_CONTEXT_TOKENS},
         }
         async with http.stream(
-            "POST", f"{self._url}/api/chat", json=body, headers=auth | self._extra_headers,
+            "POST",
+            f"{self._url}/api/chat",
+            json=body,
+            headers=auth | self._extra_headers,
         ) as resp:
             if resp.is_error:
                 await resp.aread()
@@ -294,4 +332,6 @@ class ChatClient:
                 yield event["message"]["content"]
                 if event["done"]:
                     return
-            raise openai.APIError("Ollama stopped before the reply was finished", resp.request, body=None)
+            raise openai.APIError(
+                "Ollama stopped before the reply was finished", resp.request, body=None
+            )

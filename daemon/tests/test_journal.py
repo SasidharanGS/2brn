@@ -17,6 +17,7 @@ from brn_daemon.journal import build_journal_prompt, JournalGenerator
 
 # ── build_journal_prompt ──────────────────────────────────────────────────────
 
+
 def test_build_journal_prompt_includes_summaries():
     summaries = ["Worked on Python code", "Reviewed emails", "Team standup meeting"]
     prompt = build_journal_prompt("2026-04-12", summaries)
@@ -27,6 +28,7 @@ def test_build_journal_prompt_includes_summaries():
 
 
 # ── JournalGenerator ──────────────────────────────────────────────────────────
+
 
 async def test_generate_saves_to_db(tmp_home):
     await init_db()
@@ -41,7 +43,7 @@ async def test_generate_saves_to_db(tmp_home):
             "INSERT INTO activities (capture_id, started_at, summary, tags, task_category, "
             "task_category_confidence, productivity_state, productivity_confidence) "
             "VALUES (?, '2026-04-12T10:00:00', 'Worked on Python', '[]', 'work', 0.9, 'focused', 0.85)",
-            (cap_id,)
+            (cap_id,),
         )
         await conn.commit()
 
@@ -52,7 +54,9 @@ async def test_generate_saves_to_db(tmp_home):
     assert content is not None and "Python" in content
 
     async with aiosqlite.connect(get_db_path()) as conn:
-        cur = await conn.execute("SELECT content, edited_by_user FROM journals WHERE date = '2026-04-12'")
+        cur = await conn.execute(
+            "SELECT content, edited_by_user FROM journals WHERE date = '2026-04-12'"
+        )
         row = await cur.fetchone()
     assert row is not None
     assert "Python" in row[0]

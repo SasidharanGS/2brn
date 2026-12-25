@@ -1,4 +1,5 @@
 """The built-in search model, run for real: it ships with the daemon."""
+
 import asyncio
 
 import numpy as np
@@ -20,14 +21,19 @@ def model():
 
 
 async def _distances(model, question: str) -> np.ndarray:
-    return 1 - np.array(await model.embed_batch(NOTES)) @ np.array(await model.embed_query(question))
+    return 1 - np.array(await model.embed_batch(NOTES)) @ np.array(
+        await model.embed_query(question)
+    )
 
 
-@pytest.mark.parametrize(("question", "answer"), [
-    ("which code change did I look at about memory?", 0),
-    ("when am I travelling?", 1),
-    ("what did I see about baking?", 2),
-])
+@pytest.mark.parametrize(
+    ("question", "answer"),
+    [
+        ("which code change did I look at about memory?", 0),
+        ("when am I travelling?", 1),
+        ("what did I see about baking?", 2),
+    ],
+)
 async def test_the_closest_text_answers_the_question(model, question, answer):
     distances = await _distances(model, question)
     assert distances.argmin() == answer

@@ -1,4 +1,5 @@
 """Tests that PUT /settings with provider fields switches the AI client."""
+
 import asyncio
 from unittest.mock import AsyncMock, MagicMock
 
@@ -14,7 +15,9 @@ async def test_client(tmp_home):
     from brn_daemon.journal import JournalGenerator
     from brn_daemon.main import create_app
 
-    fake_chat_fn = AsyncMock(return_value='{"summary":"x","tags":[],"task_category":"work","task_category_confidence":0.9,"productivity_state":"productive","productivity_confidence":0.9}')
+    fake_chat_fn = AsyncMock(
+        return_value='{"summary":"x","tags":[],"task_category":"work","task_category_confidence":0.9,"productivity_state":"productive","productivity_confidence":0.9}'
+    )
     fake_stream_fn = AsyncMock()
 
     app = create_app()
@@ -41,9 +44,10 @@ async def test_client(tmp_home):
 
 async def test_a_changed_provider_is_used_at_once(test_client, tmp_home):
     client, ctx = test_client
-    resp = await client.put("/settings", json={
-        "chat_provider": {"type": "openai", "base_url": "http://new", "model": "gpt-4o"}
-    })
+    resp = await client.put(
+        "/settings",
+        json={"chat_provider": {"type": "openai", "base_url": "http://new", "model": "gpt-4o"}},
+    )
     assert resp.status_code == 200
     ctx.chat_client.reload.assert_called_once_with()
     # Captures the old provider rejected get another chance
@@ -83,12 +87,15 @@ async def test_settings_lan_access_roundtrip(test_client, tmp_home):
 
 async def test_capture_tuning_roundtrip(test_client, tmp_home):
     client, _ = test_client
-    resp = await client.put("/settings", json={
-        "capture_interval_seconds": 90,
-        "change_cooldown_seconds": 10,
-        "max_idle_tick_seconds": 30,
-        "similarity_threshold": 0.9,
-    })
+    resp = await client.put(
+        "/settings",
+        json={
+            "capture_interval_seconds": 90,
+            "change_cooldown_seconds": 10,
+            "max_idle_tick_seconds": 30,
+            "similarity_threshold": 0.9,
+        },
+    )
     assert resp.status_code == 200
     got = (await client.get("/settings")).json()
     assert got["capture_interval_seconds"] == 90
@@ -142,7 +149,9 @@ async def test_seen_apps_lists_distinct_captured_app_names(test_client, tmp_home
 async def test_add_exclusion_rejects_a_name_differing_only_in_case(test_client, tmp_home):
     client, ctx = test_client
     await _seed_captures()
-    assert (await client.post("/settings/exclusions", json={"app_name": "VSCodium"})).status_code == 200
+    assert (
+        await client.post("/settings/exclusions", json={"app_name": "VSCodium"})
+    ).status_code == 200
 
     resp = await client.post("/settings/exclusions", json={"app_name": "vscodium"})
 
@@ -166,6 +175,7 @@ def no_secret_store():
     """A desktop with no secret store: keyring falls back to its fail backend."""
     import keyring
     from keyring.backends import fail
+
     keyring.set_keyring(fail.Keyring())  # the autouse memory_keyring fixture restores it
 
 
@@ -181,14 +191,19 @@ async def test_settings_reports_missing_secret_store(test_client, tmp_home, no_s
 
 async def test_saving_api_key_without_secret_store_says_why(test_client, tmp_home, no_secret_store):
     from brn_daemon.config import NO_SECRET_STORE_MESSAGE
+
     client, _ = test_client
-    resp = await client.put("/settings", json={"chat_provider": {"model": "m", "api_key": "sk-secret"}})
+    resp = await client.put(
+        "/settings", json={"chat_provider": {"model": "m", "api_key": "sk-secret"}}
+    )
     assert resp.status_code == 503
     assert resp.json()["detail"] == NO_SECRET_STORE_MESSAGE
     assert not (tmp_home / "config.json").exists()  # nothing saved, not even the model
 
 
-async def test_settings_without_api_key_save_without_secret_store(test_client, tmp_home, no_secret_store):
+async def test_settings_without_api_key_save_without_secret_store(
+    test_client, tmp_home, no_secret_store
+):
     client, _ = test_client
     resp = await client.put("/settings", json={"lan_access": False})
     assert resp.status_code == 200

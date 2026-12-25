@@ -10,6 +10,7 @@ Payload contract (per event):
     capture_inferred:   {"summary": str, "task_category": str, "app_name": str,
                          "timestamp": iso8601, "tags": list[str]}
 """
+
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable

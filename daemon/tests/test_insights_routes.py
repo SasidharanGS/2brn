@@ -4,6 +4,7 @@ All seeded timestamps are derived from local_day_bounds_utc so the suite
 passes in ANY timezone: "local midnight UTC-instant + 9h" is local 09:00
 wherever the tests run, which is exactly how the endpoints bucket time.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -35,9 +36,7 @@ LAST_WEEK = "2026-05-16"
 def _local(day: str, hours: float, seconds: int = 0) -> str:
     """Naive-UTC timestamp for local wall-clock `hours` on local day `day`."""
     lo, _hi = local_day_bounds_utc(day)
-    return (
-        datetime.fromisoformat(lo) + timedelta(hours=hours, seconds=seconds)
-    ).isoformat()
+    return (datetime.fromisoformat(lo) + timedelta(hours=hours, seconds=seconds)).isoformat()
 
 
 def _seed_capture_and_activity(
@@ -91,32 +90,44 @@ def seeded_client(tmp_home):
 
         for i in range(5):
             _seed_capture_and_activity(
-                cur, started_at=_local(TODAY, 9, i * 60),
+                cur,
+                started_at=_local(TODAY, 9, i * 60),
                 summary="reviewing pull request comments on GitHub",
             )
-        for i, summary in enumerate([
-            "reviewing pull request comments on GitHub channel",
-            "reviewing pull request feedback comments on GitHub",
-            "reviewing pull request review comments on GitHub",
-        ]):
+        for i, summary in enumerate(
+            [
+                "reviewing pull request comments on GitHub channel",
+                "reviewing pull request feedback comments on GitHub",
+                "reviewing pull request review comments on GitHub",
+            ]
+        ):
             _seed_capture_and_activity(
-                cur, started_at=_local(TODAY, 10, i * 60), summary=summary,
+                cur,
+                started_at=_local(TODAY, 10, i * 60),
+                summary=summary,
             )
         for i in range(2):
             _seed_capture_and_activity(
-                cur, started_at=_local(TODAY, 14, i * 60),
-                app_name="Twitter", summary="scrolling Twitter feed",
-                state="distracted", category="play",
+                cur,
+                started_at=_local(TODAY, 14, i * 60),
+                app_name="Twitter",
+                summary="scrolling Twitter feed",
+                state="distracted",
+                category="play",
             )
 
         for i in range(3):
             _seed_capture_and_activity(
-                cur, started_at=_local(YESTERDAY, 10, i * 60),
+                cur,
+                started_at=_local(YESTERDAY, 10, i * 60),
             )
 
         _seed_capture_and_activity(
-            cur, started_at=_local(LAST_WEEK, 21),
-            app_name="Twitter", state="distracted", category="play",
+            cur,
+            started_at=_local(LAST_WEEK, 21),
+            app_name="Twitter",
+            state="distracted",
+            category="play",
         )
 
         conn.commit()
@@ -211,12 +222,20 @@ def test_summary_pct_is_time_based_not_count_based(tmp_home):
         cur = conn.cursor()
         for offset in (0, 5, 10):
             _seed_capture_and_activity(
-                cur, started_at=_local(TODAY, 12, offset),
-                app_name="Code", summary="coding", state="focused", category="work",
+                cur,
+                started_at=_local(TODAY, 12, offset),
+                app_name="Code",
+                summary="coding",
+                state="focused",
+                category="work",
             )
         _seed_capture_and_activity(
-            cur, started_at=_local(TODAY, 12.5),
-            app_name="Steam", summary="gaming", state="chilling", category="play",
+            cur,
+            started_at=_local(TODAY, 12.5),
+            app_name="Steam",
+            summary="gaming",
+            state="chilling",
+            category="play",
         )
         conn.commit()
 
@@ -241,13 +260,23 @@ def test_summary_two_monitors_never_exceed_100_pct(tmp_home):
         cur = conn.cursor()
         for i in range(10):
             _seed_capture_and_activity(
-                cur, started_at=_local(TODAY, 9, i * 60), app_name="Code",
-                summary="coding", state="focused", category="work", monitor_index=0,
+                cur,
+                started_at=_local(TODAY, 9, i * 60),
+                app_name="Code",
+                summary="coding",
+                state="focused",
+                category="work",
+                monitor_index=0,
             )
         for i in range(5, 10):
             _seed_capture_and_activity(
-                cur, started_at=_local(TODAY, 9, i * 60), app_name="Twitter",
-                summary="scrolling", state="distracted", category="play", monitor_index=1,
+                cur,
+                started_at=_local(TODAY, 9, i * 60),
+                app_name="Twitter",
+                summary="scrolling",
+                state="distracted",
+                category="play",
+                monitor_index=1,
             )
         conn.commit()
 
@@ -279,8 +308,12 @@ def test_summary_includes_unclassified_screen_time(tmp_home):
     with sqlite3.connect(get_db_path()) as conn:
         cur = conn.cursor()
         _seed_capture_and_activity(
-            cur, started_at=_local(TODAY, 9),
-            app_name="Code", summary="coding", state="focused", category="work",
+            cur,
+            started_at=_local(TODAY, 9),
+            app_name="Code",
+            summary="coding",
+            state="focused",
+            category="work",
         )
         cur.execute(
             "INSERT INTO captures (captured_at, app_name, window_title, trigger) "

@@ -24,12 +24,12 @@ DEFAULT_JOPLIN_DB = Path.home() / ".config" / "joplin-desktop" / "database.sqlit
 # Regex to strip the Joplin props block at the bottom of migrated notes
 # (lines of the form "key: value" after the last blank line separator)
 _PROPS_BLOCK_RE = re.compile(
-    r'\n\n(?:(?:id|parent_id|created_time|updated_time|user_created_time|'
-    r'user_updated_time|is_conflict|latitude|longitude|altitude|author|'
-    r'source_url|is_todo|todo_due|todo_completed|source|source_application|'
-    r'application_data|order|markup_language|is_shared|share_id|'
-    r'conflict_original_id|master_key_id|user_data|deleted_time|'
-    r'encryption_cipher_text|encryption_applied|type_): .*\n?)+$',
+    r"\n\n(?:(?:id|parent_id|created_time|updated_time|user_created_time|"
+    r"user_updated_time|is_conflict|latitude|longitude|altitude|author|"
+    r"source_url|is_todo|todo_due|todo_completed|source|source_application|"
+    r"application_data|order|markup_language|is_shared|share_id|"
+    r"conflict_original_id|master_key_id|user_data|deleted_time|"
+    r"encryption_cipher_text|encryption_applied|type_): .*\n?)+$",
     re.MULTILINE,
 )
 
@@ -45,7 +45,7 @@ def chunk_markdown(text: str) -> list[str]:
     (paragraph) boundaries, preserving the original text — code fences, tables,
     lists and indentation stay intact instead of being collapsed to
     whitespace-separated words (which mangled them and hurt retrieval)."""
-    sections = re.split(r'\n(?=#{1,3} )', text)
+    sections = re.split(r"\n(?=#{1,3} )", text)
     chunks: list[str] = []
     buf: list[str] = []
     count = 0
@@ -58,7 +58,7 @@ def chunk_markdown(text: str) -> list[str]:
         buf, count = [], 0
 
     for section in sections:
-        for para in re.split(r'\n\s*\n', section):
+        for para in re.split(r"\n\s*\n", section):
             pwords = para.split()
             if len(pwords) > CHUNK_SIZE:
                 # A single oversized paragraph (e.g. a long unbroken run): flush
@@ -90,7 +90,9 @@ def _read_chunks(db_path: Path) -> dict[str, tuple[str, str, str]]:
             "WHERE n.is_conflict = 0 AND n.encryption_applied = 0 AND trim(n.body, char(9, 10, 13, 32)) != '' "
             "ORDER BY n.updated_time DESC"
         ):
-            if "deleted_time" in note.keys() and note["deleted_time"]:  # in the trash, since Joplin 3.0
+            if (
+                "deleted_time" in note.keys() and note["deleted_time"]
+            ):  # in the trash, since Joplin 3.0
                 continue
             title, body = note["title"].strip(), _clean_body(note["body"])
             # The title is searched with the first chunk.
@@ -108,5 +110,7 @@ async def watch_joplin(search_index: SearchIndex, db_path: Path) -> None:
         try:
             await search_index.set_joplin_chunks(await asyncio.to_thread(_read_chunks, db_path))
         except Exception:
-            logger.exception("Joplin notes: indexing failed; trying again in %d s", POLL_INTERVAL_SECONDS)
+            logger.exception(
+                "Joplin notes: indexing failed; trying again in %d s", POLL_INTERVAL_SECONDS
+            )
         await asyncio.sleep(POLL_INTERVAL_SECONDS)

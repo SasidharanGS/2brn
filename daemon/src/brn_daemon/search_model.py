@@ -3,6 +3,7 @@
 It ships with 2brn (``models/search``) and runs on onnxruntime, like OCR, so search
 needs no provider, key or network, and changing the chat model never affects it.
 """
+
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -46,7 +47,9 @@ class SearchModel:
             options.intra_op_num_threads = 2  # stay in the background during a rebuild
             options.enable_cpu_mem_arena = False  # don't hold on to memory between texts
             self._session = ort.InferenceSession(
-                str(MODEL_DIR / "model.onnx"), options, providers=["CPUExecutionProvider"],
+                str(MODEL_DIR / "model.onnx"),
+                options,
+                providers=["CPUExecutionProvider"],
             )
             self._tokenizer = tokenizer
         return self._session, self._tokenizer
@@ -54,8 +57,15 @@ class SearchModel:
     def _embed(self, text: str) -> list[float]:
         session, tokenizer = self._load()
         ids = np.array([tokenizer.encode(text).ids], dtype=np.int64)
-        hidden = np.asarray(session.run(None, {
-            "input_ids": ids, "attention_mask": np.ones_like(ids), "token_type_ids": np.zeros_like(ids),
-        })[0])
+        hidden = np.asarray(
+            session.run(
+                None,
+                {
+                    "input_ids": ids,
+                    "attention_mask": np.ones_like(ids),
+                    "token_type_ids": np.zeros_like(ids),
+                },
+            )[0]
+        )
         first = hidden[0, 0]  # this model's sentence vector is its first token's
         return (first / np.linalg.norm(first)).tolist()

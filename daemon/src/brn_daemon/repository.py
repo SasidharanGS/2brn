@@ -8,6 +8,7 @@ Seeded with the capture file-path bookkeeping that previously lived in
 ``encryption.py`` (which should stay pure crypto + file I/O, not know about the
 ``captures`` table). Future per-aggregate query extraction can land here.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -64,10 +65,7 @@ async def list_devices() -> list[dict]:
             "SELECT id, name, created_at, last_seen_at FROM devices ORDER BY id DESC"
         )
         rows = await cur.fetchall()
-    return [
-        {"id": r[0], "name": r[1], "created_at": r[2], "last_seen_at": r[3]}
-        for r in rows
-    ]
+    return [{"id": r[0], "name": r[1], "created_at": r[2], "last_seen_at": r[3]} for r in rows]
 
 
 async def device_id_for_token(token: str) -> int | None:
@@ -86,9 +84,7 @@ async def touch_device(device_id: int) -> None:
     """Best-effort update of a device's ``last_seen_at`` (callers throttle)."""
     now = datetime.now(UTC).isoformat()
     async with get_conn() as conn:
-        await conn.execute(
-            "UPDATE devices SET last_seen_at = ? WHERE id = ?", (now, device_id)
-        )
+        await conn.execute("UPDATE devices SET last_seen_at = ? WHERE id = ?", (now, device_id))
         await conn.commit()
 
 
@@ -131,7 +127,8 @@ async def mark_captures_decrypted() -> int:
 async def _repoint_captures(suffix: str, converted: Callable[[Path], Path]) -> int:
     async with get_conn() as conn:
         cur = await conn.execute(
-            "SELECT id, file_path FROM captures WHERE file_path LIKE ?", (f"%{suffix}",),
+            "SELECT id, file_path FROM captures WHERE file_path LIKE ?",
+            (f"%{suffix}",),
         )
         moved = [
             (str(converted(path)), row_id)
@@ -173,8 +170,13 @@ def _chat_preview(content: str) -> str:
 
 
 async def add_chat_message(
-    conversation_id: str, role: str, content: str, *, error: bool = False,
-    period: dict | None = None, sources: list[dict] | None = None,
+    conversation_id: str,
+    role: str,
+    content: str,
+    *,
+    error: bool = False,
+    period: dict | None = None,
+    sources: list[dict] | None = None,
 ) -> None:
     """Append a turn to a conversation, creating the conversation on its first question
     (titled after it). Bumps ``updated_at`` so the history lists it first. ``period`` is
@@ -190,8 +192,15 @@ async def add_chat_message(
         await conn.execute(
             "INSERT INTO chat_messages (conversation_id, role, content, error, period, sources, created_at) "
             "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (conversation_id, role, content, int(error), json.dumps(period) if period else None,
-             json.dumps(sources) if sources else None, now),
+            (
+                conversation_id,
+                role,
+                content,
+                int(error),
+                json.dumps(period) if period else None,
+                json.dumps(sources) if sources else None,
+                now,
+            ),
         )
         await conn.commit()
 
@@ -244,8 +253,12 @@ async def list_chat_conversations(limit: int = 200) -> list[dict]:
         rows = await cur.fetchall()
     return [
         {
-            "id": r[0], "title": r[1], "created_at": r[2], "updated_at": r[3],
-            "message_count": r[4], "preview": _chat_preview(r[5]),
+            "id": r[0],
+            "title": r[1],
+            "created_at": r[2],
+            "updated_at": r[3],
+            "message_count": r[4],
+            "preview": _chat_preview(r[5]),
         }
         for r in rows
     ]
@@ -268,10 +281,17 @@ async def get_chat_conversation(conversation_id: str) -> dict | None:
         )
         rows = await cur.fetchall()
     return {
-        "id": conv[0], "title": conv[1], "created_at": conv[2], "updated_at": conv[3],
+        "id": conv[0],
+        "title": conv[1],
+        "created_at": conv[2],
+        "updated_at": conv[3],
         "messages": [
             {
-                "id": r[0], "role": r[1], "content": r[2], "error": bool(r[3]), "created_at": r[4],
+                "id": r[0],
+                "role": r[1],
+                "content": r[2],
+                "error": bool(r[3]),
+                "created_at": r[4],
                 "period": json.loads(r[5]) if r[5] else None,
                 "sources": json.loads(r[6]) if r[6] else [],
             }

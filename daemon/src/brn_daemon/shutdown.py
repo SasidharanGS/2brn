@@ -1,4 +1,5 @@
 """Stopping the daemon from inside it, cleanly and the same way on every OS."""
+
 import asyncio
 import sys
 from collections.abc import AsyncGenerator

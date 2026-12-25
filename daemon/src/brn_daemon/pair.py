@@ -9,6 +9,7 @@ the LAN URL + token (for manual entry) and, if the optional ``qrcode`` package i
 installed, a scannable QR encoding the ``twobrn://pair`` deep link. Revoke a
 device later from the desktop app (Connect a device) or by deleting its row.
 """
+
 import asyncio
 import sys
 from urllib.parse import quote
@@ -46,7 +47,7 @@ def main() -> int:
         print("No LAN IP found. Connect to Wi-Fi or Ethernet and try again.")
         return 1
     if not cfg.lan_access:
-        print('⚠  LAN access is OFF — the phone cannot reach the daemon yet.')
+        print("⚠  LAN access is OFF — the phone cannot reach the daemon yet.")
         print('   Set {"lan_access": true} in ~/.2brn/config.json (or Settings →')
         print("   Connect a device), then restart the daemon and rerun this.\n")
 

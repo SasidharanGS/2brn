@@ -7,6 +7,7 @@ no wait, and the same question always means the same dates.
 
 Everything here is in the user's local time, as naive datetimes.
 """
+
 from __future__ import annotations
 
 import re
@@ -23,7 +24,14 @@ _MONTH = (
     r"sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
 )
 _NUMBERS = {
-    "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "couple of": 2, "few": 3,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "couple of": 2,
+    "few": 3,
 }
 _COUNT = r"(\d{1,2}|" + "|".join(_NUMBERS) + ")"
 _DAY_PARTS = {"morning": (0, 12), "afternoon": (12, 17), "evening": (17, 24), "night": (18, 24)}
@@ -93,40 +101,67 @@ def _named_month(name: str, today: date) -> Period:
 # blanked out, so "day before yesterday" isn't read again as "yesterday".
 _Rule = tuple[str, Callable[[re.Match[str], datetime], Period | None]]
 _RULES: list[_Rule] = [
-    (r"(\d{4})-(\d{2})-(\d{2})",
-     lambda m, now: _calendar_date(m[3], _MONTHS[int(m[2]) - 1], m[1], now.date())
-     if 1 <= int(m[2]) <= 12 else None),
-    (rf"(\d{{1,2}})(?:st|nd|rd|th)?(?: of)? {_MONTH}(?:,? (\d{{4}}))?",
-     lambda m, now: _calendar_date(m[1], m[2], m[3], now.date())),
-    (rf"{_MONTH} (\d{{1,2}})(?:st|nd|rd|th)?(?:,? (\d{{4}}))?",
-     lambda m, now: _calendar_date(m[2], m[1], m[3], now.date())),
+    (
+        r"(\d{4})-(\d{2})-(\d{2})",
+        lambda m, now: (
+            _calendar_date(m[3], _MONTHS[int(m[2]) - 1], m[1], now.date())
+            if 1 <= int(m[2]) <= 12
+            else None
+        ),
+    ),
+    (
+        rf"(\d{{1,2}})(?:st|nd|rd|th)?(?: of)? {_MONTH}(?:,? (\d{{4}}))?",
+        lambda m, now: _calendar_date(m[1], m[2], m[3], now.date()),
+    ),
+    (
+        rf"{_MONTH} (\d{{1,2}})(?:st|nd|rd|th)?(?:,? (\d{{4}}))?",
+        lambda m, now: _calendar_date(m[2], m[1], m[3], now.date()),
+    ),
     (r"(?:the )?day before yesterday", lambda m, now: day_period(now.date() - timedelta(days=2))),
-    (r"last night",
-     lambda m, now: Period(
-         datetime.combine(now.date() - timedelta(days=1), time(18)),
-         datetime.combine(now.date(), time(5)),
-     )),
+    (
+        r"last night",
+        lambda m, now: Period(
+            datetime.combine(now.date() - timedelta(days=1), time(18)),
+            datetime.combine(now.date(), time(5)),
+        ),
+    ),
     (r"yesterday", lambda m, now: day_period(now.date() - timedelta(days=1))),
     (r"today|tonight|this (?=morning|afternoon|evening)", lambda m, now: day_period(now.date())),
-    (rf"(?:last|past|previous) {_COUNT} hours?",
-     lambda m, now: Period(now - timedelta(hours=_count(m[1])), now)),
+    (
+        rf"(?:last|past|previous) {_COUNT} hours?",
+        lambda m, now: Period(now - timedelta(hours=_count(m[1])), now),
+    ),
     (r"(?:last|past) hour", lambda m, now: Period(now - timedelta(hours=1), now)),
-    (rf"(?:last|past|previous) {_COUNT} days?",
-     lambda m, now: day_period(now.date() - timedelta(days=_count(m[1]) - 1), _count(m[1]))),
-    (rf"(?:last|past|previous) {_COUNT} weeks?",
-     lambda m, now: day_period(now.date() - timedelta(days=7 * _count(m[1]) - 1), 7 * _count(m[1]))),
+    (
+        rf"(?:last|past|previous) {_COUNT} days?",
+        lambda m, now: day_period(now.date() - timedelta(days=_count(m[1]) - 1), _count(m[1])),
+    ),
+    (
+        rf"(?:last|past|previous) {_COUNT} weeks?",
+        lambda m, now: day_period(
+            now.date() - timedelta(days=7 * _count(m[1]) - 1), 7 * _count(m[1])
+        ),
+    ),
     (rf"{_COUNT} days? ago", lambda m, now: day_period(now.date() - timedelta(days=_count(m[1])))),
-    (r"this week|(?:my|the) week",
-     lambda m, now: day_period(now.date() - timedelta(days=now.weekday()), now.weekday() + 1)),
+    (
+        r"this week|(?:my|the) week",
+        lambda m, now: day_period(now.date() - timedelta(days=now.weekday()), now.weekday() + 1),
+    ),
     (r"past week", lambda m, now: day_period(now.date() - timedelta(days=6), 7)),
-    (r"(?:last|previous) week",
-     lambda m, now: day_period(now.date() - timedelta(days=now.weekday() + 7), 7)),
+    (
+        r"(?:last|previous) week",
+        lambda m, now: day_period(now.date() - timedelta(days=now.weekday() + 7), 7),
+    ),
     (r"this month", lambda m, now: _month_period(now.year, now.month)),
     (r"past month", lambda m, now: day_period(now.date() - timedelta(days=29), 30)),
-    (r"(?:last|previous) month",
-     lambda m, now: _month_period(now.year - (now.month == 1), (now.month - 2) % 12 + 1)),
-    (r"(?:(last|this|on) )?(" + "|".join(_WEEKDAYS) + ")",
-     lambda m, now: _weekday(m[1], m[2], now.date())),
+    (
+        r"(?:last|previous) month",
+        lambda m, now: _month_period(now.year - (now.month == 1), (now.month - 2) % 12 + 1),
+    ),
+    (
+        r"(?:(last|this|on) )?(" + "|".join(_WEEKDAYS) + ")",
+        lambda m, now: _weekday(m[1], m[2], now.date()),
+    ),
     (rf"(?:in|during|for|since) {_MONTH}", lambda m, now: _named_month(m[1], now.date())),
 ]
 _COMPILED = [(re.compile(rf"\b(?:{pattern})\b"), meaning) for pattern, meaning in _RULES]

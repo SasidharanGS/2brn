@@ -80,10 +80,12 @@ def _configure_logging() -> None:
     if _os.environ.get("BRN_LOG_JSON") == "1":
         _stderr_handler.setFormatter(JsonFormatter())
     else:
-        _stderr_handler.setFormatter(logging.Formatter(
-            "%(asctime)s %(levelname)-8s %(name)s — %(message)s",
-            datefmt="%Y-%m-%d %H:%M:%S",
-        ))
+        _stderr_handler.setFormatter(
+            logging.Formatter(
+                "%(asctime)s %(levelname)-8s %(name)s — %(message)s",
+                datefmt="%Y-%m-%d %H:%M:%S",
+            )
+        )
     logging.basicConfig(level=logging.INFO, handlers=[_stderr_handler], force=True)
     # RapidOCR writes to stderr through a handler of its own, which would miss the log file.
     rapidocr = logging.getLogger("RapidOCR")
@@ -122,6 +124,7 @@ _root_logger = logging.getLogger()
 if not any(isinstance(h, _LogBufferHandler) for h in _root_logger.handlers):
     _root_logger.addHandler(_LogBufferHandler(_log_buffer))
 
+
 def _load_screenshot_key() -> bytes | None:
     """Derive the screenshot encryption key from the keychain password.
 
@@ -134,11 +137,15 @@ def _load_screenshot_key() -> bytes | None:
         return None
     password = get_screenshot_password()
     if not password:
-        logger.warning("Screenshot encryption is on but no password is in the keychain — capture is stopped until it's entered in Settings")
+        logger.warning(
+            "Screenshot encryption is on but no password is in the keychain — capture is stopped until it's entered in Settings"
+        )
         return None
     key = verify_password(password, state)
     if key is None:
-        logger.error("Screenshot password in the keychain doesn't match — capture is stopped until it's entered in Settings")
+        logger.error(
+            "Screenshot password in the keychain doesn't match — capture is stopped until it's entered in Settings"
+        )
         return None
     logger.info("Screenshot encryption: enabled")
     return key
@@ -157,6 +164,7 @@ async def lifespan(app: FastAPI):
 
     # Migrate plugin secrets from legacy "2brn" keychain service to "2brn-plugins"
     from brn_daemon.config import migrate_plugin_keychain_entries as _migrate_keychain
+
     _entries_to_migrate = await plugin_env_keys()
     if _entries_to_migrate:
         _migrate_keychain(_entries_to_migrate)
@@ -170,7 +178,9 @@ async def lifespan(app: FastAPI):
         logger.info("Local API authentication: enabled")
     elif _serving_lan():
         # Never serve the network without authentication.
-        raise RuntimeError("Phone access is on, but the API token file couldn't be created; refusing to start")
+        raise RuntimeError(
+            "Phone access is on, but the API token file couldn't be created; refusing to start"
+        )
     else:
         logger.warning("Local API authentication: DISABLED (could not create token file)")
 
@@ -193,14 +203,18 @@ async def lifespan(app: FastAPI):
     journal_gen = JournalGenerator(chat_fn=chat_client.complete)
     blog_gen = BlogGenerator(chat_fn=chat_client.complete)
     ctx.blog_generator = blog_gen
-    chat_service = ChatService(chat_fn=chat_client.complete, stream_fn=chat_client.stream, search_index=search_index)
+    chat_service = ChatService(
+        chat_fn=chat_client.complete, stream_fn=chat_client.stream, search_index=search_index
+    )
     ctx.journal_generator = journal_gen
     ctx.chat_service = chat_service
 
-    scheduler = AsyncIOScheduler(job_defaults={
-        "misfire_grace_time": 3600,
-        "coalesce": True,
-    })
+    scheduler = AsyncIOScheduler(
+        job_defaults={
+            "misfire_grace_time": 3600,
+            "coalesce": True,
+        }
+    )
     scheduler.add_job(
         _journal_job,
         "cron",
@@ -219,20 +233,27 @@ async def lifespan(app: FastAPI):
     scheduler.add_job(
         _write_missing_entry,
         # At half past, a journal scheduled just before midnight is done.
-        "cron", minute=30, id="missing_entries",
+        "cron",
+        minute=30,
+        id="missing_entries",
         args=[ctx, journal_gen, blog_gen],
         next_run_time=datetime.now().astimezone() + STARTUP_DELAY,
     )
     schedule_purge(scheduler)
     scheduler.add_job(
         _reset_capture_count_job,
-        "cron", hour=0, minute=0, id="reset_capture_count",
+        "cron",
+        hour=0,
+        minute=0,
+        id="reset_capture_count",
         args=[ctx],
     )
     scheduler.start()
     ctx.scheduler = scheduler
 
-    orchestrator = PluginOrchestrator(event_bus=event_bus, scheduler=scheduler, chat_fn=chat_client.complete)
+    orchestrator = PluginOrchestrator(
+        event_bus=event_bus, scheduler=scheduler, chat_fn=chat_client.complete
+    )
     await orchestrator.start()
     ctx.plugin_orchestrator = orchestrator
 
@@ -270,8 +291,12 @@ async def lifespan(app: FastAPI):
             # to ~/.2brn while it's removed. The supervisor (Electron or launchd)
             # restarts the daemon, which then starts fresh — the first-run state.
             await asyncio.gather(
-                capture_task, inference_task, catch_up_task, fill_index_task,
-                *([joplin_task] if joplin_task else []), return_exceptions=True,
+                capture_task,
+                inference_task,
+                catch_up_task,
+                fill_index_task,
+                *([joplin_task] if joplin_task else []),
+                return_exceptions=True,
             )
             _close_log_file(log_file)  # Windows can't delete an open file
             wipe_brn_home()
@@ -282,10 +307,13 @@ async def _journal_job(journal_gen: JournalGenerator, event_bus) -> None:
     try:
         journal_content = await journal_gen.generate(target_date=target_date)
         if journal_content and event_bus:
-            await event_bus.emit(EventNames.JOURNAL_GENERATED, {
-                "date": target_date.isoformat(),
-                "journal_content": journal_content,
-            })
+            await event_bus.emit(
+                EventNames.JOURNAL_GENERATED,
+                {
+                    "date": target_date.isoformat(),
+                    "journal_content": journal_content,
+                },
+            )
     except Exception as exc:
         logger.error("Journal job failed for %s: %s", target_date, describe_error(exc))
 
@@ -295,10 +323,13 @@ async def _blog_job(blog_gen: BlogGenerator, event_bus) -> None:
     try:
         blog_content = await blog_gen.generate(target_date=target_date)
         if blog_content and event_bus:
-            await event_bus.emit(EventNames.BLOG_GENERATED, {
-                "date": target_date.isoformat(),
-                "blog_content": blog_content,
-            })
+            await event_bus.emit(
+                EventNames.BLOG_GENERATED,
+                {
+                    "date": target_date.isoformat(),
+                    "blog_content": blog_content,
+                },
+            )
     except Exception as exc:
         logger.error("Blog job failed for %s: %s", target_date, describe_error(exc))
 
@@ -307,7 +338,9 @@ MISSING_ENTRY_DAYS = 30
 
 
 async def _write_missing_entry(
-    ctx: AppContext, journal_gen: JournalGenerator, blog_gen: BlogGenerator,
+    ctx: AppContext,
+    journal_gen: JournalGenerator,
+    blog_gen: BlogGenerator,
 ) -> None:
     """Write the newest journal or blog post missing from the last 30 days.
 
@@ -330,7 +363,9 @@ async def _write_missing_entry(
                 await generator.generate(target_date=day)
                 return
             except Exception as exc:
-                logger.error("Missing entry for %s (%s) failed: %s", date_str, table, describe_error(exc))
+                logger.error(
+                    "Missing entry for %s (%s) failed: %s", date_str, table, describe_error(exc)
+                )
                 # A refused day is refused every time, so it mustn't hold up the older ones.
                 if not is_rejection(exc):
                     return
@@ -347,7 +382,10 @@ def schedule_purge(scheduler: AsyncIOScheduler) -> None:
     runs as soon as the machine wakes (PRIVACY.md promises old captures are deleted)."""
     scheduler.add_job(
         _purge_job,
-        "cron", hour=2, minute=0, id="purge_daily",
+        "cron",
+        hour=2,
+        minute=0,
+        id="purge_daily",
         misfire_grace_time=None,
         next_run_time=datetime.now().astimezone() + STARTUP_DELAY,
     )
@@ -428,19 +466,28 @@ async def _capture_loop(ctx: AppContext, cfg, inference_queue: InferenceQueue):
             loop = asyncio.get_running_loop()
 
             # ── Phase 1: app detection + phash (CPU-bound, off-loop) ──────────
-            app_results = await asyncio.gather(*[
-                loop.run_in_executor(None, get_app_for_monitor, monitor_rect, windows)
-                for _, _, monitor_rect in monitors
-            ])
+            app_results = await asyncio.gather(
+                *[
+                    loop.run_in_executor(None, get_app_for_monitor, monitor_rect, windows)
+                    for _, _, monitor_rect in monitors
+                ]
+            )
             # Drop a monitor's frame if any window on it is excluded or private, not
             # only the largest one (which is what the frame is labelled with). Frames
             # labelled as 2brn itself are dropped too.
             names = monitor_names([monitor_rect for _, _, monitor_rect in monitors])
             frames = [
-                Frame(monitor_index=monitor_idx, image=img, monitor_rect=monitor_rect,
-                      app_name=app_name, window_title=window_title, monitor_name=name)
-                for (monitor_idx, img, monitor_rect), (app_name, window_title), name
-                in zip(monitors, app_results, names)
+                Frame(
+                    monitor_index=monitor_idx,
+                    image=img,
+                    monitor_rect=monitor_rect,
+                    app_name=app_name,
+                    window_title=window_title,
+                    monitor_name=name,
+                )
+                for (monitor_idx, img, monitor_rect), (app_name, window_title), name in zip(
+                    monitors, app_results, names
+                )
                 if not is_own_window(app_name)
                 and not shows_private_window(
                     [(app_name, window_title), *windows_on_monitor(monitor_rect, windows)],
@@ -452,10 +499,9 @@ async def _capture_loop(ctx: AppContext, cfg, inference_queue: InferenceQueue):
             # keep BEFORE writing anything to disk — saving first orphaned a
             # uniquely-named file on every skipped tick, which purge (driven by
             # DB rows) could never reclaim.
-            phashes = await asyncio.gather(*[
-                loop.run_in_executor(None, compute_phash, frame.image)
-                for frame in frames
-            ])
+            phashes = await asyncio.gather(
+                *[loop.run_in_executor(None, compute_phash, frame.image) for frame in frames]
+            )
 
             kept = policy.select(frames, phashes, now)
             if not kept:
@@ -474,7 +520,12 @@ async def _capture_loop(ctx: AppContext, cfg, inference_queue: InferenceQueue):
                 async with get_conn() as conn:
                     for item, file_path, (ocr_text, reused) in zip(kept, file_paths, ocr_results):
                         await recorder.record(
-                            conn, inference_queue, item, file_path, ocr_text, reused,
+                            conn,
+                            inference_queue,
+                            item,
+                            file_path,
+                            ocr_text,
+                            reused,
                         )
 
             ctx.last_captured_at = datetime.now(UTC).isoformat()
@@ -611,13 +662,16 @@ app = create_app()
 
 def server_config(host: str) -> uvicorn.Config:
     return uvicorn.Config(
-        "brn_daemon.main:app", host=host, port=7842,
+        "brn_daemon.main:app",
+        host=host,
+        port=7842,
         # Open requests get 5 s to finish on shutdown, leaving the lifespan shutdown time
         # to run before the desktop app gives up waiting (10 s).
         timeout_graceful_shutdown=5,
         # uvicorn's own logging setup would keep its errors out of our log. Requests aren't
         # logged: the app asks for /status every few seconds, all day.
-        log_config=None, access_log=False,
+        log_config=None,
+        access_log=False,
     )
 
 

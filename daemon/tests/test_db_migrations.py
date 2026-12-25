@@ -95,10 +95,13 @@ async def _schema(conn: aiosqlite.Connection) -> dict:
     for (table,) in await cur.fetchall():
         cols = await (await conn.execute(f"PRAGMA table_info({table})")).fetchall()
         fks = await (await conn.execute(f"PRAGMA foreign_key_list({table})")).fetchall()
-        idx = await (await conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='index' AND tbl_name=? "
-            "AND name NOT LIKE 'sqlite_%'", (table,)
-        )).fetchall()
+        idx = await (
+            await conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='index' AND tbl_name=? "
+                "AND name NOT LIKE 'sqlite_%'",
+                (table,),
+            )
+        ).fetchall()
         schema[table] = (
             [c[1:] for c in cols],  # name, type, notnull, default, pk
             sorted((f[2], f[3], f[4], f[6]) for f in fks),  # table, from, to, on_delete
@@ -248,7 +251,9 @@ async def test_v2_db_gains_the_chat_tables(tmp_home, monkeypatch):
 
 
 @pytest.mark.parametrize("version", range(1, SCHEMA_VERSION))
-async def test_every_released_version_upgrades_and_is_backed_up_first(tmp_path, monkeypatch, version):
+async def test_every_released_version_upgrades_and_is_backed_up_first(
+    tmp_path, monkeypatch, version
+):
     expected = await _fresh_schema(tmp_path, monkeypatch)
 
     monkeypatch.setenv("BRN_HOME", str(tmp_path / "old"))

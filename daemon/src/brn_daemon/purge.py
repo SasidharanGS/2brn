@@ -55,9 +55,7 @@ async def purge_old_captures(months: int = 12) -> int:
             await conn.execute(
                 f"DELETE FROM activities WHERE capture_id IN ({placeholders})", batch
             )
-            await conn.execute(
-                f"DELETE FROM captures WHERE id IN ({placeholders})", batch
-            )
+            await conn.execute(f"DELETE FROM captures WHERE id IN ({placeholders})", batch)
         # A repeated capture keeps the vector it shares with an older one.
         await conn.execute(
             "DELETE FROM vectors WHERE NOT EXISTS (SELECT 1 FROM activities WHERE vector_id = vectors.id)"
@@ -109,9 +107,7 @@ async def sweep_orphaned_screenshots(min_age_seconds: int = 3600) -> int:
     in-flight save can never be swept.
     """
     async with get_conn() as conn:
-        cur = await conn.execute(
-            "SELECT file_path FROM captures WHERE file_path IS NOT NULL"
-        )
+        cur = await conn.execute("SELECT file_path FROM captures WHERE file_path IS NOT NULL")
         stored_paths = [row[0] for row in await cur.fetchall()]
 
     base = get_brn_home() / "screenshots"

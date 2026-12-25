@@ -4,6 +4,7 @@ The model cites evidence by its number in the prompt ("[37]"). A reader wants 1,
 the order they appear, matching the list under the answer. ``CitationNumbers`` rewrites
 them as the reply streams and remembers which entries were cited.
 """
+
 from __future__ import annotations
 
 import re

@@ -4,6 +4,7 @@ Hashes are synthetic hex strings (is_duplicate works on hamming distance), so
 every test is deterministic and independent of image content. 64-bit hashes at
 threshold 0.95 tolerate at most 3 differing bits.
 """
+
 import pytest
 from PIL import Image
 
@@ -11,9 +12,9 @@ from brn_daemon.capture_policy import CapturePolicy, Frame, is_private_browser_w
 
 _IMG = Image.new("RGB", (8, 8), color=0)
 
-HASH_ZERO = "0" * 16          # baseline
-HASH_NEAR = "0" * 15 + "1"    # 1 bit off  → similarity 63/64 ≈ 0.98 → duplicate
-HASH_FAR = "f" * 16           # 64 bits off → similarity 0      → change
+HASH_ZERO = "0" * 16  # baseline
+HASH_NEAR = "0" * 15 + "1"  # 1 bit off  → similarity 63/64 ≈ 0.98 → duplicate
+HASH_FAR = "f" * 16  # 64 bits off → similarity 0      → change
 
 
 def _frame(monitor_idx: int = 1) -> Frame:
@@ -135,7 +136,7 @@ def test_heartbeat_clock_resets_even_when_no_frames_survive_exclusion():
     """A heartbeat tick with everything excluded still counts as the heartbeat."""
     policy = _policy()
     policy.select([_frame()], [HASH_ZERO], now=100.0)  # first tick: heartbeat
-    policy.select([], [], now=161.0)                   # heartbeat tick, all excluded
+    policy.select([], [], now=161.0)  # heartbeat tick, all excluded
     # 9s after the empty heartbeat: not a heartbeat, unchanged → skipped
     assert policy.select([_frame()], [HASH_NEAR], now=170.0) == []
 
@@ -221,48 +222,56 @@ def test_max_idle_tick_ceiling_is_configurable():
     assert policy.next_tick_seconds(5.0) == 4.0
 
 
-@pytest.mark.parametrize("app_name,window_title", [
-    ("Safari", "Private Browsing"),
-    ("Firefox", "Example Domain — Private Browsing"),
-    ("Firefox", "Firefox — Private Browsing"),
-    ("Google Chrome", "New Incognito Tab"),
-    ("Brave Browser", "New Private Tab"),
-    ("Microsoft Edge", "Example Domain - [InPrivate] - Microsoft Edge"),
-    # Windows: exe descriptions, with the browsers' Windows titles
-    ("Google Chrome", "New Incognito Tab - Google Chrome"),
-    ("Firefox", "Example Domain — Mozilla Firefox Private Browsing"),
-    ("Brave Browser", "New Private Tab - Brave"),
-    # Linux (X11): WM_CLASS class names
-    ("firefox", "Example Domain — Mozilla Firefox Private Browsing"),
-    ("Google-chrome", "New Incognito Tab - Google Chrome"),
-    ("Brave-browser", "New Private Tab - Brave"),
-    ("Microsoft-edge", "Example Domain - [InPrivate] - Microsoft Edge"),
-])
+@pytest.mark.parametrize(
+    "app_name,window_title",
+    [
+        ("Safari", "Private Browsing"),
+        ("Firefox", "Example Domain — Private Browsing"),
+        ("Firefox", "Firefox — Private Browsing"),
+        ("Google Chrome", "New Incognito Tab"),
+        ("Brave Browser", "New Private Tab"),
+        ("Microsoft Edge", "Example Domain - [InPrivate] - Microsoft Edge"),
+        # Windows: exe descriptions, with the browsers' Windows titles
+        ("Google Chrome", "New Incognito Tab - Google Chrome"),
+        ("Firefox", "Example Domain — Mozilla Firefox Private Browsing"),
+        ("Brave Browser", "New Private Tab - Brave"),
+        # Linux (X11): WM_CLASS class names
+        ("firefox", "Example Domain — Mozilla Firefox Private Browsing"),
+        ("Google-chrome", "New Incognito Tab - Google Chrome"),
+        ("Brave-browser", "New Private Tab - Brave"),
+        ("Microsoft-edge", "Example Domain - [InPrivate] - Microsoft Edge"),
+    ],
+)
 def test_private_browser_windows_are_detected(app_name, window_title):
     assert is_private_browser_window(app_name, window_title)
 
 
-@pytest.mark.parametrize("app_name,window_title", [
-    ("Notes", "Private notes"),                       # non-browser, "private" in title
-    ("Code", "Private Browsing — README.md"),          # marker text, but not a browser
-    ("Safari", "Example Domain"),                     # normal browser window
-    ("Google Chrome", "New Tab"),
-    ("Brave Browser", "Private repo · GitHub"),
-    ("Microsoft Edge", "Example Domain - Microsoft Edge"),
-    ("Firefox", ""),
-    ("Google-chrome", "Example Domain - Google Chrome"),
-    ("firefox", "Example Domain — Mozilla Firefox"),
-    ("code", "Private Browsing — README.md"),          # Linux WM_CLASS of VS Code
-    ("", ""),
-])
+@pytest.mark.parametrize(
+    "app_name,window_title",
+    [
+        ("Notes", "Private notes"),  # non-browser, "private" in title
+        ("Code", "Private Browsing — README.md"),  # marker text, but not a browser
+        ("Safari", "Example Domain"),  # normal browser window
+        ("Google Chrome", "New Tab"),
+        ("Brave Browser", "Private repo · GitHub"),
+        ("Microsoft Edge", "Example Domain - Microsoft Edge"),
+        ("Firefox", ""),
+        ("Google-chrome", "Example Domain - Google Chrome"),
+        ("firefox", "Example Domain — Mozilla Firefox"),
+        ("code", "Private Browsing — README.md"),  # Linux WM_CLASS of VS Code
+        ("", ""),
+    ],
+)
 def test_normal_windows_are_not_flagged_private(app_name, window_title):
     assert not is_private_browser_window(app_name, window_title)
 
 
 # ── shows_private_window: any window on the monitor counts ───────────────────
 
+
 def test_a_small_excluded_window_drops_the_frame():
     from brn_daemon.capture_policy import shows_private_window
+
     windows = [("Code", "main.py"), ("1Password", "Vault")]
     assert shows_private_window(windows, {"1Password"})
     assert not shows_private_window(windows, {"Slack"})
@@ -271,6 +280,7 @@ def test_a_small_excluded_window_drops_the_frame():
 def test_excluded_app_names_match_case_insensitively():
     """Issue #296: an exclusion typed as "vscodium" must still drop "VSCodium"."""
     from brn_daemon.capture_policy import shows_private_window
+
     assert shows_private_window([("VSCodium", "main.py")], {"vscodium"})
     assert shows_private_window([("1password", "Vault")], {"1Password"})
     assert not shows_private_window([("VSCodium", "main.py")], {"VSCode"})
@@ -278,5 +288,6 @@ def test_excluded_app_names_match_case_insensitively():
 
 def test_a_private_browser_window_anywhere_drops_the_frame():
     from brn_daemon.capture_policy import PRIVATE_WINDOW_MARKERS, shows_private_window
+
     app, marker = next(iter(PRIVATE_WINDOW_MARKERS.items()))
     assert shows_private_window([("Code", "main.py"), (app, f"Bank — {marker}")], set())

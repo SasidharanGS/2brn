@@ -148,9 +148,13 @@ def _parse_streams(results: dict) -> list[Stream]:
     streams = []
     for node_id, props in _variant_value(results, "streams") or []:
         position, size = _variant_value(props, "position"), _variant_value(props, "size")
-        streams.append(Stream(int(node_id),
-                              tuple(position) if position else None,  # type: ignore[arg-type]
-                              tuple(size) if size else None))  # type: ignore[arg-type]
+        streams.append(
+            Stream(
+                int(node_id),
+                tuple(position) if position else None,  # type: ignore[arg-type]
+                tuple(size) if size else None,
+            )
+        )  # type: ignore[arg-type]
     return streams
 
 
@@ -224,9 +228,14 @@ class ScreenCastSession:
         self._router = DBusRouter(self._conn)
         version = self._version()
 
-        code, results = self._request("CreateSession", "a{sv}", (), {
-            "session_handle_token": ("s", "brn" + secrets.token_hex(8)),
-        })
+        code, results = self._request(
+            "CreateSession",
+            "a{sv}",
+            (),
+            {
+                "session_handle_token": ("s", "brn" + secrets.token_hex(8)),
+            },
+        )
         if code != RESPONSE_OK:
             raise PortalError(SCREENCAST_UNAVAILABLE, f"CreateSession failed (response {code})")
         self._session = str(_variant_value(results, "session_handle"))
@@ -259,11 +268,17 @@ class ScreenCastSession:
         if not self.streams:
             raise PortalError(SCREENCAST_UNAVAILABLE, "the portal shared no screens")
 
-        reply = self._call(self._message(_OBJECT_PATH, _SCREENCAST, "OpenPipeWireRemote",
-                                         "oa{sv}", (self._session, {})))
+        reply = self._call(
+            self._message(
+                _OBJECT_PATH, _SCREENCAST, "OpenPipeWireRemote", "oa{sv}", (self._session, {})
+            )
+        )
         self.fd = reply.body[0].to_raw_fd()
-        logger.info("Screen recording started through the portal: %d stream(s)%s",
-                    len(self.streams), " (restored)" if token else "")
+        logger.info(
+            "Screen recording started through the portal: %d stream(s)%s",
+            len(self.streams),
+            " (restored)" if token else "",
+        )
         threading.Thread(target=self._watch_closed, name="screencast-closed", daemon=True).start()
 
     def _version(self) -> int:
@@ -298,8 +313,9 @@ class ScreenCastSession:
 
         return DBusAddress(path, bus_name=_BUS_NAME, interface=interface)
 
-    def _message(self, path: str, interface: str, method: str, signature: str | None = None,
-                 body: tuple = ()) -> Any:
+    def _message(
+        self, path: str, interface: str, method: str, signature: str | None = None, body: tuple = ()
+    ) -> Any:
         from jeepney import new_method_call  # pyright: ignore[reportMissingImports]
 
         return new_method_call(self._address(path, interface), method, signature, body)
@@ -322,12 +338,20 @@ class ScreenCastSession:
         Proxy(message_bus, self._router, timeout=_CALL_TIMEOUT).AddMatch(rule)
         return handle
 
-    def _request(self, method: str, signature: str, args: tuple, options: dict,
-                 timeout: float | None = _CALL_TIMEOUT) -> tuple[int, dict]:
+    def _request(
+        self,
+        method: str,
+        signature: str,
+        args: tuple,
+        options: dict,
+        timeout: float | None = _CALL_TIMEOUT,
+    ) -> tuple[int, dict]:
         """Call a portal method that answers through a Request; return (code, results).
         ``timeout=None`` waits as long as the user takes (until ``close()``)."""
         token = "brn" + secrets.token_hex(8)
-        handle = self._subscribe(request_path(self._router.unique_name, token), _REQUEST, "Response")
+        handle = self._subscribe(
+            request_path(self._router.unique_name, token), _REQUEST, "Response"
+        )
         try:
             body = (*args, {**options, "handle_token": ("s", token)})
             self._call(self._message(_OBJECT_PATH, _SCREENCAST, method, signature, body))

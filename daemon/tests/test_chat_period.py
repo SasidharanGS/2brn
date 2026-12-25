@@ -1,4 +1,5 @@
 """Chat answers a dated question from that period's totals and timeline (#382)."""
+
 import time
 from datetime import UTC, date, datetime, timedelta
 from unittest.mock import AsyncMock
@@ -17,18 +18,24 @@ from brn_daemon.timeutil import DB_TS_FMT
 DAY = date(2026, 12, 7)
 
 
-async def _add(start: datetime, minutes: int, app: str, summary: str, category="work", state="focused") -> list[int]:
+async def _add(
+    start: datetime, minutes: int, app: str, summary: str, category="work", state="focused"
+) -> list[int]:
     """One activity a minute from a local time; returns the capture ids."""
     ids = []
     async with get_conn() as conn:
         for i in range(minutes):
             ts = (start + timedelta(minutes=i)).astimezone(UTC).strftime(DB_TS_FMT)
             cur = await conn.execute(
-                "INSERT INTO captures (captured_at, app_name, trigger) VALUES (?, ?, 'heartbeat')", (ts, app))
+                "INSERT INTO captures (captured_at, app_name, trigger) VALUES (?, ?, 'heartbeat')",
+                (ts, app),
+            )
             ids.append(cur.lastrowid)
             await conn.execute(
                 "INSERT INTO activities (capture_id, started_at, summary, task_category, productivity_state) "
-                "VALUES (?, ?, ?, ?, ?)", (cur.lastrowid, ts, summary, category, state))
+                "VALUES (?, ?, ?, ?, ?)",
+                (cur.lastrowid, ts, summary, category, state),
+            )
         await conn.execute("UPDATE activities SET vector_id = id")
         await conn.commit()
     return ids
@@ -39,7 +46,9 @@ def _service(captured: list, search_model) -> ChatService:
         captured.append(messages)
         yield "ok"
 
-    return ChatService(chat_fn=AsyncMock(), stream_fn=stream, search_index=SearchIndex(search_model))
+    return ChatService(
+        chat_fn=AsyncMock(), stream_fn=stream, search_index=SearchIndex(search_model)
+    )
 
 
 @pytest.fixture
@@ -71,7 +80,8 @@ async def test_timeline_is_in_order_with_captures_and_without_2brn(client):
     await _add(datetime(2026, 12, 7, 12), 5, "2brn", "Read the dashboard")
     _, timeline = await describe_period(day_period(DAY))
     assert [(e.title, e.text, f"{e.start:%H:%M}") for e in timeline] == [
-        ("Code", "Wrote the parser", "09:00"), ("Slack", "Replied to the team", "15:00"),
+        ("Code", "Wrote the parser", "09:00"),
+        ("Slack", "Replied to the team", "15:00"),
     ]
     assert [e.capture_id for e in timeline] == [early[-1], late[-1]]
 
@@ -102,11 +112,20 @@ async def test_unclassified_time_is_flagged_rather_than_read_as_unfocused(client
     assert "WARNING" not in (await describe_period(day_period(DAY)))[0]
     async with get_conn() as conn:  # the model was down: captures without activities
         for i in range(5):
-            ts = (datetime(2026, 12, 7, 11) + timedelta(minutes=i)).astimezone(UTC).strftime(DB_TS_FMT)
+            ts = (
+                (datetime(2026, 12, 7, 11) + timedelta(minutes=i))
+                .astimezone(UTC)
+                .strftime(DB_TS_FMT)
+            )
             await conn.execute(
-                "INSERT INTO captures (captured_at, app_name, trigger) VALUES (?, 'Code', 'heartbeat')", (ts,))
+                "INSERT INTO captures (captured_at, app_name, trigger) VALUES (?, 'Code', 'heartbeat')",
+                (ts,),
+            )
         await conn.commit()
-    assert "WARNING: 50.0% of this time was never classified" in (await describe_period(day_period(DAY)))[0]
+    assert (
+        "WARNING: 50.0% of this time was never classified"
+        in (await describe_period(day_period(DAY)))[0]
+    )
 
 
 async def test_nothing_recorded(client):
@@ -123,7 +142,10 @@ async def test_search_hits_carry_their_capture_and_are_not_repeated(tmp_home, se
     unscoped = await service.prepare("parser")
     assert [e.capture_id for e in unscoped.entries] == [planned[0], parser[0]]
     scoped = await service.prepare("parser", period=day_period(DAY))
-    assert [e.capture_id for e in scoped.entries] == [parser[0], planned[0]]  # the timeline, no repeats
+    assert [e.capture_id for e in scoped.entries] == [
+        parser[0],
+        planned[0],
+    ]  # the timeline, no repeats
 
 
 @pytest.mark.skipif(not hasattr(time, "tzset"), reason="needs time.tzset")
@@ -145,13 +167,19 @@ async def test_the_model_gets_local_times(tmp_home, search_model, monkeypatch):
 
 # ── Which period POST /chat uses ─────────────────────────────────────────────
 
+
 def _searched(client) -> str | None:
     lines = client.captured[-1][-1]["content"].splitlines()
-    return next((line.removeprefix("Period searched: ") for line in lines if line.startswith("Period")), None)
+    return next(
+        (line.removeprefix("Period searched: ") for line in lines if line.startswith("Period")),
+        None,
+    )
 
 
 async def test_dates_in_the_question_beat_the_calendar(client):
-    await client.post("/chat", json={"question": "what did i do on 5 March 2026?", "date_filter": "2026-12-07"})
+    await client.post(
+        "/chat", json={"question": "what did i do on 5 March 2026?", "date_filter": "2026-12-07"}
+    )
     assert _searched(client) == "2026-03-05"
 
 
@@ -166,7 +194,9 @@ async def test_a_follow_up_keeps_the_named_dates_but_not_the_calendars(client):
     cid = str(uuid4())
 
     async def ask(question, day):
-        await client.post("/chat", json={"question": question, "date_filter": day, "conversation_id": cid})
+        await client.post(
+            "/chat", json={"question": question, "date_filter": day, "conversation_id": cid}
+        )
         return _searched(client)
 
     assert await ask("what did i do?", "2026-12-07") == "2026-12-07"
@@ -177,4 +207,6 @@ async def test_a_follow_up_keeps_the_named_dates_but_not_the_calendars(client):
 
 
 async def test_a_bad_calendar_day_is_rejected(client):
-    assert (await client.post("/chat", json={"question": "q", "date_filter": "nope"})).status_code == 422
+    assert (
+        await client.post("/chat", json={"question": "q", "date_filter": "nope"})
+    ).status_code == 422

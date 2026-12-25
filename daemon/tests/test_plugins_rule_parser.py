@@ -14,16 +14,23 @@ TOOLS = [
     {
         "name": "create_note",
         "description": "Create a new Joplin note",
-        "input_schema": {"type": "object", "properties": {
-            "title": {"type": "string"}, "body": {"type": "string"}, "notebook": {"type": "string"}
-        }, "required": ["title", "body"]},
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "title": {"type": "string"},
+                "body": {"type": "string"},
+                "notebook": {"type": "string"},
+            },
+            "required": ["title", "body"],
+        },
     },
     {
         "name": "append_to_note",
         "description": "Append markdown to an existing note",
-        "input_schema": {"type": "object", "properties": {
-            "id_or_title": {"type": "string"}, "content": {"type": "string"}
-        }},
+        "input_schema": {
+            "type": "object",
+            "properties": {"id_or_title": {"type": "string"}, "content": {"type": "string"}},
+        },
     },
 ]
 
@@ -31,6 +38,7 @@ TOOLS = [
 def _fake_chat(response_text: str):
     async def chat(_messages):
         return response_text
+
     return chat
 
 
@@ -51,11 +59,17 @@ def test_validate_trigger_rejects_unknown():
 
 
 async def test_parse_rule_happy_path():
-    response = json.dumps({
-        "trigger": "journal_generated",
-        "tool_name": "create_note",
-        "args_template": {"title": "Daily {date}", "body": "{journal_content}", "notebook": "Journal"},
-    })
+    response = json.dumps(
+        {
+            "trigger": "journal_generated",
+            "tool_name": "create_note",
+            "args_template": {
+                "title": "Daily {date}",
+                "body": "{journal_content}",
+                "notebook": "Journal",
+            },
+        }
+    )
     parsed = await parse_rule(
         "After the journal is generated each night, save it as a Joplin note in the Journal notebook titled with the date.",
         TOOLS,
@@ -69,31 +83,41 @@ async def test_parse_rule_happy_path():
 
 
 async def test_parse_rule_strips_code_fences():
-    response = "```json\n" + json.dumps({
-        "trigger": "manual",
-        "tool_name": "create_note",
-        "args_template": {"title": "x", "body": "y"},
-    }) + "\n```"
+    response = (
+        "```json\n"
+        + json.dumps(
+            {
+                "trigger": "manual",
+                "tool_name": "create_note",
+                "args_template": {"title": "x", "body": "y"},
+            }
+        )
+        + "\n```"
+    )
     parsed = await parse_rule("manual rule", TOOLS, _fake_chat(response))
     assert parsed.trigger == "manual"
 
 
 async def test_parse_rule_rejects_unknown_tool():
-    response = json.dumps({
-        "trigger": "manual",
-        "tool_name": "send_email",
-        "args_template": {},
-    })
+    response = json.dumps(
+        {
+            "trigger": "manual",
+            "tool_name": "send_email",
+            "args_template": {},
+        }
+    )
     with pytest.raises(RuleParseError, match="not in plugin's tool list"):
         await parse_rule("rule", TOOLS, _fake_chat(response))
 
 
 async def test_parse_rule_rejects_bad_trigger():
-    response = json.dumps({
-        "trigger": "on_startup",
-        "tool_name": "create_note",
-        "args_template": {"title": "x", "body": "y"},
-    })
+    response = json.dumps(
+        {
+            "trigger": "on_startup",
+            "tool_name": "create_note",
+            "args_template": {"title": "x", "body": "y"},
+        }
+    )
     with pytest.raises(RuleParseError, match="Invalid trigger"):
         await parse_rule("rule", TOOLS, _fake_chat(response))
 
@@ -122,9 +146,11 @@ async def test_parse_rule_requires_tools():
 
 # ---- render_args ----------------------------------------------------------
 
+
 def test_render_args_substitutes_strings():
-    out = render_args({"title": "Daily {date}", "body": "{content}"},
-                      {"date": "2026-05-23", "content": "hello"})
+    out = render_args(
+        {"title": "Daily {date}", "body": "{content}"}, {"date": "2026-05-23", "content": "hello"}
+    )
     assert out == {"title": "Daily 2026-05-23", "body": "hello"}
 
 

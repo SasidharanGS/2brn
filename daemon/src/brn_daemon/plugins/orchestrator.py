@@ -11,6 +11,7 @@ Hot reload:
 Execution model is deterministic (no runtime LLM): rules are pre-parsed at save
 time, so on event-fire we just render args_template and call the cached tool.
 """
+
 import asyncio
 import json
 import logging
@@ -112,21 +113,29 @@ class PluginOrchestrator:
                 if trigger.startswith("daily_at_"):
                     hh, mm = trigger.removeprefix("daily_at_").split(":")
                     job = self.scheduler.add_job(
-                        self._run_scheduled, CronTrigger(hour=int(hh), minute=int(mm)),
-                        args=[rule_id], id=f"plugin_rule_{rule_id}",
-                        replace_existing=True, misfire_grace_time=300,
+                        self._run_scheduled,
+                        CronTrigger(hour=int(hh), minute=int(mm)),
+                        args=[rule_id],
+                        id=f"plugin_rule_{rule_id}",
+                        replace_existing=True,
+                        misfire_grace_time=300,
                     )
                     self._scheduled_job_ids.append(job.id)
                 elif trigger.startswith("every_") and trigger.endswith("s"):
                     secs = int(trigger.removeprefix("every_").removesuffix("s"))
                     job = self.scheduler.add_job(
-                        self._run_scheduled, IntervalTrigger(seconds=secs),
-                        args=[rule_id], id=f"plugin_rule_{rule_id}",
-                        replace_existing=True, misfire_grace_time=secs,
+                        self._run_scheduled,
+                        IntervalTrigger(seconds=secs),
+                        args=[rule_id],
+                        id=f"plugin_rule_{rule_id}",
+                        replace_existing=True,
+                        misfire_grace_time=secs,
                     )
                     self._scheduled_job_ids.append(job.id)
             except Exception:
-                logger.exception("Failed to schedule plugin rule id=%s trigger=%s", rule_id, trigger)
+                logger.exception(
+                    "Failed to schedule plugin rule id=%s trigger=%s", rule_id, trigger
+                )
 
     async def _run_scheduled(self, rule_id: int) -> None:
         # The user's local date and time: journals are keyed by local date.
@@ -180,9 +189,14 @@ class PluginOrchestrator:
         try:
             args_template = json.loads(rule_row["args_template"] or "{}")
         except json.JSONDecodeError:
-            await self._log_execution(rule_id, started, status="error",
-                                      error="args_template is not valid JSON",
-                                      payload=payload, result=None)
+            await self._log_execution(
+                rule_id,
+                started,
+                status="error",
+                error="args_template is not valid JSON",
+                payload=payload,
+                result=None,
+            )
             return
 
         rendered = render_args(args_template, payload)
@@ -190,24 +204,44 @@ class PluginOrchestrator:
             try:
                 client = await self._client_for_plugin(plugin_id, rule_row)
                 result = await client.call_tool(rule_row["tool_name"], rendered)
-                await self._log_execution(rule_id, started, status="ok",
-                                          payload=payload, result=result)
-                logger.info("Plugin rule %s (%s.%s) executed", rule_id, plugin_name, rule_row["tool_name"])
+                await self._log_execution(
+                    rule_id, started, status="ok", payload=payload, result=result
+                )
+                logger.info(
+                    "Plugin rule %s (%s.%s) executed", rule_id, plugin_name, rule_row["tool_name"]
+                )
             except MCPTimeoutError as exc:
-                await self._log_execution(rule_id, started, status="timeout",
-                                          error=self._redact(rule_row, str(exc)),
-                                          payload=payload, result=None)
+                await self._log_execution(
+                    rule_id,
+                    started,
+                    status="timeout",
+                    error=self._redact(rule_row, str(exc)),
+                    payload=payload,
+                    result=None,
+                )
                 logger.warning("Plugin rule %s timed out", rule_id)
             except MCPError as exc:
-                await self._log_execution(rule_id, started, status="error",
-                                          error=self._redact(rule_row, str(exc)),
-                                          payload=payload, result=None)
+                await self._log_execution(
+                    rule_id,
+                    started,
+                    status="error",
+                    error=self._redact(rule_row, str(exc)),
+                    payload=payload,
+                    result=None,
+                )
                 logger.warning("Plugin rule %s failed: see its run history", rule_id)
             except Exception as exc:
-                await self._log_execution(rule_id, started, status="error",
-                                          error=self._redact(rule_row, repr(exc)),
-                                          payload=payload, result=None)
-                logger.error("Plugin rule %s crashed (%s): see its run history", rule_id, type(exc).__name__)
+                await self._log_execution(
+                    rule_id,
+                    started,
+                    status="error",
+                    error=self._redact(rule_row, repr(exc)),
+                    payload=payload,
+                    result=None,
+                )
+                logger.error(
+                    "Plugin rule %s crashed (%s): see its run history", rule_id, type(exc).__name__
+                )
 
     def _redact(self, rule_row: dict[str, Any], text: str) -> str:
         """Scrub the plugin's secret env values out of an error string before it's
@@ -248,7 +282,11 @@ class PluginOrchestrator:
                    (rule_id, started_at, ended_at, status, error, payload, result)
                    VALUES (?, ?, ?, ?, ?, ?, ?)""",
                 (
-                    rule_id, started_at, ended, status, error,
+                    rule_id,
+                    started_at,
+                    ended,
+                    status,
+                    error,
                     json.dumps(payload) if payload is not None else None,
                     json.dumps(result, default=str) if result is not None else None,
                 ),
@@ -310,7 +348,8 @@ class PluginOrchestrator:
                            parsed_at = ?
                        WHERE id = ?""",
                     (
-                        parsed.trigger, parsed.tool_name,
+                        parsed.trigger,
+                        parsed.tool_name,
                         json.dumps(parsed.args_template),
                         datetime.now(UTC).isoformat(),
                         rule_id,
@@ -331,7 +370,9 @@ class PluginOrchestrator:
                 await conn.commit()
             raise
 
-    async def _build_manual_payload(self, trigger: str, date_str: str, time_str: str) -> dict[str, Any]:
+    async def _build_manual_payload(
+        self, trigger: str, date_str: str, time_str: str
+    ) -> dict[str, Any]:
         """Return a payload that matches what the real event would carry.
 
         For journal_generated / blog_generated we fetch today's content from
@@ -371,14 +412,16 @@ class PluginOrchestrator:
                 )
                 row = await cur.fetchone()
             if row:
-                base.update({
-                    "summary": row["summary"] or "",
-                    "task_category": row["task_category"] or "",
-                    "productivity_state": row["productivity_state"] or "",
-                    "app_name": row["app_name_override"] or row["app_name"] or "",
-                    "timestamp": row["started_at"] or "",
-                    "tags": row["tags"] or "[]",
-                })
+                base.update(
+                    {
+                        "summary": row["summary"] or "",
+                        "task_category": row["task_category"] or "",
+                        "productivity_state": row["productivity_state"] or "",
+                        "app_name": row["app_name_override"] or row["app_name"] or "",
+                        "timestamp": row["started_at"] or "",
+                        "tags": row["tags"] or "[]",
+                    }
+                )
         return base
 
     async def run_rule_now(self, rule_id: int) -> dict[str, Any]:
@@ -398,16 +441,17 @@ class PluginOrchestrator:
             rendered = render_args(args_template, payload)
             client = await self._client_for_plugin(rule["plugin_id"], rule)
             result = await client.call_tool(rule["tool_name"], rendered)
-            await self._log_execution(rule_id, started, status="ok",
-                                      payload=payload, result=result)
+            await self._log_execution(rule_id, started, status="ok", payload=payload, result=result)
             return {"ok": True, "result": result}
         except MCPTimeoutError as exc:
             msg = self._redact(rule, str(exc))
-            await self._log_execution(rule_id, started, status="timeout",
-                                      error=msg, payload=payload, result=None)
+            await self._log_execution(
+                rule_id, started, status="timeout", error=msg, payload=payload, result=None
+            )
             return {"ok": False, "error": msg}
         except Exception as exc:
             msg = self._redact(rule, str(exc))
-            await self._log_execution(rule_id, started, status="error",
-                                      error=msg, payload=payload, result=None)
+            await self._log_execution(
+                rule_id, started, status="error", error=msg, payload=payload, result=None
+            )
             return {"ok": False, "error": msg}

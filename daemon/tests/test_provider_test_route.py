@@ -1,5 +1,6 @@
 """POST /settings/test-provider: one chat completion with the saved provider, failures
 reported as plain sentences."""
+
 from unittest.mock import patch
 
 import pytest
@@ -30,22 +31,31 @@ async def test_provider_ok(provider, protocol):
     assert len(provider.requests) == 1
 
 
-@pytest.mark.parametrize(("settings", "error"), [
-    (dict(type="openai"), "No chat model is set up yet."),
-    (dict(type="azure", model="m"), "This provider needs an address. Enter its Base URL in Settings."),
-])
+@pytest.mark.parametrize(
+    ("settings", "error"),
+    [
+        (dict(type="openai"), "No chat model is set up yet."),
+        (
+            dict(type="azure", model="m"),
+            "This provider needs an address. Enter its Base URL in Settings.",
+        ),
+    ],
+)
 async def test_what_is_missing_is_said_plainly(tmp_home, settings, error):
     save_config(Config(chat_provider=ProviderConfig(**settings)))
     assert await _test() == {"ok": False, "error": error}
 
 
 @both_protocols
-@pytest.mark.parametrize(("status", "phrase"), [
-    (401, "API key was rejected"),
-    (403, "API key was rejected"),
-    (404, 'model "m" was not found'),
-    (429, "no credit left"),
-])
+@pytest.mark.parametrize(
+    ("status", "phrase"),
+    [
+        (401, "API key was rejected"),
+        (403, "API key was rejected"),
+        (404, 'model "m" was not found'),
+        (429, "no credit left"),
+    ],
+)
 async def test_provider_errors_are_plain(provider, protocol, status, phrase):
     provider.configure(protocol)
     provider.replies = [Reply(status=status)]
@@ -60,7 +70,8 @@ async def test_unreachable_provider_is_plain(tmp_home, protocol, unused_tcp_port
     url = f"http://127.0.0.1:{unused_tcp_port}"
     save_config(Config(chat_provider=ProviderConfig(type=protocol, base_url=url, model="m")))
     assert (await _test())["error"] == (
-        f"Couldn't connect to {url}. Check the address, and that the app is running.")
+        f"Couldn't connect to {url}. Check the address, and that the app is running."
+    )
 
 
 @both_protocols

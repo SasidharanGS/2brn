@@ -36,6 +36,7 @@ Threat model
 - The user's OS account is trusted — the password is stored in the OS keychain (accessible to
   the user's daemon process when the keychain is unlocked).
 """
+
 from __future__ import annotations
 
 import base64
@@ -57,8 +58,8 @@ logger = logging.getLogger(__name__)
 # ── Constants ────────────────────────────────────────────────────────────────
 
 KDF_ITERATIONS = 600_000
-KEY_LENGTH = 32          # AES-256
-NONCE_LENGTH = 12        # GCM standard
+KEY_LENGTH = 32  # AES-256
+NONCE_LENGTH = 12  # GCM standard
 SALT_LENGTH = 16
 GCM_TAG_LENGTH = 16
 VERIFIER_PLAINTEXT = b"2brn-screenshot-verifier-v1"
@@ -67,10 +68,11 @@ ENCRYPTED_EXT = ".jpg.enc"
 
 # ── State persisted on disk ──────────────────────────────────────────────────
 
+
 @dataclass
 class EncryptionState:
     salt: bytes
-    verifier: bytes      # nonce(12) + ciphertext + tag(16) of VERIFIER_PLAINTEXT
+    verifier: bytes  # nonce(12) + ciphertext + tag(16) of VERIFIER_PLAINTEXT
     version: int = 1
     wrapped_key: bytes | None = None  # the data key, encrypted with the password key (version 2)
 
@@ -120,6 +122,7 @@ def delete_encryption_state() -> None:
 
 # ── Key derivation & primitives ──────────────────────────────────────────────
 
+
 def derive_key(password: str, salt: bytes) -> bytes:
     """Derive a 32-byte AES key from the password using PBKDF2-HMAC-SHA256."""
     if not password:
@@ -152,6 +155,7 @@ def decrypt_bytes(blob: bytes, key: bytes) -> bytes:
 
 # ── High-level password lifecycle ────────────────────────────────────────────
 
+
 def _wrap(data_key: bytes, password: str) -> EncryptionState:
     """Version-2 state protecting ``data_key`` with ``password``."""
     salt = os.urandom(SALT_LENGTH)
@@ -178,7 +182,9 @@ def initialize_encryption(password: str) -> bytes:
     return data_key
 
 
-def change_password(state: EncryptionState, old_password: str, new_password: str) -> EncryptionState | None:
+def change_password(
+    state: EncryptionState, old_password: str, new_password: str
+) -> EncryptionState | None:
     """The state that protects the same data key with ``new_password`` instead (not yet
     saved), or ``None`` if ``old_password`` is wrong. Screenshots stay as they are."""
     data_key = verify_password(old_password, state)
@@ -221,6 +227,7 @@ def is_locked(key: bytes | None) -> bool:
 
 
 # ── Bulk file operations ─────────────────────────────────────────────────────
+
 
 def _iter_screenshots(suffix: str) -> list[Path]:
     root = get_brn_home() / "screenshots"
@@ -269,4 +276,3 @@ def decrypt_all_screenshots(key: bytes) -> tuple[int, int]:
             logger.exception("Could not decrypt %s", enc)
             failed += 1
     return success, failed
-

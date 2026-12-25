@@ -98,11 +98,49 @@ def _baseline_range(date: str, period: str) -> tuple[str, str, int, str]:
 
 _STOPWORDS = frozenset(
     {
-        "the", "and", "for", "with", "from", "into", "this", "that",
-        "are", "was", "were", "but", "not", "any", "all", "out", "via",
-        "you", "your", "have", "has", "had", "been", "being", "their",
-        "then", "than", "them", "they", "its", "it's", "an", "of", "on",
-        "in", "to", "a", "is", "as", "at", "by", "or", "be",
+        "the",
+        "and",
+        "for",
+        "with",
+        "from",
+        "into",
+        "this",
+        "that",
+        "are",
+        "was",
+        "were",
+        "but",
+        "not",
+        "any",
+        "all",
+        "out",
+        "via",
+        "you",
+        "your",
+        "have",
+        "has",
+        "had",
+        "been",
+        "being",
+        "their",
+        "then",
+        "than",
+        "them",
+        "they",
+        "its",
+        "it's",
+        "an",
+        "of",
+        "on",
+        "in",
+        "to",
+        "a",
+        "is",
+        "as",
+        "at",
+        "by",
+        "or",
+        "be",
     }
 )
 
@@ -111,8 +149,7 @@ _TOKEN_RE = re.compile(r"[a-z0-9]+")
 
 def _tokenize(text: str) -> frozenset[str]:
     return frozenset(
-        t for t in _TOKEN_RE.findall(text.lower())
-        if len(t) >= 3 and t not in _STOPWORDS
+        t for t in _TOKEN_RE.findall(text.lower()) if len(t) >= 3 and t not in _STOPWORDS
     )
 
 

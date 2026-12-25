@@ -31,6 +31,7 @@ def get_active_app() -> tuple[str, str]:
         if system == "Darwin":
             try:
                 from AppKit import NSWorkspace  # type: ignore
+
                 ws = NSWorkspace.sharedWorkspace()
                 app = ws.frontmostApplication()
                 app_name = app.localizedName() or ""
@@ -38,8 +39,10 @@ def get_active_app() -> tuple[str, str]:
                 app_name = ""
             try:
                 import Quartz  # type: ignore[import-untyped]
+
                 wins = Quartz.CGWindowListCopyWindowInfo(  # type: ignore[attr-defined]
-                    Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements,  # type: ignore[attr-defined]
+                    Quartz.kCGWindowListOptionOnScreenOnly  # type: ignore[attr-defined]
+                    | Quartz.kCGWindowListExcludeDesktopElements,  # type: ignore[attr-defined]
                     Quartz.kCGNullWindowID,  # type: ignore[attr-defined]
                 )
                 for w in wins:
@@ -90,7 +93,9 @@ class CaptureUnavailable(Exception):
 
 def is_wayland_session() -> bool:
     # XWayland sets DISPLAY as well, but X11 clients see only the XWayland windows there.
-    return os.environ.get("XDG_SESSION_TYPE") == "wayland" or bool(os.environ.get("WAYLAND_DISPLAY"))
+    return os.environ.get("XDG_SESSION_TYPE") == "wayland" or bool(
+        os.environ.get("WAYLAND_DISPLAY")
+    )
 
 
 def _desktops() -> list[str]:
@@ -170,12 +175,20 @@ def _win32() -> _Win32:
     user32.GetWindowRect.restype = wintypes.BOOL
     user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
     user32.GetWindowThreadProcessId.restype = wintypes.DWORD
-    dwmapi.DwmGetWindowAttribute.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
+    dwmapi.DwmGetWindowAttribute.argtypes = [
+        wintypes.HWND,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+    ]
     dwmapi.DwmGetWindowAttribute.restype = ctypes.c_long  # HRESULT: 0 is success
     kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
     kernel32.OpenProcess.restype = wintypes.HANDLE
     kernel32.QueryFullProcessImageNameW.argtypes = [
-        wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD),
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        wintypes.LPWSTR,
+        ctypes.POINTER(wintypes.DWORD),
     ]
     kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
     kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
@@ -183,12 +196,17 @@ def _win32() -> _Win32:
     version.GetFileVersionInfoSizeW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(wintypes.DWORD)]
     version.GetFileVersionInfoSizeW.restype = wintypes.DWORD
     version.GetFileVersionInfoW.argtypes = [
-        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        ctypes.c_void_p,
     ]
     version.GetFileVersionInfoW.restype = wintypes.BOOL
     version.VerQueryValueW.argtypes = [
-        ctypes.c_void_p, wintypes.LPCWSTR,
-        ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(wintypes.UINT),
+        ctypes.c_void_p,
+        wintypes.LPCWSTR,
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(wintypes.UINT),
     ]
     version.VerQueryValueW.restype = wintypes.BOOL
     return _Win32(user32, kernel32, version, dwmapi, wndenumproc)
@@ -224,9 +242,16 @@ def _visible_windows_windows() -> list[WindowInfo]:
         if not api.user32.IsWindowVisible(hwnd) or api.user32.IsIconic(hwnd):
             continue
         cloaked = wintypes.DWORD()
-        if api.dwmapi.DwmGetWindowAttribute(
-            hwnd, _DWMWA_CLOAKED, ctypes.byref(cloaked), ctypes.sizeof(cloaked),
-        ) == 0 and cloaked.value:
+        if (
+            api.dwmapi.DwmGetWindowAttribute(
+                hwnd,
+                _DWMWA_CLOAKED,
+                ctypes.byref(cloaked),
+                ctypes.sizeof(cloaked),
+            )
+            == 0
+            and cloaked.value
+        ):
             continue
         win = _window_info_windows(hwnd, active=hwnd == foreground)
         if win:  # None: closed since the list was read
@@ -248,7 +273,10 @@ def _window_info_windows(hwnd: int, *, active: bool) -> WindowInfo | None:
     api = _win32()
     rect = wintypes.RECT()
     if api.dwmapi.DwmGetWindowAttribute(
-        hwnd, _DWMWA_EXTENDED_FRAME_BOUNDS, ctypes.byref(rect), ctypes.sizeof(rect),
+        hwnd,
+        _DWMWA_EXTENDED_FRAME_BOUNDS,
+        ctypes.byref(rect),
+        ctypes.sizeof(rect),
     ) != 0 and not api.user32.GetWindowRect(hwnd, ctypes.byref(rect)):
         return None
     length = api.user32.GetWindowTextLengthW(hwnd)
@@ -275,6 +303,7 @@ def _window_info_windows(hwnd: int, *, active: bool) -> WindowInfo | None:
 
 def _collector(hwnds: list[int]) -> Callable[[int, int], bool]:
     """An EnumWindows / EnumChildWindows callback that appends each window to ``hwnds``."""
+
     def collect(hwnd: int, _lparam: int) -> bool:
         hwnds.append(hwnd)
         return True
@@ -392,7 +421,9 @@ def _active_window_x11() -> WindowInfo | None:
     """
     if is_wayland_session() or not os.environ.get("DISPLAY"):
         if _first_time("no-x11"):
-            logger.info("No X11 display (Wayland or none): captures will have no app name or window title")
+            logger.info(
+                "No X11 display (Wayland or none): captures will have no app name or window title"
+            )
         return None
 
     def read(x: _X11) -> WindowInfo | None:
@@ -436,7 +467,9 @@ def _visible_windows_x11() -> list[WindowInfo]:
 
 def _x11_root_windows(display: Any, name: str) -> list[int] | None:
     """A window-list property of the root window, or None if it isn't set."""
-    prop = display.screen().root.get_full_property(display.intern_atom(name), _X11_ANY_PROPERTY_TYPE)
+    prop = display.screen().root.get_full_property(
+        display.intern_atom(name), _X11_ANY_PROPERTY_TYPE
+    )
     return None if prop is None else [int(w) for w in prop.value]
 
 
@@ -446,9 +479,8 @@ def _x11_window(display: Any, window_id: int, *, active: bool) -> tuple[WindowIn
     win = display.create_resource_object("window", window_id)
     geometry = win.get_geometry()
     origin = root.translate_coords(win, 0, 0)  # the window's top-left, in screen pixels
-    title = (
-        _x11_text(win.get_full_text_property(display.intern_atom("_NET_WM_NAME")))
-        or _x11_text(win.get_full_text_property(display.intern_atom("WM_NAME")))
+    title = _x11_text(win.get_full_text_property(display.intern_atom("_NET_WM_NAME"))) or _x11_text(
+        win.get_full_text_property(display.intern_atom("WM_NAME"))
     )
     wm_class = win.get_wm_class()  # (instance name, class name), or None
     state = win.get_full_property(display.intern_atom("_NET_WM_STATE"), _X11_ANY_PROPERTY_TYPE)
@@ -504,14 +536,21 @@ def _with_session_bus[T](use: Callable[[Any], T]) -> T:
 
 
 def _dbus_method(
-    conn: Any, bus_name: str, path: str, interface: str, method: str,
-    signature: str | None = None, body: tuple = (),
+    conn: Any,
+    bus_name: str,
+    path: str,
+    interface: str,
+    method: str,
+    signature: str | None = None,
+    body: tuple = (),
 ) -> Any:
     """Call a method over ``conn`` and return the reply (a jeepney Message). Raises
     DBusErrorResponse when the method replies with an error."""
     import jeepney  # pyright: ignore[reportMissingImports]
 
-    message = jeepney.new_method_call(jeepney.DBusAddress(path, bus_name, interface), method, signature, body)
+    message = jeepney.new_method_call(
+        jeepney.DBusAddress(path, bus_name, interface), method, signature, body
+    )
     reply = conn.send_and_get_reply(message, timeout=_DBUS_TIMEOUT_SECONDS)
     jeepney.wrappers.unwrap_msg(reply)
     return reply
@@ -519,7 +558,9 @@ def _dbus_method(
 
 def _dbus_call(bus_name: str, path: str, interface: str, method: str) -> tuple:
     """Call a method that takes no arguments on the session bus; return the reply's body."""
-    return _with_session_bus(lambda conn: _dbus_method(conn, bus_name, path, interface, method).body)
+    return _with_session_bus(
+        lambda conn: _dbus_method(conn, bus_name, path, interface, method).body
+    )
 
 
 def _visible_windows_wayland() -> list[WindowInfo]:
@@ -547,7 +588,9 @@ def _visible_windows_wayland() -> list[WindowInfo]:
         if _first_time(f"window-list-{source}"):
             logger.warning(
                 "Can't read the open windows from %s (%s: %s); capture is held back",
-                source, type(exc).__name__, exc,
+                source,
+                type(exc).__name__,
+                exc,
             )
         raise CaptureUnavailable(NO_WINDOW_LIST) from exc
 
@@ -598,7 +641,12 @@ def _visible_windows_kde() -> list[WindowInfo]:
     the window's resource class: its Wayland app id, or its WM_CLASS class under
     XWayland."""
     return [
-        WindowInfo(w["app"], w["title"], _window_rect(w["x"], w["y"], w["width"], w["height"]), bool(w["focused"]))
+        WindowInfo(
+            w["app"],
+            w["title"],
+            _window_rect(w["x"], w["y"], w["width"], w["height"]),
+            bool(w["focused"]),
+        )
         for w in _with_session_bus(_kwin_windows)
     ]
 
@@ -609,15 +657,23 @@ def _kwin_windows(conn: Any) -> list[dict]:
     import jeepney  # pyright: ignore[reportMissingImports]
 
     token = secrets.token_hex(8)
-    script = _KWIN_SCRIPT.replace("REPLY_TO", json.dumps(conn.unique_name)).replace("TOKEN", json.dumps(token))
+    script = _KWIN_SCRIPT.replace("REPLY_TO", json.dumps(conn.unique_name)).replace(
+        "TOKEN", json.dumps(token)
+    )
     answers = jeepney.MatchRule(type="method_call", member="Windows")
     # KWin reads the file in run(), possibly after replying to it: keep it until the answer.
-    with tempfile.NamedTemporaryFile("w", prefix="2brn-kwin-", suffix=".js") as file, \
-            conn.filter(answers, bufsize=8) as inbox:
+    with (
+        tempfile.NamedTemporaryFile("w", prefix="2brn-kwin-", suffix=".js") as file,
+        conn.filter(answers, bufsize=8) as inbox,
+    ):
         file.write(script)
         file.flush()
-        _dbus_method(conn, *_KWIN_SCRIPTING, "unloadScript", "s", (_KWIN_SCRIPT_NAME,))  # left by a failed tick
-        loaded = _dbus_method(conn, *_KWIN_SCRIPTING, "loadScript", "ss", (file.name, _KWIN_SCRIPT_NAME))
+        _dbus_method(
+            conn, *_KWIN_SCRIPTING, "unloadScript", "s", (_KWIN_SCRIPT_NAME,)
+        )  # left by a failed tick
+        loaded = _dbus_method(
+            conn, *_KWIN_SCRIPTING, "loadScript", "ss", (file.name, _KWIN_SCRIPT_NAME)
+        )
         (script_id,) = loaded.body
         if script_id < 0:
             raise RuntimeError("KWin didn't load the window-list script")
@@ -626,9 +682,13 @@ def _kwin_windows(conn: Any) -> list[dict]:
             _dbus_method(conn, _KWIN, f"/Scripting/Script{script_id}", "org.kde.kwin.Script", "run")
             deadline = time.monotonic() + _DBUS_TIMEOUT_SECONDS
             while True:
-                answer = conn.recv_until_filtered(inbox, timeout=max(0.0, deadline - time.monotonic()))
+                answer = conn.recv_until_filtered(
+                    inbox, timeout=max(0.0, deadline - time.monotonic())
+                )
                 conn.send(jeepney.new_method_return(answer))
-                if answer.header.fields.get(jeepney.HeaderFields.sender) == kwin and answer.body[:1] == (token,):
+                if answer.header.fields.get(jeepney.HeaderFields.sender) == kwin and answer.body[
+                    :1
+                ] == (token,):
                     return json.loads(answer.body[1])
         finally:
             _dbus_method(conn, *_KWIN_SCRIPTING, "unloadScript", "s", (_KWIN_SCRIPT_NAME,))
@@ -687,18 +747,26 @@ def _visible_windows_sway() -> list[WindowInfo]:
         if node.get("visible"):  # only windows ("views") have "visible"
             app = node.get("app_id") or (node.get("window_properties") or {}).get("class") or ""
             rect = node["rect"]
-            windows.append(WindowInfo(
-                app, node.get("name") or "",
-                _window_rect(rect["x"], rect["y"], rect["width"], rect["height"]),
-                bool(node.get("focused")),
-            ))
+            windows.append(
+                WindowInfo(
+                    app,
+                    node.get("name") or "",
+                    _window_rect(rect["x"], rect["y"], rect["width"], rect["height"]),
+                    bool(node.get("focused")),
+                )
+            )
     return windows
 
 
 # Hyprland: its request socket answers one request per connection, then closes.
 # "j/" asks for JSON. https://wiki.hypr.land/IPC/
 def _hyprland_ipc(request: str) -> Any:
-    path = Path(os.environ["XDG_RUNTIME_DIR"], "hypr", os.environ["HYPRLAND_INSTANCE_SIGNATURE"], ".socket.sock")
+    path = Path(
+        os.environ["XDG_RUNTIME_DIR"],
+        "hypr",
+        os.environ["HYPRLAND_INSTANCE_SIGNATURE"],
+        ".socket.sock",
+    )
     with _unix_socket(str(path)) as sock:
         sock.sendall(request.encode())
         data = b""
@@ -719,7 +787,10 @@ def _visible_windows_hyprland() -> list[WindowInfo]:
                 shown.add(name)
     return [
         WindowInfo(
-            c["class"], c["title"], _window_rect(*c["at"], *c["size"]), c.get("focusHistoryID") == 0,
+            c["class"],
+            c["title"],
+            _window_rect(*c["at"], *c["size"]),
+            c.get("focusHistoryID") == 0,
         )
         for c in _hyprland_ipc("j/clients")
         if c["mapped"] and not c["hidden"] and (c["workspace"]["name"] in shown or c.get("pinned"))
@@ -731,13 +802,16 @@ def _visible_windows_gnome() -> list[WindowInfo]:
     the active workspace that aren't minimised. Without the extension answering, capture
     is held back (GNOME_EXTENSION)."""
     try:
-        (reply,) = _dbus_call(_GNOME_SHELL, _GNOME_EXTENSION_PATH, _GNOME_EXTENSION_INTERFACE, "List")
+        (reply,) = _dbus_call(
+            _GNOME_SHELL, _GNOME_EXTENSION_PATH, _GNOME_EXTENSION_INTERFACE, "List"
+        )
     except Exception as exc:
         if _first_time("gnome-extension"):
             logger.warning(
                 "2brn's GNOME extension isn't answering (%s: %s): capture is held back until "
                 "it is installed and on (Settings > Run setup again, then log out and back in)",
-                type(exc).__name__, exc,
+                type(exc).__name__,
+                exc,
             )
         raise CaptureUnavailable(GNOME_EXTENSION) from exc
     return [
@@ -789,10 +863,14 @@ def get_windows_snapshot() -> list:
         system = platform.system()
         if system == "Darwin":
             import Quartz  # type: ignore[import-untyped]
-            return list(Quartz.CGWindowListCopyWindowInfo(  # type: ignore[attr-defined]
-                Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements,  # type: ignore[attr-defined]
-                Quartz.kCGNullWindowID,  # type: ignore[attr-defined]
-            ))
+
+            return list(
+                Quartz.CGWindowListCopyWindowInfo(  # type: ignore[attr-defined]
+                    Quartz.kCGWindowListOptionOnScreenOnly  # type: ignore[attr-defined]
+                    | Quartz.kCGWindowListExcludeDesktopElements,  # type: ignore[attr-defined]
+                    Quartz.kCGNullWindowID,  # type: ignore[attr-defined]
+                )
+            )
         if system == "Windows":
             return _visible_windows_windows()
         if system == "Linux":
@@ -803,7 +881,8 @@ def get_windows_snapshot() -> list:
         if _first_time("no-window-list"):
             logger.warning(
                 "Can't read the list of open windows (%s: %s); capture is held back",
-                type(exc).__name__, exc,
+                type(exc).__name__,
+                exc,
             )
         raise CaptureUnavailable(NO_WINDOW_LIST) from exc
     raise CaptureUnavailable(NO_WINDOW_LIST)
@@ -826,7 +905,9 @@ def windows_on_monitor(monitor_rect: dict, windows: list) -> list[tuple[str, str
         for win in windows:
             left, top, right, bottom = win.rect
             bounds = {"X": left, "Y": top, "Width": right - left, "Height": bottom - top}
-            if min(bounds["Width"], bounds["Height"]) >= _MIN_WINDOW_SIDE and _rect_overlap(bounds, monitor_rect):
+            if min(bounds["Width"], bounds["Height"]) >= _MIN_WINDOW_SIDE and _rect_overlap(
+                bounds, monitor_rect
+            ):
                 found.append((win.app_name, win.title))
                 if win.wm_class and win.wm_class != win.app_name:
                     found.append((win.wm_class, win.title))
@@ -996,13 +1077,15 @@ def _screens_macos() -> list[_Screen]:
     result = []
     for screen in screens:
         frame = screen.frame()
-        result.append(_Screen(
-            str(screen.localizedName()) or None,
-            int(frame.origin.x),
-            int(primary_height - frame.origin.y - frame.size.height),
-            int(frame.size.width),
-            int(frame.size.height),
-        ))
+        result.append(
+            _Screen(
+                str(screen.localizedName()) or None,
+                int(frame.origin.x),
+                int(primary_height - frame.origin.y - frame.size.height),
+                int(frame.size.width),
+                int(frame.size.height),
+            )
+        )
     return result
 
 
@@ -1012,8 +1095,12 @@ _EDID_MONITOR_NAME = 0xFC  # the display descriptor tag that holds the model nam
 def _edid_model(edid: bytes) -> str | None:
     """The monitor name in an EDID base block, from its four 18-byte descriptors."""
     for offset in (54, 72, 90, 108):
-        descriptor = edid[offset:offset + 18]
-        if len(descriptor) == 18 and descriptor[:3] == b"\0\0\0" and descriptor[3] == _EDID_MONITOR_NAME:
+        descriptor = edid[offset : offset + 18]
+        if (
+            len(descriptor) == 18
+            and descriptor[:3] == b"\0\0\0"
+            and descriptor[3] == _EDID_MONITOR_NAME
+        ):
             return descriptor[5:].split(b"\n")[0].decode("cp437").strip() or None
     return None
 
@@ -1026,23 +1113,44 @@ def _screens_windows() -> list[_Screen]:
     from ctypes import wintypes
 
     class MONITORINFOEXW(ctypes.Structure):
-        _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT),
-                    ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD),
-                    ("szDevice", wintypes.WCHAR * 32)]
+        _fields_ = [
+            ("cbSize", wintypes.DWORD),
+            ("rcMonitor", wintypes.RECT),
+            ("rcWork", wintypes.RECT),
+            ("dwFlags", wintypes.DWORD),
+            ("szDevice", wintypes.WCHAR * 32),
+        ]
 
     class DISPLAY_DEVICEW(ctypes.Structure):
-        _fields_ = [("cb", wintypes.DWORD), ("DeviceName", wintypes.WCHAR * 32),
-                    ("DeviceString", wintypes.WCHAR * 128), ("StateFlags", wintypes.DWORD),
-                    ("DeviceID", wintypes.WCHAR * 128), ("DeviceKey", wintypes.WCHAR * 128)]
+        _fields_ = [
+            ("cb", wintypes.DWORD),
+            ("DeviceName", wintypes.WCHAR * 32),
+            ("DeviceString", wintypes.WCHAR * 128),
+            ("StateFlags", wintypes.DWORD),
+            ("DeviceID", wintypes.WCHAR * 128),
+            ("DeviceKey", wintypes.WCHAR * 128),
+        ]
 
     user32 = ctypes.WinDLL("user32")  # type: ignore[attr-defined]
     monitorenumproc = ctypes.WINFUNCTYPE(  # type: ignore[attr-defined]
-        wintypes.BOOL, wintypes.HMONITOR, wintypes.HDC, ctypes.POINTER(wintypes.RECT), wintypes.LPARAM,
+        wintypes.BOOL,
+        wintypes.HMONITOR,
+        wintypes.HDC,
+        ctypes.POINTER(wintypes.RECT),
+        wintypes.LPARAM,
     )
-    user32.EnumDisplayMonitors.argtypes = [wintypes.HDC, ctypes.c_void_p, monitorenumproc, wintypes.LPARAM]
+    user32.EnumDisplayMonitors.argtypes = [
+        wintypes.HDC,
+        ctypes.c_void_p,
+        monitorenumproc,
+        wintypes.LPARAM,
+    ]
     user32.GetMonitorInfoW.argtypes = [wintypes.HMONITOR, ctypes.POINTER(MONITORINFOEXW)]
     user32.EnumDisplayDevicesW.argtypes = [
-        wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(DISPLAY_DEVICEW), wintypes.DWORD,
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        ctypes.POINTER(DISPLAY_DEVICEW),
+        wintypes.DWORD,
     ]
 
     handles: list[int] = []
@@ -1059,7 +1167,9 @@ def _screens_windows() -> list[_Screen]:
             continue
         device = DISPLAY_DEVICEW(cb=ctypes.sizeof(DISPLAY_DEVICEW))
         name = None
-        if user32.EnumDisplayDevicesW(info.szDevice, 0, ctypes.byref(device), _EDD_GET_DEVICE_INTERFACE_NAME):
+        if user32.EnumDisplayDevicesW(
+            info.szDevice, 0, ctypes.byref(device), _EDD_GET_DEVICE_INTERFACE_NAME
+        ):
             name = _edid_model(_edid_windows(device.DeviceID)) or device.DeviceString or None
         r = info.rcMonitor
         result.append(_Screen(name, r.left, r.top, r.right - r.left, r.bottom - r.top))
@@ -1093,7 +1203,9 @@ def _screens_x11() -> list[_Screen]:
             if not info.crtc:
                 continue  # not lit
             crtc = display.xrandr_get_crtc_info(info.crtc, resources.config_timestamp)
-            edid = display.xrandr_get_output_property(output, edid_atom, _X11_ANY_PROPERTY_TYPE, 0, 64)
+            edid = display.xrandr_get_output_property(
+                output, edid_atom, _X11_ANY_PROPERTY_TYPE, 0, 64
+            )
             name = _edid_model(bytes(edid.value or [])) or _x11_text(info.name) or None
             result.append(_Screen(name, crtc.x, crtc.y, crtc.width, crtc.height))
         return result
@@ -1101,7 +1213,9 @@ def _screens_x11() -> list[_Screen]:
     return _with_x11(read)
 
 
-def save_screenshot(image: Image.Image, *, key: bytes | None = None, monitor_index: int = 0) -> Path:
+def save_screenshot(
+    image: Image.Image, *, key: bytes | None = None, monitor_index: int = 0
+) -> Path:
     """Save screenshot as JPEG under ``~/.2brn/screenshots/YYYY/MM/DD/<ts>_m<n>.jpg``.
 
     The monitor index is part of the filename so simultaneous multi-monitor saves
@@ -1127,6 +1241,7 @@ def save_screenshot(image: Image.Image, *, key: bytes | None = None, monitor_ind
 
     # Encrypted path: render JPEG into memory, encrypt, write blob.
     from brn_daemon.encryption import ENCRYPTED_EXT, encrypt_bytes
+
     buf = io.BytesIO()
     image.save(buf, "JPEG", quality=80)
     blob = encrypt_bytes(buf.getvalue(), key)

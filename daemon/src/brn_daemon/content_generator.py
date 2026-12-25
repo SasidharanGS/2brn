@@ -3,6 +3,7 @@
 Both JournalGenerator and BlogGenerator share identical DB access patterns.
 This module provides them as standalone async functions to eliminate duplication.
 """
+
 import logging
 from datetime import UTC, datetime
 

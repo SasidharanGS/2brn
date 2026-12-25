@@ -34,10 +34,22 @@ class FakePortal:
         self.start_token = "token-2"
         self.answer_start = True  # False: never answer Start (the prompt stays open)
         self.streams = [
-            (41, {"position": ("(ii)", (0, 0)), "size": ("(ii)", (2560, 1440)),
-                  "source_type": ("u", 1)}),
-            (42, {"position": ("(ii)", (2560, 0)), "size": ("(ii)", (1920, 1080)),
-                  "source_type": ("u", 1)}),
+            (
+                41,
+                {
+                    "position": ("(ii)", (0, 0)),
+                    "size": ("(ii)", (2560, 1440)),
+                    "source_type": ("u", 1),
+                },
+            ),
+            (
+                42,
+                {
+                    "position": ("(ii)", (2560, 0)),
+                    "size": ("(ii)", (1920, 1080)),
+                    "source_type": ("u", 1),
+                },
+            ),
         ]
         self.calls = []
         self.session_path = None
@@ -59,8 +71,14 @@ class FakePortal:
 
     def end_session(self):
         """What GNOME's "Stop sharing" does: Session.Closed."""
-        self._send(new_signal(DBusAddress(self.session_path, interface="org.freedesktop.portal.Session"),
-                              "Closed", "a{sv}", ({},)))
+        self._send(
+            new_signal(
+                DBusAddress(self.session_path, interface="org.freedesktop.portal.Session"),
+                "Closed",
+                "a{sv}",
+                ({},),
+            )
+        )
 
     def call_names(self):
         return [name for name, _ in self.calls]
@@ -115,8 +133,14 @@ class FakePortal:
             self._send(new_error(msg, "org.freedesktop.DBus.Error.UnknownMethod"))
 
     def _respond(self, request, code, results):
-        self._send(new_signal(DBusAddress(request, interface="org.freedesktop.portal.Request"),
-                              "Response", "ua{sv}", (code, results)))
+        self._send(
+            new_signal(
+                DBusAddress(request, interface="org.freedesktop.portal.Request"),
+                "Response",
+                "ua{sv}",
+                (code, results),
+            )
+        )
 
 
 def fd_is_open(fd):

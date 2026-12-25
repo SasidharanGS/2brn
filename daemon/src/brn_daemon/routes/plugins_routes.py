@@ -6,6 +6,7 @@ plugin and describe — in natural language — what to do when a trigger fires.
 The orchestrator is injected from the app context (``get_orchestrator``) and
 re-parses rules / refreshes scheduled jobs as a side effect of mutating endpoints.
 """
+
 from __future__ import annotations
 
 import json
@@ -34,15 +35,29 @@ logger = logging.getLogger(__name__)
 
 # ---- Pydantic models ------------------------------------------------------
 
-_SAFE_ID_RE = re.compile(r'^[A-Za-z0-9_-]+$')
+_SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
 # Plugins launch a long-running MCP server, never an interactive shell.
 # Disallowing bare shells blocks the `sh -c '<arbitrary>'` arbitrary-exec path
 # (defence-in-depth on top of the loopback API token).
-_SHELL_COMMANDS = frozenset({
-    "sh", "bash", "zsh", "fish", "dash", "csh", "ksh", "tcsh",
-    "cmd", "cmd.exe", "powershell", "powershell.exe", "pwsh", "pwsh.exe",
-})
+_SHELL_COMMANDS = frozenset(
+    {
+        "sh",
+        "bash",
+        "zsh",
+        "fish",
+        "dash",
+        "csh",
+        "ksh",
+        "tcsh",
+        "cmd",
+        "cmd.exe",
+        "powershell",
+        "powershell.exe",
+        "pwsh",
+        "pwsh.exe",
+    }
+)
 
 
 def _reject_shell_command(v: str) -> None:

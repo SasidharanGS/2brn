@@ -23,24 +23,35 @@ def test_enum_format_offers_every_accepted_layout():
 
 
 def test_parse_fixed_format():
-    data = pod.pod_object(pod.OBJ_FORMAT, pod.PARAM_FORMAT, [
-        (pod.FORMAT_MEDIA_TYPE, pod.pod_id(pod.MEDIA_TYPE_VIDEO)),
-        (pod.FORMAT_VIDEO_FORMAT, pod.pod_id(pod.VIDEO_RGBA)),
-        (pod.FORMAT_VIDEO_SIZE, pod.pod_rectangle(5120, 1440)),
-    ])
+    data = pod.pod_object(
+        pod.OBJ_FORMAT,
+        pod.PARAM_FORMAT,
+        [
+            (pod.FORMAT_MEDIA_TYPE, pod.pod_id(pod.MEDIA_TYPE_VIDEO)),
+            (pod.FORMAT_VIDEO_FORMAT, pod.pod_id(pod.VIDEO_RGBA)),
+            (pod.FORMAT_VIDEO_SIZE, pod.pod_rectangle(5120, 1440)),
+        ],
+    )
     assert pod.parse_video_format(data) == (pod.VIDEO_RGBA, 5120, 1440)
 
 
-@pytest.mark.parametrize("data", [
-    b"",
-    b"\0" * 8,
-    pod.pod_int(3),
-    pod.buffers_pod(),
-    pod.pod_object(pod.OBJ_FORMAT, pod.PARAM_FORMAT, [  # size missing
-        (pod.FORMAT_VIDEO_FORMAT, pod.pod_id(pod.VIDEO_BGRX)),
-    ]),
-    pod.enum_format_pod()[:40],  # truncated
-])
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"",
+        b"\0" * 8,
+        pod.pod_int(3),
+        pod.buffers_pod(),
+        pod.pod_object(
+            pod.OBJ_FORMAT,
+            pod.PARAM_FORMAT,
+            [  # size missing
+                (pod.FORMAT_VIDEO_FORMAT, pod.pod_id(pod.VIDEO_BGRX)),
+            ],
+        ),
+        pod.enum_format_pod()[:40],  # truncated
+    ],
+)
 def test_parse_rejects_what_is_not_a_complete_video_format(data):
     assert pod.parse_video_format(data) is None
 
@@ -48,8 +59,11 @@ def test_parse_rejects_what_is_not_a_complete_video_format(data):
 def test_stream_params_ask_for_shared_memory_and_header_and_crop_meta():
     buffers, header, crop = pod.stream_params_pods()
     # dataType is a Flags choice of MemFd | MemPtr, so it intersects with any producer set.
-    assert struct.pack("<IIII", pod.CHOICE_FLAGS, 0, 4, pod.T_INT) + \
-        struct.pack("<i", (1 << pod.DATA_MEMFD) | (1 << pod.DATA_MEMPTR)) in buffers
+    assert (
+        struct.pack("<IIII", pod.CHOICE_FLAGS, 0, 4, pod.T_INT)
+        + struct.pack("<i", (1 << pod.DATA_MEMFD) | (1 << pod.DATA_MEMPTR))
+        in buffers
+    )
     assert struct.unpack_from("<II", header, 8) == (pod.OBJ_PARAM_META, pod.PARAM_META)
     assert struct.pack("<I", pod.META_VIDEO_CROP) in crop
 
@@ -62,8 +76,15 @@ def _frame(fmt, w, h, stride, pixel_at, crop=None):
     return pod.RawFrame(b"".join(rows), fmt, w, h, stride, crop)
 
 
-@pytest.mark.parametrize("fmt,order", [(pod.VIDEO_BGRX, "bgr"), (pod.VIDEO_BGRA, "bgr"),
-                                       (pod.VIDEO_RGBX, "rgb"), (pod.VIDEO_RGBA, "rgb")])
+@pytest.mark.parametrize(
+    "fmt,order",
+    [
+        (pod.VIDEO_BGRX, "bgr"),
+        (pod.VIDEO_BGRA, "bgr"),
+        (pod.VIDEO_RGBX, "rgb"),
+        (pod.VIDEO_RGBA, "rgb"),
+    ],
+)
 def test_to_rgb_channel_order_and_padded_stride(fmt, order):
     def rgb(x, y):
         return (x * 10 % 256, y * 20 % 256, (x + y) % 256)

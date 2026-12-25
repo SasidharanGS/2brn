@@ -31,6 +31,7 @@ async def get_logs(
     limit: int = Query(default=100, ge=1, le=500),
 ):
     from brn_daemon.log_buffer import log_buffer
+
     return LogsResponse(lines=log_buffer.get(level=level, limit=limit))
 
 
@@ -86,6 +87,7 @@ async def get_debug_status(ctx: AppContext = Depends(get_context)):
 
     # Last error from log buffer
     from brn_daemon.log_buffer import log_buffer
+
     errors = log_buffer.get(level="ERROR", limit=500)
     last_error = errors[-1] if errors else None
 

@@ -22,7 +22,7 @@ dependencies = [
     # 1.32 floor: on Apple Silicon, 1.24.x leaks memory in its KleidiAI conv
     # kernel for every new input shape, which OCR hits on nearly every frame (#347).
     "onnxruntime>=1.32.0",
-    "tokenizers>=0.22.2",
+    "tokenizers>=1.0.1",
     "python-xlib>=0.33; sys_platform == 'linux'",
     "jeepney>=0.8; sys_platform == 'linux'",
 ]
